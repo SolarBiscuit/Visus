@@ -1,6 +1,7 @@
 package net.irisshaders.iris.mixin;
 
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -9,6 +10,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.Objects;
 
 @Mixin(Minecraft.class)
 public class MixinMinecraft_PipelineManagement {
@@ -45,7 +48,9 @@ public class MixinMinecraft_PipelineManagement {
 	 */
 	@Inject(method = "updateLevelInEngines", at = @At("HEAD"))
 	private void iris$resetPipeline(@Nullable ClientLevel level, CallbackInfo ci) {
-		if (Iris.getCurrentDimension() != Iris.lastDimension) {
+		// Visus (V-20): compare by value. With != this was always true while a level was set, so every world join threw
+		// away the pipeline built at the title screen (or kept from the last visit) and built it again.
+		if (!Objects.equals(Iris.getCurrentDimension(), Iris.lastDimension)) {
 			Iris.logger.info("Reloading pipeline on dimension change: " + Iris.lastDimension + " => " + Iris.getCurrentDimension());
 			// Destroy pipelines when changing dimensions.
 			Iris.getPipelineManager().destroyPipeline();
@@ -55,6 +60,10 @@ public class MixinMinecraft_PipelineManagement {
 			if (level != null) {
 				Iris.getPipelineManager().preparePipeline(Iris.getCurrentDimension());
 			}
+		} else if (level != null) {
+			// Same dimension: the pipeline is kept. Restart frameCounter and frameTimeCounter as the rebuild used to.
+			SystemTimeUniforms.COUNTER.reset();
+			SystemTimeUniforms.TIMER.reset();
 		}
 	}
 }

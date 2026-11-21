@@ -2,6 +2,7 @@ package net.irisshaders.iris.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.minecraft.client.Camera;
 import net.minecraft.client.particle.ParticleEngine;
@@ -25,13 +26,16 @@ public class MixinParticleEngine {
 	private void iris$beginDrawingParticles(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource,
 											LightTexture lightTexture, Camera camera, float f, Frustum frustum,
 											CallbackInfo ci) {
-		Iris.getPipelineManager().getPipeline().ifPresent(pipeline -> pipeline.setPhase(WorldRenderingPhase.PARTICLES));
+		// Visus (M7): a null check instead of an Optional and a lambda, every frame.
+		WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+		if (pipeline != null) pipeline.setPhase(WorldRenderingPhase.PARTICLES);
 	}
 
 	@Inject(method = RENDER, at = @At("RETURN"))
 	private void iris$finishDrawingParticles(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource,
 											 LightTexture lightTexture, Camera camera, float f, Frustum frustum,
 											 CallbackInfo ci) {
-		Iris.getPipelineManager().getPipeline().ifPresent(pipeline -> pipeline.setPhase(WorldRenderingPhase.NONE));
+		WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+		if (pipeline != null) pipeline.setPhase(WorldRenderingPhase.NONE);
 	}
 }

@@ -48,7 +48,19 @@ public abstract class MixinCloudRenderer {
 	@Unique
 	private int prevCenterCellXIris, prevCenterCellYIris, cachedRenderDistanceIris;
 
-	@Inject(method = "writeVertex", at = @At("HEAD"), cancellable = true, remap = false)
+	/**
+	 * Visus (M4): Embeddium's destroy() closes only its own vertex buffer, so this one leaked (a VAO and a VBO of cloud
+	 * geometry) each time the cloud renderer was recreated, for example on a resource reload.
+	 */
+	@Inject(method = "destroy", at = @At("TAIL"), remap = false)
+	private void iris$destroyIrisVertexBuffer(CallbackInfo ci) {
+		if (this.vertexBufferWithNormals != null) {
+			this.vertexBufferWithNormals.close();
+			this.vertexBufferWithNormals = null;
+		}
+	}
+
+		@Inject(method = "writeVertex", at = @At("HEAD"), cancellable = true, remap = false)
 	private static void writeIrisVertex(long buffer, float x, float y, float z, int color, CallbackInfoReturnable<Long> cir) {
 		if (IrisApi.getInstance().isShaderPackInUse()) {
 			CloudVertex.write(buffer, x, y, z, color);

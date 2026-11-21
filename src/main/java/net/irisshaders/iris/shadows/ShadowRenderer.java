@@ -55,6 +55,8 @@ import java.util.List;
 import java.util.Objects;
 
 public class ShadowRenderer {
+	// Visus (M7): one comparator for the per-frame sort, instead of a new one every frame.
+	private static final Comparator<Entity> BY_ENTITY_TYPE = Comparator.comparingInt(entity -> entity.getType().hashCode());
 	public static boolean ACTIVE = false;
 	public static List<BlockEntity> visibleBlockEntities;
 	public static int renderDistance;
@@ -626,7 +628,7 @@ public class ShadowRenderer {
 		levelRenderer.getLevel().getProfiler().popPush("sort");
 
 		// Sort the entities by type first in order to allow vanilla's entity batching system to work better.
-		renderedEntities.sort(Comparator.comparingInt(entity -> entity.getType().hashCode()));
+		renderedEntities.sort(BY_ENTITY_TYPE);
 
 		levelRenderer.getLevel().getProfiler().popPush("build entity geometry");
 

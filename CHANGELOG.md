@@ -5,6 +5,69 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.5.0 (2026-11-21)
+A lifecycle, memory and JDK audit (Forge 1.20.1; Java 17, 21 and 25). This change adds about 900 lines, so it is a new
+minor under the version rule. The API hooks already in the tree (`docs/CHANGES-FROM-OCULUS.md`, "0.5.0 (in progress)")
+ship in this jar too and stay no-ops without an API user. No transformed GLSL changed, so T1 should stay identical.
+- **No more GL and VRAM leak on every pipeline rebuild (V-19).**
+  - `IrisRenderingPipeline.destroy()` never freed the begin pass, the setup and shadow computes, or the colour-space
+    converter. The converter alone is a program, a framebuffer and a screen-size RGBA8 texture: about 15 MB at 1440p
+    and 33 MB at 4K, lost on every reload, K toggle, dimension change and (V-20) world join.
+  - Shadow targets created lazily for a pack without a shadow pass are freed too.
+  - A pack that fails to build no longer leaks what the constructor had created before the failure (render targets,
+    textures, buffers, programs). That happened again on every dimension change and reload with a broken pack.
+  - `GlResource.destroy()` is idempotent, so a second release can never delete a recycled GL name. Shaders are closed
+    once: a second close would free each uniform's native buffer twice.
+  - After each pipeline destroy the log reads `[leak] live GL resources after pipeline destroy: n`. It must stay flat
+    across rebuilds (T5 soak).
+- **Joining a world reuses the pipeline built at the title screen (V-20).** The dimension check compared a freshly
+  allocated id by reference, so it was always "changed": every world join destroyed the warm pipeline and built it
+  again (1.2–2.4 s with the 5 test packs). The pipeline is now kept when the dimension is the same, and
+  `frameCounter`/`frameTimeCounter` restart as they did on a rebuild. A pack that failed to build is retried with
+  R, not on every join. `Iris.getCurrentDimension()` no longer allocates per call.
+- **`worldTime` ticks in the Nether and the End (V-21).** Iris's own fix for Complementary's ender beams never ran
+  (a reference comparison), so both dimensions reported their fixed time. This is a visible change for packs that
+  animate with `worldTime` there.
+- **Clean exit with parallel compile contexts (V-22).** The hidden GL contexts stayed current on their worker threads
+  while Minecraft called `glfwTerminate`, which GLFW leaves undefined. They are released at `Window.close()`
+  (`[compile] n of n shader compiler contexts released`).
+- **Smaller leaks:**
+  - Embeddium's cloud renderer now frees Visus's cloud vertex buffer when it is destroyed (resource reloads).
+  - The shader-pack screen drops its queued tooltips when it closes.
+  - The file-dialog thread is a daemon.
+  - The resource streams opened in four classes are closed.
+  - The vec2i and vec4i uniforms keep a copy of the value instead of the supplier's object.
+- **Transform cache bounded by size (M5).** It held up to 400 programs' full sources and outputs for the whole session.
+  It is now also capped at 32 Mi characters, is cleared when shaders are turned off, and does one lookup per hit
+  instead of two.
+- **Fewer per-frame allocations** (toward the roadmap's 0 B/frame target; the bigger items stay in the "Frame cost"
+  capsule):
+  - real-time uniforms: `LocalDateTime` refreshed once a second, not once a frame
+  - GL debug-group labels built once
+  - Flywheel binds reuse their normal-matrix scratch
+  - one comparator for the shadow entity sort
+  - no `Optional` or capturing lambda in the framebuffer-bind and particle hooks
+- **Dedicated servers:**
+  - Both mod constructors stop after the network display test when not on the client. The Visus one logs that the mod
+    can be removed from the server.
+  - The ScalableLux warning for the Flywheel backend is now checked on the client. It used to come from the server's
+    login event and the server's mod list.
+  - `gradlew runServer` has the mod's source sets, as `runClient` does.
+- **Flywheel:** the backend reports itself unsupported, and Flywheel falls back, if a Flywheel build renames the
+  `MeshPool` fields it reads. Before, it threw out of a constructor.
+- **Build:** `options.release = 17` for every Java compile, so a JDK 21 or 25 host cannot link APIs that Java 17 lacks.
+- **Tests:** 5 new T0 classes (`GlResourceTest`, `DimensionIdsTest`, `WeightedLruCacheTest`, `SecondGateTest`,
+  `ColorSpaceConverterTest`), 92 tests in total. `GlResourceTest` fails against the old `destroy()`.
+- **Measured** (this session, cloud container without a GPU):
+  - T0: 92/92 pass on JDK 17 (Gradle build) and through the JUnit console on JDK 17, 21 and 25 with ZGC. JDK 25 also
+    ran with `UseCompactObjectHeaders`, `--enable-native-access=ALL-UNNAMED` and
+    `--sun-misc-unsafe-memory-access=allow`.
+  - T2: `abiCheck` checked 252 entries, 0 missing.
+  - `runServer` (Forge 47.1.105 userdev): every Visus mixin config initialises on a dedicated server. The run then
+    stops at the EULA before mods are constructed.
+  - Not measured yet: T1 dumps, the T3 Nether/End scene, the T5 soak and NeoVoxy s8, T4 and `jfr_alloc.py`. These
+    need the RX 7900 XTX rig.
+
 ## 0.4.2 (2026-11-17)
 - **Jar metadata: the Oculus alias description is accurate.**
   - The `oculus` entry in `mods.toml` no longer says "Not a separate mod" without context. It now states that the alias is this same Visus jar, which reports itself as Oculus, and that Oculus must not be installed alongside Visus.

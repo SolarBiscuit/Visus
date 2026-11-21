@@ -186,6 +186,10 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private CloudSetting dhCloudSetting;
 
 	public IrisRenderingPipeline(ProgramSet programSet) {
+		// Visus (V-19): a pack that fails to build (a compile error, a missing feature) used to leak every target,
+		// texture, buffer and program created before the failure; Iris.createPipeline then fell back to vanilla.
+		// The body stays in the constructor, so add-on injection points inside it still match.
+		try {
 		ShaderPrinter.resetPrintState();
 
 		this.shouldRenderUnderwaterOverlay = programSet.getPackDirectives().underwaterOverlay();
@@ -549,6 +553,77 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		}
 
 		currentColorSpace = IrisVideoSettings.colorSpace;
+		} catch (Throwable failure) {
+			visus$releaseAfterFailedBuild(failure);
+			throw failure;
+		}
+	}
+
+	/**
+	 * Visus (V-19): frees whatever the constructor created before it failed. Every field may still be null here.
+	 * Each release is attempted; secondary failures are attached to the build failure as suppressed exceptions.
+	 */
+	private void visus$releaseAfterFailedBuild(Throwable failure) {
+		destroyed = true;
+		Runnable[] releases = {
+			() -> { if (loadedShaders != null) destroyShaders(); },
+			() -> { if (shadowCompositeRenderer != null) shadowCompositeRenderer.destroy(); },
+			() -> { if (beginRenderer != null) beginRenderer.destroy(); },
+			() -> { if (prepareRenderer != null) prepareRenderer.destroy(); },
+			() -> { if (deferredRenderer != null) deferredRenderer.destroy(); },
+			() -> { if (compositeRenderer != null) compositeRenderer.destroy(); },
+			() -> { if (finalPassRenderer != null) finalPassRenderer.destroy(); },
+			() -> visus$destroyComputes(setup),
+			() -> visus$destroyComputes(shadowComputes),
+			() -> { if (colorSpaceConverter != null) colorSpaceConverter.destroy(); },
+			() -> { if (centerDepthSampler != null) centerDepthSampler.destroy(); },
+			() -> { if (customTextureManager != null) customTextureManager.destroy(); },
+			() -> { if (whitePixel != null) whitePixel.close(); },
+			horizonRenderer::destroy,
+			() -> {
+				GlStateManager._glBindFramebuffer(GL30C.GL_FRAMEBUFFER, 0);
+				Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+			},
+			() -> { if (renderTargets != null) renderTargets.destroy(); },
+			() -> { if (dhCompat != null) dhCompat.clearPipeline(); },
+			() -> { if (customImages != null) customImages.forEach(GlImage::destroy); },
+			() -> {
+				if (shadowRenderer != null) {
+					shadowRenderer.destroy();
+				} else if (shadowRenderTargets != null) {
+					shadowRenderTargets.destroy();
+				}
+			},
+			() -> { if (shaderStorageBufferHolder != null) shaderStorageBufferHolder.destroyBuffers(); },
+			() -> {
+				for (int i = 0; i < 16; i++) {
+					GlStateManager.glActiveTexture(GL20C.GL_TEXTURE0 + i);
+					GlStateManager._bindTexture(0);
+				}
+				GlStateManager.glActiveTexture(GL20C.GL_TEXTURE0);
+			}
+		};
+
+		for (Runnable release : releases) {
+			try {
+				release.run();
+			} catch (Throwable secondary) {
+				failure.addSuppressed(secondary);
+			}
+		}
+	}
+
+	/** Visus (V-19): setup and shadow compute arrays hold null for missing slots. */
+	private static void visus$destroyComputes(ComputeProgram[] programs) {
+		if (programs == null) {
+			return;
+		}
+
+		for (ComputeProgram program : programs) {
+			if (program != null) {
+				program.destroy();
+			}
+		}
 	}
 
 	private ComputeProgram[] createShadowComputes(ComputeSource[] compute, ProgramSet programSet) {
@@ -809,9 +884,15 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	public void setPhase(WorldRenderingPhase phase) {
 		GLDebug.popGroup();
 		if (phase != WorldRenderingPhase.NONE)
-			GLDebug.pushGroup(phase.ordinal(), StringUtils.capitalize(phase.name().toLowerCase(Locale.ROOT).replace("_", " ")));
+			GLDebug.pushGroup(phase.ordinal(), VISUS_PHASE_LABELS[phase.ordinal()]);
 		this.phase = phase;
 	}
+
+	// Visus (M7): the debug-group labels, built once. setPhase built the string on every call, ~25 times a frame,
+	// even when GL debug groups are unsupported and the label is dropped.
+	private static final String[] VISUS_PHASE_LABELS = java.util.Arrays.stream(WorldRenderingPhase.values())
+		.map(p -> StringUtils.capitalize(p.name().toLowerCase(Locale.ROOT).replace("_", " ")))
+		.toArray(String[]::new);
 
 	@Override
 	public void setOverridePhase(WorldRenderingPhase phase) {
@@ -1169,6 +1250,9 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			shader.clear();
 			shader.close();
 		});
+		// Visus (V-19): close each shader once. A second close frees every Uniform's native buffer again, and the
+		// build-failure cleanup can run after ShaderMap's own call to this method.
+		loadedShaders.clear();
 	}
 
 	@Override
@@ -1208,6 +1292,12 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		compositeRenderer.destroy();
 		deferredRenderer.destroy();
 		finalPassRenderer.destroy();
+		// Visus (V-19): the begin pass, the setup and shadow computes and the colour-space converter (a program, a
+		// framebuffer and a screen-size texture) were never freed, so each pipeline rebuild leaked them.
+		beginRenderer.destroy();
+		visus$destroyComputes(setup);
+		visus$destroyComputes(shadowComputes);
+		colorSpaceConverter.destroy();
 		centerDepthSampler.destroy();
 		customTextureManager.destroy();
 		whitePixel.close();
@@ -1227,6 +1317,10 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		if (shadowRenderer != null) {
 			shadowRenderer.destroy();
+		} else if (shadowRenderTargets != null) {
+			// Visus (V-19): shadow targets created lazily for a pack with no shadow pass; ShadowRenderer owns them
+			// otherwise.
+			shadowRenderTargets.destroy();
 		}
 
 		if (shaderStorageBufferHolder != null) {

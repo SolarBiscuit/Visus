@@ -2,6 +2,7 @@ package net.irisshaders.iris.mixin.state_tracking;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,7 +44,11 @@ public class MixinRenderTarget {
 		// IntelliJ is wrong here. It doesn't understand how Mixin works.
 		boolean mainBound = this == (Object) Minecraft.getInstance().getMainRenderTarget();
 
-		Iris.getPipelineManager().getPipeline()
-			.ifPresent(pipeline -> pipeline.getRenderTargetStateListener().setIsMainBound(mainBound));
+		// Visus (M7): runs on every framebuffer bind; a null check instead of an Optional and a capturing lambda.
+		WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+
+		if (pipeline != null) {
+			pipeline.getRenderTargetStateListener().setIsMainBound(mainBound);
+		}
 	}
 }

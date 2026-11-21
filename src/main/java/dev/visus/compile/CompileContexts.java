@@ -47,6 +47,9 @@ final class CompileContexts {
     private static final Task STOP = new Task(null, null);
     private static int started;
     private static boolean failed;
+    /** The running workers and their hidden windows, same order (render thread). Released by {@link #shutdown()}. */
+    private static List<Thread> liveWorkers = List.of();
+    private static List<Long> liveWindows = List.of();
 
     private CompileContexts() {
     }
@@ -118,8 +121,32 @@ final class CompileContexts {
             return stop("a worker did not start: " + t, windows, workers);
         }
         started = windows.size();
+        liveWorkers = List.copyOf(workers);
+        liveWindows = List.copyOf(windows);
         LOGGER.info("[compile] {} shader compiler contexts started", started);
         return true;
+    }
+
+    /**
+     * Visus (V-22): ends the workers and destroys their hidden windows. Called from {@code Window.close()} before
+     * Minecraft's {@code glfwTerminate}, which otherwise destroyed windows whose contexts were still current on the
+     * worker threads (undefined in GLFW; some drivers crash or hang on exit). Idempotent; after it, {@link #start}
+     * returns false. A worker that does not end within 2 s keeps its window, since destroying a context current on
+     * another thread is not allowed.
+     */
+    static void shutdown() {
+        if (started == 0) {
+            return;
+        }
+
+        int count = started;
+        started = 0;
+        failed = true;
+        List<Long> released = release(liveWindows, liveWorkers);
+        destroyWindows(released);
+        liveWorkers = List.of();
+        liveWindows = List.of();
+        LOGGER.info("[compile] {} of {} shader compiler contexts released", released.size(), count);
     }
 
     /** Queues one program for a worker. The future completes once the worker's link is done and its copy deleted. */
@@ -135,6 +162,11 @@ final class CompileContexts {
      * not end in time is left alone, since destroying a context current on another thread is not allowed.
      */
     private static boolean stop(String reason, List<Long> windows, List<Thread> workers) {
+        return fail(reason, release(windows, workers));
+    }
+
+    /** Asks every worker to end and returns the windows of those that did (each released its context first). */
+    private static List<Long> release(List<Long> windows, List<Thread> workers) {
         for (int i = 0; i < workers.size(); i++) {
             queue.add(STOP);
         }
@@ -150,19 +182,24 @@ final class CompileContexts {
                 released.add(windows.get(i));
             }
         }
-        return fail(reason, released);
+        return released;
     }
 
     private static boolean fail(String reason, List<Long> windows) {
         failed = true;
+        destroyWindows(windows);
+        LOGGER.warn("[compile] parallel_contexts switched off for this session: {}", reason);
+        return false;
+    }
+
+    private static void destroyWindows(List<Long> windows) {
         for (long window : windows) {
             try {
                 GLFW.glfwDestroyWindow(window);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                LOGGER.debug("[compile] could not destroy a shader compiler window: {}", t.toString());
             }
         }
-        LOGGER.warn("[compile] parallel_contexts switched off for this session: {}", reason);
-        return false;
     }
 
     private static void run(long window, CompletableFuture<Boolean> ready) {
@@ -175,23 +212,27 @@ final class CompileContexts {
             return;
         }
         ready.complete(true);
-        while (true) {
-            Task task;
-            try {
-                task = queue.take();
-            } catch (InterruptedException e) {
-                return;
+        try {
+            while (true) {
+                Task task;
+                try {
+                    task = queue.take();
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (task == STOP) {
+                    return;
+                }
+                try {
+                    compile(task.job());
+                    task.done().complete(null);
+                } catch (Throwable t) {
+                    task.done().completeExceptionally(t);
+                }
             }
-            if (task == STOP) {
-                GLFW.glfwMakeContextCurrent(0L);
-                return;
-            }
-            try {
-                compile(task.job());
-                task.done().complete(null);
-            } catch (Throwable t) {
-                task.done().completeExceptionally(t);
-            }
+        } finally {
+            // Visus (V-22): release the context on every exit, an interrupt included, so its window can be destroyed.
+            GLFW.glfwMakeContextCurrent(0L);
         }
     }
 

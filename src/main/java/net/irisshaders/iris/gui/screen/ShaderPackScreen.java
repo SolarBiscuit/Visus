@@ -502,6 +502,13 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 	}
 
 	@Override
+	public void removed() {
+		super.removed();
+		// Visus (L3): tooltips queued during the last frame capture this screen's widgets; drop them with the screen.
+		TOP_LAYER_RENDER_QUEUE.clear();
+	}
+
+	@Override
 	public void onClose() {
 		if (!dropChanges) {
 			applyChanges();

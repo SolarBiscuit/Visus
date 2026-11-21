@@ -4,7 +4,6 @@ import net.minecraft.client.gui.components.toasts.SystemToast;
 import com.google.common.base.Throwables;
 import com.mojang.blaze3d.platform.GlDebug;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.sun.jna.platform.unix.LibC;
 import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.config.IrisConfig;
 import net.irisshaders.iris.gl.GLDebug;
@@ -35,9 +34,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.IExtensionPoint;
 import net.minecraftforge.fml.ModList;
@@ -85,6 +87,8 @@ public class Iris {
 	// Change this for snapshots!
 	private static final String backupVersionNumber = "1.20.3";
 	public static NamespacedId lastDimension = null;
+	// Visus (V-20): the dimension id of the last level seen by getCurrentDimension().
+	private static volatile DimensionCache dimensionCache;
 	public static boolean testing = false;
 	private static Path shaderpacksDirectory;
 	private static ShaderpackDirectoryManager shaderpacksDirectoryManager;
@@ -111,8 +115,17 @@ public class Iris {
 	private static boolean renderSystemInit = false;
 	// Visus V-05: a reload requested while a level was being rendered, waiting for the frame boundary.
 	private static boolean reloadDeferred = false;
+	// Visus (M5): a pack was loaded since shaders were last turned off, so the transform cache may hold its programs.
+	private static boolean transformCacheInUse = false;
 
 	public Iris() {
+		// Visus (M6): client-only. On a dedicated server, only answer the network display test and stop: every listener
+		// below names client-only classes, and catch (Exception) would not catch a NoClassDefFoundError from them.
+		if (FMLEnvironment.dist != Dist.CLIENT) {
+			ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class, () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (a, b) -> true));
+			return;
+		}
+
 		try {
 			FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onKeyRegister);
 			MinecraftForge.EVENT_BUS.addListener(this::onKeyInput);
@@ -348,6 +361,7 @@ public class Iris {
 
 		try {
 			currentPack = new ShaderPack(shaderPackPath, changedConfigs, StandardMacros.createStandardEnvironmentDefines());
+			transformCacheInUse = true;
 
 			MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
 
@@ -403,6 +417,13 @@ public class Iris {
 		currentPack = null;
 		fallback = false;
 		currentPackName = "(off)";
+
+		// Visus (M5): with shaders off, the transformed sources of the last pack are not needed. Only touched once a pack
+		// was loaded, so a session that never enables shaders does not initialise the transformer for this.
+		if (transformCacheInUse) {
+			transformCacheInUse = false;
+			net.irisshaders.iris.pipeline.transform.TransformPatcher.clearCache();
+		}
 
 		logger.info("Shaders are disabled");
 	}
@@ -639,7 +660,17 @@ public class Iris {
 		ClientLevel level = Minecraft.getInstance().level;
 
 		if (level != null) {
-			return new NamespacedId(level.dimension().location().getNamespace(), level.dimension().location().getPath());
+			// Visus (V-20): no allocation per call. ResourceKeys are interned, so the last key is compared by reference
+			// and its id is looked up again only when the dimension changes.
+			ResourceKey<Level> key = level.dimension();
+			DimensionCache cache = dimensionCache;
+
+			if (cache == null || cache.key() != key) {
+				cache = new DimensionCache(key, dev.visus.util.DimensionIds.of(key.location().getNamespace(), key.location().getPath()));
+				dimensionCache = cache;
+			}
+
+			return cache.id();
 		} else {
 			// This prevents us from reloading the shaderpack unless we need to. Otherwise, if the player is in the
 			// nether and quits the game, we might end up reloading the shaders on exit and on entry to the level
@@ -831,5 +862,8 @@ public class Iris {
 		}
 
 		initialized = true;
+	}
+
+	private record DimensionCache(ResourceKey<Level> key, NamespacedId id) {
 	}
 }

@@ -2,6 +2,7 @@ package net.irisshaders.iris.pipeline;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.gl.GlResource;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
@@ -119,6 +120,8 @@ public class PipelineManager {
 	 * @see <a href="https://github.com/IrisShaders/Iris/issues/1330">this GitHub issue</a>
 	 */
 	public void destroyPipeline() {
+		boolean destroyedAny = !pipelinesPerDimension.isEmpty();
+
 		pipelinesPerDimension.forEach((dimensionId, pipeline) -> {
 			Iris.logger.info("Destroying pipeline {}", dimensionId);
 			// Visus (V-13): LOD listeners release what they built from this pipeline first.
@@ -130,6 +133,11 @@ public class PipelineManager {
 		pipelinesPerDimension.clear();
 		pipeline = null;
 		versionCounterForSodiumShaderReload++;
+
+		if (destroyedAny) {
+			// Visus (V-19): the T5 soak compares this count across rebuilds; it must not grow.
+			Iris.logger.info("[leak] live GL resources after pipeline destroy: {}", GlResource.liveCount());
+		}
 	}
 
 	private void resetTextureState() {

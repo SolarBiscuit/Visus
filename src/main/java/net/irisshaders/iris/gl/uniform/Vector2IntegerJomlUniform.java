@@ -8,7 +8,10 @@ import java.util.function.Supplier;
 
 public class Vector2IntegerJomlUniform extends Uniform {
 	private final Supplier<Vector2i> value;
-	private Vector2i cachedValue;
+	// Visus (L3): a copy, not the supplier's object. A supplier that returns one mutable vector compared it with itself,
+	// so the uniform was never uploaded again after the first time.
+	private final Vector2i cachedValue = new Vector2i();
+	private boolean hasValue;
 
 	Vector2IntegerJomlUniform(int location, Supplier<Vector2i> value) {
 		this(location, value, null);
@@ -17,7 +20,6 @@ public class Vector2IntegerJomlUniform extends Uniform {
 	Vector2IntegerJomlUniform(int location, Supplier<Vector2i> value, ValueUpdateNotifier notifier) {
 		super(location, notifier);
 
-		this.cachedValue = null;
 		this.value = value;
 	}
 
@@ -33,8 +35,9 @@ public class Vector2IntegerJomlUniform extends Uniform {
 	private void updateValue() {
 		Vector2i newValue = value.get();
 
-		if (!newValue.equals(cachedValue)) {
-			cachedValue = newValue;
+		if (!hasValue || !newValue.equals(cachedValue)) {
+			hasValue = true;
+			cachedValue.set(newValue);
 			IrisRenderSystem.uniform2i(this.location, newValue.x, newValue.y);
 		}
 	}

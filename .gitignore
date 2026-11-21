@@ -91,3 +91,6 @@ __pycache__/
 /.claude/settings.local.json
 /.claude/worktrees/
 /.claude/scratch/
+
+# ---- Local audits (never pushed; see the audit report itself for scope) -------------------
+/docs/audit/

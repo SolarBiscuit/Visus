@@ -21,6 +21,8 @@ public class IrisFlwCompatGlProgram extends IrisFlwCompatGlProgramBase {
     //protected GlUniformMcMatrix4f uniformModelViewMat;
     protected GlUniformMcMatrix3f uniformNormalMatrix;
     protected GlUniformMcMatrix4f uniformModelViewProjMat;
+    private final Matrix4f scratchNormal4 = new Matrix4f();
+    private final Matrix3f scratchNormal3 = new Matrix3f();
 
     public IrisFlwCompatGlProgram(ShaderInstance shader, ShaderType type, String name) {
         super(shader.getId());
@@ -67,10 +69,12 @@ public class IrisFlwCompatGlProgram extends IrisFlwCompatGlProgramBase {
         iris_uniformModelViewMat.set(modelView);
 
         if (this.uniformNormalMatrix != null) {
-            Matrix4f normalMatrix = new Matrix4f(modelView);
+            // Visus (M7): scratch matrices instead of two allocations per bind (render thread only; set() uploads
+            // immediately and keeps no reference).
+            Matrix4f normalMatrix = scratchNormal4.set(modelView);
             normalMatrix.invert();
             normalMatrix.transpose();
-            this.uniformNormalMatrix.set(new Matrix3f(normalMatrix));
+            this.uniformNormalMatrix.set(scratchNormal3.set(normalMatrix));
         }
     }
 }

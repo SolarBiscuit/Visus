@@ -13,8 +13,8 @@ import io.github.douira.glsl_transformer.parser.ParsingException;
 import io.github.douira.glsl_transformer.token_filter.ChannelFilter;
 import io.github.douira.glsl_transformer.token_filter.TokenChannel;
 import io.github.douira.glsl_transformer.token_filter.TokenFilter;
-import io.github.douira.glsl_transformer.util.LRUCache;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import dev.visus.util.WeightedLruCache;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisLimits;
 import net.irisshaders.iris.gl.blending.AlphaTest;
@@ -69,7 +69,10 @@ import java.util.regex.Pattern;
  */
 public class TransformPatcher {
 	private static final boolean useCache = true;
-	private static final Map<CacheKey, Map<PatchShaderType, String>> cache = new LRUCache<>(400);
+	// Visus (M5): bounded by weight as well as count. Each entry holds a program's full sources and output, so 400
+	// entries could keep tens of megabytes of strings; 32 Mi chars covers several packs' programs.
+	private static final WeightedLruCache<CacheKey, Map<PatchShaderType, String>> cache =
+		new WeightedLruCache<>(400, 32L << 20, CacheKey::weight, TransformPatcher::outputWeight);
 	private static final List<String> internalPrefixes = List.of("iris_", "irisMain", "moj_import");
 	private static final Pattern versionPattern = Pattern.compile("^.*#version\\s+(\\d+)", Pattern.DOTALL);
 	private static final EnumASTTransformer<Parameters, PatchShaderType> transformer;
@@ -231,9 +234,7 @@ public class TransformPatcher {
 		Map<PatchShaderType, String> result = null;
 		if (useCache) {
 			key = new CacheKey(parameters, vertex, geometry, tessControl, tessEval, fragment);
-			if (cache.containsKey(key)) {
-				result = cache.get(key);
-			}
+			result = cache.get(key);
 		}
 
 		// if there is no cache result, transform the shaders
@@ -265,9 +266,7 @@ public class TransformPatcher {
 		Map<PatchShaderType, String> result = null;
 		if (useCache) {
 			key = new CacheKey(parameters, compute);
-			if (cache.containsKey(key)) {
-				result = cache.get(key);
-			}
+			result = cache.get(key);
 		}
 
 		// if there is no cache result, transform the shaders
@@ -332,6 +331,21 @@ public class TransformPatcher {
 			.getOrDefault(PatchShaderType.COMPUTE, null);
 	}
 
+	/** Visus (M5): drops every cached transform, for example when shaders are turned off. */
+	public static void clearCache() {
+		cache.clear();
+	}
+
+	private static long outputWeight(Map<PatchShaderType, String> output) {
+		long chars = 0;
+		for (String source : output.values()) {
+			if (source != null) {
+				chars += source.length();
+			}
+		}
+		return chars;
+	}
+
 	private static class CacheKey {
 		final Parameters parameters;
 		final String vertex;
@@ -359,6 +373,14 @@ public class TransformPatcher {
 			this.tessEval = null;
 			this.fragment = null;
 			this.compute = compute;
+		}
+
+		long weight() {
+			return length(vertex) + length(geometry) + length(tessControl) + length(tessEval) + length(fragment) + length(compute);
+		}
+
+		private static long length(String source) {
+			return source != null ? source.length() : 0;
 		}
 
 		@Override

@@ -41,6 +41,14 @@ configurations {
 sourceCompatibility = JavaVersion.VERSION_17
 targetCompatibility = JavaVersion.VERSION_17
 
+// Java 17/21/25: compile against the Java 17 class library whatever JDK runs Gradle. With only source/target set, a
+// JDK 21 or 25 host links methods Java 17 lacks (List.getFirst, Math.clamp, ...) and the jar fails on 17 at runtime.
+allprojects {
+	tasks.withType(JavaCompile).configureEach {
+		options.release = 17
+	}
+}
+
 archivesBaseName = "${project.archives_base_name}-${project.minecraft_version}"
 version = project.mod_version
 group = project.maven_group
@@ -81,6 +89,18 @@ sourceSets {
 loom {
 	runs {
 		client {
+			mods {
+				oculus {
+					sourceSet sourceSets.desktop
+					sourceSet sourceSets.main
+					sourceSet sourceSets.vendored
+					sourceSet sourceSets.sodiumCompatibility
+				}
+			}
+		}
+		// Dedicated-server smoke test (gradlew runServer): Visus must load and stay inert on a server. Without the
+		// same source sets the run fails before mod loading (mixins.oculus.compat.sodium.json not on the classpath).
+		server {
 			mods {
 				oculus {
 					sourceSet sourceSets.desktop

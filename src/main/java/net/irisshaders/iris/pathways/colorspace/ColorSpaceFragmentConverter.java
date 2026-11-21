@@ -16,6 +16,7 @@ import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,14 +37,7 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 	}
 
 	public void rebuildProgram(int width, int height, ColorSpace colorSpace) {
-		if (program != null) {
-			program.destroy();
-			program = null;
-			framebuffer.destroy();
-			framebuffer = null;
-			GlStateManager._deleteTexture(swapTexture);
-			swapTexture = 0;
-		}
+		releaseGl();
 
 		this.width = width;
 		this.height = height;
@@ -52,8 +46,8 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		String vertexSource;
 		String source;
 		try {
-			vertexSource = new String(IOUtils.toByteArray(Objects.requireNonNull(getClass().getResourceAsStream("/colorSpace.vsh"))), StandardCharsets.UTF_8);
-			source = new String(IOUtils.toByteArray(Objects.requireNonNull(getClass().getResourceAsStream("/colorSpace.csh"))), StandardCharsets.UTF_8);
+			vertexSource = readResource("/colorSpace.vsh");
+			source = readResource("/colorSpace.csh");
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -77,6 +71,35 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		this.framebuffer = new GlFramebuffer();
 		framebuffer.addColorAttachment(0, swapTexture);
 		this.program = builder.build();
+	}
+
+	@Override
+	public void destroy() {
+		releaseGl();
+	}
+
+	private void releaseGl() {
+		if (program != null) {
+			program.destroy();
+			program = null;
+		}
+
+		if (framebuffer != null) {
+			framebuffer.destroy();
+			framebuffer = null;
+		}
+
+		if (swapTexture != 0) {
+			GlStateManager._deleteTexture(swapTexture);
+			swapTexture = 0;
+		}
+	}
+
+	// Visus: closes the stream (it holds a jar entry inflater until finalised otherwise).
+	public static String readResource(String name) throws IOException {
+		try (InputStream stream = Objects.requireNonNull(ColorSpaceFragmentConverter.class.getResourceAsStream(name))) {
+			return new String(IOUtils.toByteArray(stream), StandardCharsets.UTF_8);
+		}
 	}
 
 	public void process(int targetImage) {

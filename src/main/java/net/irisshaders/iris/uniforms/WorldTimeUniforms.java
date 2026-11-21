@@ -2,7 +2,6 @@ package net.irisshaders.iris.uniforms;
 
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
-import net.irisshaders.iris.shaderpack.DimensionId;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 
@@ -29,7 +28,8 @@ public final class WorldTimeUniforms {
 	static int getWorldDayTime() {
 		long timeOfDay = getWorld().getDayTime();
 
-		if (Iris.getCurrentDimension() == DimensionId.END || Iris.getCurrentDimension() == DimensionId.NETHER) {
+		// Visus (V-21): by value. The == comparison was never true, so the Nether and the End reported their fixed time.
+		if (dev.visus.util.DimensionIds.keepsRawTime(Iris.getCurrentDimension())) {
 			// If the dimension is the nether or the end, don't override the fixed time.
 			// This was an oversight in versions before and including 1.2.5 causing inconsistencies, such as Complementary's ender beams not moving.
 			return (int) (timeOfDay % 24000L);

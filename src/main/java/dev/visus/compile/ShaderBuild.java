@@ -783,4 +783,9 @@ public final class ShaderBuild {
     private static String ms(double ms) {
         return ms >= 1000 ? String.format("%.1f s", ms / 1000) : String.format("%.0f ms", ms);
     }
+
+    /** Visus (V-22): releases the parallel_contexts workers and windows; called once, from {@code Window.close()}. */
+    public static void shutdownCompileContexts() {
+        CompileContexts.shutdown();
+    }
 }

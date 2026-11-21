@@ -50,8 +50,13 @@ public class MixinClientLanguage {
 	@Inject(method = "appendFrom", at = @At(value = "HEAD"), locals = LocalCapture.CAPTURE_FAILHARD)
 	private static void injectFrom(String string, List<Resource> list, Map<String, String> map, CallbackInfo ci) {
 		String json = String.format(Locale.ROOT, "lang/%s.json", string);
-		if (Iris.class.getResource("/assets/iris/" + json) != null) {
-			Language.loadFromJson(Iris.class.getResourceAsStream("/assets/iris/" + json), map::put);
+		// Visus (L3): one lookup, and the stream is closed (Language.loadFromJson leaves that to the caller).
+		try (java.io.InputStream stream = Iris.class.getResourceAsStream("/assets/iris/" + json)) {
+			if (stream != null) {
+				Language.loadFromJson(stream, map::put);
+			}
+		} catch (java.io.IOException e) {
+			Iris.logger.warn("Could not close the language file " + json, e);
 		}
 	}
 

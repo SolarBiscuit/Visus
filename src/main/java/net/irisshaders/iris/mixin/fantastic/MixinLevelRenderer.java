@@ -73,6 +73,8 @@ public class MixinLevelRenderer {
 	}
 
 	private ParticleRenderingSettings getRenderingSettings() {
-		return Iris.getPipelineManager().getPipeline().map(WorldRenderingPipeline::getParticleRenderingSettings).orElse(ParticleRenderingSettings.MIXED);
+		// Visus (M7): no Optional per call (twice per frame).
+		WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+		return pipeline != null ? pipeline.getParticleRenderingSettings() : ParticleRenderingSettings.MIXED;
 	}
 }

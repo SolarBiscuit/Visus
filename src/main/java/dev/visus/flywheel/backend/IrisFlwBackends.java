@@ -15,7 +15,7 @@ public class IrisFlwBackends {
     public static final Backend INSTANCING = SimpleBackend.builder()
             .engineFactory(level -> new EngineImpl(level, new IrisInstancedDrawManager(IrisInstancingPrograms.get()), 256))
             .priority(2000)
-            .supported(() -> GlCompat.SUPPORTS_INSTANCING && IrisInstancingPrograms.allLoaded() && ShadersModHelper.isShaderPackInUse())
+            .supported(() -> GlCompat.SUPPORTS_INSTANCING && IrisMeshPool.isSupported() && IrisInstancingPrograms.allLoaded() && ShadersModHelper.isShaderPackInUse())
             .register(new ResourceLocation(IrisFlw.MOD_ID, "iris_instancing"));
 
     public static void init()

@@ -10,28 +10,47 @@ import dev.engine_room.flywheel.backend.gl.array.GlVertexArray;
 import dev.engine_room.flywheel.backend.gl.buffer.GlBuffer;
 import dev.visus.flywheel.IrisFlw;
 
+import java.lang.reflect.Field;
+
 public class IrisMeshPool extends MeshPool {
+    // Visus (L2): the private MeshPool fields are looked up once. Deep reflection works on Java 17, 21 and 25 because
+    // FML loads Flywheel as an automatic (open) module. If a Flywheel update renames a field, the backend reports
+    // itself unsupported (IrisFlwBackends) and Flywheel falls back, instead of throwing out of a constructor after the
+    // pool's buffers were created.
+    private static final Field INDEX_POOL = field("indexPool");
+    private static final Field VBO = field("vbo");
+    private static final Field VERTEX_VIEW = field("vertexView");
+
     private final GlBuffer vbo;
     private final IndexPool indexPool;
 
     public IrisMeshPool() {
         try {
-            var indexPoolField = MeshPool.class.getDeclaredField("indexPool");
-            indexPoolField.setAccessible(true);
-            this.indexPool = (IndexPool) indexPoolField.get(this);
-
-            var vboField = MeshPool.class.getDeclaredField("vbo");
-            vboField.setAccessible(true);
-            this.vbo = (GlBuffer) vboField.get(this);
+            this.indexPool = (IndexPool) INDEX_POOL.get(this);
+            this.vbo = (GlBuffer) VBO.get(this);
 
             if(IrisFlw.isUsingExtendedVertexFormat())
             {
-                var vertexViewField = MeshPool.class.getDeclaredField("vertexView");
-                vertexViewField.setAccessible(true);
-                vertexViewField.set(this, IrisInternalVertex.createVertexView());
+                VERTEX_VIEW.set(this, IrisInternalVertex.createVertexView());
             }
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new RuntimeException(e);
+        } catch (IllegalAccessException | RuntimeException e) {
+            throw new IllegalStateException("Visus: Flywheel's MeshPool fields are not accessible", e);
+        }
+    }
+
+    /** True when the Flywheel build in use has every field this pool needs. */
+    public static boolean isSupported() {
+        return INDEX_POOL != null && VBO != null && VERTEX_VIEW != null;
+    }
+
+    private static Field field(String name) {
+        try {
+            Field field = MeshPool.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            IrisFlw.LOGGER.error("Visus Flywheel backend disabled: MeshPool.{} is not accessible ({})", name, e.toString());
+            return null;
         }
     }
 

@@ -16,7 +16,12 @@ import java.util.concurrent.Executors;
  * Class used to make interfacing with {@link TinyFileDialogs} easier and asynchronous.
  */
 public final class FileDialogUtil {
-	private static final ExecutorService FILE_DIALOG_EXECUTOR = Executors.newSingleThreadExecutor();
+	// Visus (L3): a daemon thread, so an open or abandoned dialog task can never keep the JVM from exiting.
+	private static final ExecutorService FILE_DIALOG_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+		Thread thread = new Thread(task, "Visus file dialog");
+		thread.setDaemon(true);
+		return thread;
+	});
 
 	private FileDialogUtil() {
 	}

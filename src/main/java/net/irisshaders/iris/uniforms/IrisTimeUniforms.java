@@ -1,5 +1,6 @@
 package net.irisshaders.iris.uniforms;
 
+import dev.visus.util.SecondGate;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import org.joml.Vector2i;
@@ -8,13 +9,17 @@ import org.joml.Vector3i;
 import java.time.LocalDateTime;
 
 public class IrisTimeUniforms {
+	// Visus (M7): refreshed once per second, the resolution of every uniform that reads it.
+	private static final SecondGate SECOND = new SecondGate();
 	private static LocalDateTime dateTime;
 
 	static {
 	}
 
 	public static void updateTime() {
-		dateTime = LocalDateTime.now();
+		if (SECOND.advance(System.currentTimeMillis()) || dateTime == null) {
+			dateTime = LocalDateTime.now();
+		}
 	}
 
 	public static void addTimeUniforms(UniformHolder uniforms) {

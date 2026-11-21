@@ -7,14 +7,11 @@ import net.irisshaders.iris.gl.program.ProgramBuilder;
 import net.irisshaders.iris.gl.texture.InternalTextureFormat;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.shaderpack.preprocessor.JcppProcessor;
-import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL43C;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class ColorSpaceComputeConverter implements ColorSpaceConverter {
 	private int width;
@@ -40,7 +37,7 @@ public class ColorSpaceComputeConverter implements ColorSpaceConverter {
 
 		String source;
 		try {
-			source = new String(IOUtils.toByteArray(Objects.requireNonNull(getClass().getResourceAsStream("/colorSpace.csh"))), StandardCharsets.UTF_8);
+			source = ColorSpaceFragmentConverter.readResource("/colorSpace.csh");
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -57,6 +54,14 @@ public class ColorSpaceComputeConverter implements ColorSpaceConverter {
 		ProgramBuilder builder = ProgramBuilder.beginCompute("colorSpaceCompute", source, ImmutableSet.of());
 		builder.addTextureImage(() -> target, InternalTextureFormat.RGBA8, "readImage");
 		this.program = builder.buildCompute();
+	}
+
+	@Override
+	public void destroy() {
+		if (program != null) {
+			program.destroy();
+			program = null;
+		}
 	}
 
 	public void process(int targetImage) {

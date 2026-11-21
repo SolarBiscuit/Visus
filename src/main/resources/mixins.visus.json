@@ -8,6 +8,7 @@
     "compile.ProgramManagerLinkMixin",
     "compile.ShaderInstanceUniformsAccessor",
     "compile.UniformAttribMixin",
+    "compile.WindowCloseMixin",
     "gl.ForgeRenderStageLockMixin",
     "shadow.ShadowSkipBannerPatternsMixin",
     "shadow.ShadowSkipGlintMixin",

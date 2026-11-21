@@ -15,13 +15,10 @@ import net.irisshaders.iris.gl.texture.PixelType;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
-import org.apache.commons.io.IOUtils;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL21C;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 import java.util.function.IntSupplier;
 
 public class CenterDepthSampler {
@@ -48,8 +45,9 @@ public class CenterDepthSampler {
 		ProgramBuilder builder;
 
 		try {
-			String fsh = new String(IOUtils.toByteArray(Objects.requireNonNull(getClass().getResourceAsStream("/centerDepth.fsh"))), StandardCharsets.UTF_8);
-			String vsh = new String(IOUtils.toByteArray(Objects.requireNonNull(getClass().getResourceAsStream("/centerDepth.vsh"))), StandardCharsets.UTF_8);
+			// Visus: the shared reader closes each resource stream.
+			String fsh = net.irisshaders.iris.pathways.colorspace.ColorSpaceFragmentConverter.readResource("/centerDepth.fsh");
+			String vsh = net.irisshaders.iris.pathways.colorspace.ColorSpaceFragmentConverter.readResource("/centerDepth.vsh");
 
 			builder = ProgramBuilder.begin("centerDepthSmooth", vsh, null, fsh, ImmutableSet.of(0, 1, 2));
 		} catch (IOException e) {

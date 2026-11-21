@@ -1,8 +1,10 @@
 package dev.visus;
 
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.IExtensionPoint;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.NetworkConstants;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +29,13 @@ public final class Visus {
 		// Client-only mod: never ask the server for it.
 		ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
 			() -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (remote, network) -> true));
+
+		// M6: on a dedicated server there is nothing to do. The API and the Flywheel backend are client code.
+		if (FMLEnvironment.dist != Dist.CLIENT) {
+			LOGGER.warn("Visus is a client-only mod and does nothing on a dedicated server; it can be removed from the server.");
+			return;
+		}
+
 		LOGGER.info("Visus {} loaded (Oculus-compatible alias {})", version(MODID), version("oculus"));
 
 		// The public API (dev.visus:visus-api): installed now, so mods ordered after "visus" find it in their
