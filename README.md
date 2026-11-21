@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo/visus-banner.png" alt="Visus: shader pack loader for Minecraft Forge 1.20.1" width="100%">
+  <img src=".github/readme/visus-banner.png" alt="Visus: shader pack loader for Minecraft Forge 1.20.1" width="100%">
 </p>
 
 # Visus
@@ -70,7 +70,7 @@ UBO uniforms, UNORM16 vertex data, a static shadow cache, GPU shadow culling, co
 Visus is built to a rule rather than to a headline number: **no frame-time regression of 3 % or more (p50 or p99) against Oculus 1.8.0 on any of five tested packs, at 2560x1440 and 1280x720.** On GPU-bound packs at high resolution, frame rate is expected to stay within noise. The gains Visus aims for are in pack load time, CPU-bound scenes, 1 % lows, allocation rate and crash count.
 
 <p align="center">
-  <img src="docs/img/release-gates.png" alt="Measured baselines, the one gate already met, and the release gates still ahead" width="90%">
+  <img src=".github/readme/release-gates.png" alt="Measured baselines, the one gate already met, and the release gates still ahead" width="90%">
 </p>
 
 The figures below are the project's own measurements, taken with the in-repo harness on the RatPack 2.9 test client (499 mods, Forge 47.4.23, Xenon 0.3.31, Java 25), an RX 7900 XTX, at 2560x1440. **Only AMD hardware has been tested.** The harness noise floor is ±5 to 6 %, so only differences of 8 to 10 % or more, from at least three alternating runs per side, are treated as real.
@@ -101,7 +101,7 @@ Pending gates: cold pack apply at least 50 % faster, or warm apply at least 80 %
 | | Pack SDK | Pack-author tools and upstream feature flags |
 | | Experimental | Gated, off-by-default items |
 
-Dates and exact version numbers are not promised: the version follows the rules in [`CHANGELOG.md`](CHANGELOG.md), and a release that changes 500 lines or more starts a new minor version. The full release plan, with every gate, is [`docs/VISUS-ROADMAP.md`](docs/VISUS-ROADMAP.md). Version 1.0.0 is reserved for when the project is declared complete.
+Dates and exact version numbers are not promised: the version follows the rules in [`CHANGELOG.md`](CHANGELOG.md), and a release that changes 500 lines or more starts a new minor version. The full release plan, with every gate, is kept with the maintainer. Version 1.0.0 is reserved for when the project is declared complete.
 
 ## Requirements
 

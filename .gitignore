@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
-# Visus is a fork of Oculus 1.8.0. Only source, build scripts, licences and the
-# docs a contributor needs are committed. Everything below stays on disk only.
+# Visus is a fork of Oculus 1.8.0. Only source, build scripts and licences are
+# committed. Everything below stays on disk only.
 # ---------------------------------------------------------------------------
 
 # gradle
@@ -45,23 +45,16 @@ runs/
 # The Oculus 1.8.0 jar and the add-on jars we compare against. Upstream owns these.
 /referencemods/
 
-# ---- Raw research (AI-generated; verdicts already live in VISUS-ARCHITECTURE.md Appendix A)
-/docs/OculusRewriteDocs/
+# ---- Project docs: local only, never pushed ------------------------------------
+# Roadmap, architecture, change records, spikes, audits, logo workbench and the
+# raw research all live in docs/ on the maintainer's machine. The README images
+# are in .github/readme/.
+/docs/
+
+# ---- Office documents (research notes) -----------------------------------------
 *.odt
 *.ods
 *.odp
-
-# ---- Logo workbench -----------------------------------------------------------
-# Keep only the chosen logo (concept 01) and the README art. The other seven
-# concepts, the contact sheet and their generator stay local.
-/docs/logo/*
-!/docs/logo/visus-logo-01-voxel-iris.svg
-!/docs/logo/visus-logo-01-voxel-iris-dark.svg
-!/docs/logo/visus-banner.png
-!/docs/logo/visus-icon.svg
-!/docs/logo/visus-icon.png
-!/docs/logo/visus-listing-icon.svg
-!/docs/logo/visus-listing-icon.png
 
 # ---- Test and bench output ----------------------------------------------------
 # Pack dumps contain third-party shader code and can be hundreds of MB. Only the
@@ -91,6 +84,3 @@ __pycache__/
 /.claude/settings.local.json
 /.claude/worktrees/
 /.claude/scratch/
-
-# ---- Local audits (never pushed; see the audit report itself for scope) -------------------
-/docs/audit/
