@@ -78,6 +78,10 @@ public class IrisChunkShaderInterface extends ChunkShaderInterface {
 		this.uniformRegionOffset = contextExt.bindUniformIfPresent("u_RegionOffset", GlUniformFloat3v::new);
 		this.uniformNormalMatrix = contextExt.bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
 		this.uniformBlockDrawParameters = contextExt.bindUniformBlockIfPresent("ubo_DrawParameters", 0);
+		// Visus (bridge API): uniform blocks mods reserved through FrameUbo, declared with their vertex snippets.
+		for (dev.visus.api.impl.bridge.BridgeRegistry.Ubo ubo : dev.visus.api.impl.bridge.BridgeHooks.uniformBlocks()) {
+			contextExt.bindUniformBlockIfPresent(ubo.blockName(), ubo.binding());
+		}
 		this.customUniforms = customUniforms;
 		this.isTess = isTess;
 

@@ -33,6 +33,9 @@ public class BlockMaterialMapping {
 			}
 		});
 
+		// Visus (bridge API): ids for blocks the pack does not map, from MaterialIdAssist registrations.
+		dev.visus.api.impl.bridge.BridgeHooks.assistMaterialIds(blockStateIds);
+
 		return blockStateIds;
 	}
 

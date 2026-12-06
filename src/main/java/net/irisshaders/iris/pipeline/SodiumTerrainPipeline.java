@@ -102,7 +102,7 @@ public class SodiumTerrainPipeline {
 		""" +
 		"_vert_tex_diffuse_coord = (a_TexCoord * " + (1.0f / 32768.0f) + ");" +
 		"""
-				_vert_tex_light_coord = a_LightCoord;
+				_vert_tex_light_coord = a_LightCoord & ivec2(0xFF);
 				_vert_color = a_Color;
 				_draw_id = (a_PosId.w >> 8u) & 0xffu;
 				_material_params = (a_PosId.w >> 0u) & 0xFFu;

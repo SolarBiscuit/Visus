@@ -32,4 +32,18 @@ class ApiBasicsTest {
 		assertEquals(11, new RenderTargetInfo(3, 10, 11, 0, 1, 1, true).drawTexture());
 		assertEquals(10, new RenderTargetInfo(3, 10, 11, 0, 1, 1, false).drawTexture());
 	}
+
+	@Test
+	void revisionTwoAddsTheBridge() {
+		assertEquals(2, VisusApi.REVISION);
+		assertEquals(3, dev.visus.api.bridge.Policy.values().length);
+	}
+
+	@Test
+	void snippetDefaultsAreEmptyNotNull() {
+		dev.visus.api.bridge.VertexSnippet snippet = new dev.visus.api.bridge.VertexSnippet("waves", null, null, 0, null);
+		assertTrue(snippet.declarations().isEmpty());
+		assertEquals("", snippet.body());
+		assertEquals("", snippet.packMarker());
+	}
 }

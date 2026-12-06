@@ -2,6 +2,7 @@
 // Copyright (c) 2026 SolarBiscuit. Part of visus-api; see visus-api/LICENSE.
 package dev.visus.api;
 
+import dev.visus.api.bridge.BridgeApi;
 import dev.visus.api.gl.GlApi;
 import dev.visus.api.lod.LodApi;
 import dev.visus.api.spi.ApiInstance;
@@ -24,7 +25,7 @@ public interface VisusApi {
 	 * The revision this copy of the API was compiled as. Raised for every addition, so a mod can check
 	 * {@code VisusApi.get().map(VisusApi::revision).orElse(0) >= N} before using something added in revision N.
 	 */
-	int REVISION = 1;
+	int REVISION = 2;
 
 	/** The installed implementation, or empty when Visus is not loaded. Safe to call from any thread. */
 	static Optional<VisusApi> get() {
@@ -66,4 +67,10 @@ public interface VisusApi {
 
 	/** GL state helpers that keep Visus's state tracking correct. */
 	GlApi gl();
+
+	/**
+	 * Pack option overrides, material id assists, vertex snippets and frame uniform buffers. Added in revision 2:
+	 * check {@link #revision()} {@code >= 2} first.
+	 */
+	BridgeApi bridge();
 }

@@ -110,6 +110,10 @@ public class SliderElementWidget extends StringElementWidget {
 
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
+		if (visus$lockedBy() != null) {
+			return true;
+		}
+
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1) {
 			if (Screen.hasShiftDown()) {
 				if (this.applyOriginalValue()) {
@@ -132,6 +136,10 @@ public class SliderElementWidget extends StringElementWidget {
 
 	@Override
 	public boolean keyPressed(int keycode, int scancode, int modifiers) {
+		if (keycode == GLFW.GLFW_KEY_ENTER && visus$lockedBy() != null) {
+			return true;
+		}
+
 		if (keycode == GLFW.GLFW_KEY_ENTER) {
 			if (Screen.hasShiftDown()) {
 				if (this.applyOriginalValue()) {

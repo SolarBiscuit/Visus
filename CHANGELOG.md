@@ -5,6 +5,40 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.6.0 (2026-12-06) "APIs": the bridge
+The bridge half of the "APIs" capsule (architecture §4.8): extension points for mods that cooperate with shader packs
+instead of drawing with them, such as the Atmosphera family. `visus-api` 0.2.0 (MIT), `VisusApi.REVISION` 2,
+`VisusApi.bridge()`. Each registration picks a policy: `DEFER` (recorded only), `ASSIST` (fills gaps) or
+`OVERRIDE` (takes precedence). A registration made after a pack has loaded reloads it at the next frame boundary.
+- **Pack option overrides.** A mod can set a pack option. ASSIST applies only where the player has not set the option.
+  OVERRIDE wins and shows the option locked, with a "Set by <mod>" tooltip. Mod values build the pack but are never
+  written to the pack's option file.
+- **Material id assist.** A mod can map its blocks like a vanilla block, for example modded leaves like
+  `minecraft:oak_leaves`, so they get the pack's own `mc_Entity` id and waving. ASSIST fills only states the pack
+  leaves unmapped; OVERRIDE replaces them. Namespaced block ids only: tags are not bound at the title screen.
+- **Vertex snippets.** Mod GLSL runs at the end of `_vert_init()` in Sodium terrain vertex programs, in the main and
+  the shadow pass. It is gated by the mesh bits (material byte bits 3–7). ASSIST skips packs whose vertex source
+  contains the snippet's marker identifier. A snippet is part of the transform cache key.
+- **Frame uniform buffers.** A mod reserves a uniform buffer binding, counting down from
+  `GL_MAX_UNIFORM_BUFFER_BINDINGS - 1`. The block is declared in the programs that get that mod's snippets and bound
+  after link.
+- **Light mask, always on.** Terrain programs read `a_LightCoord & 0xFF`, so a mod's hue bits in the high byte of
+  each light axis no longer reach the pack's lightmap lookups. The high bytes are exposed as `atmos_LightHue`.
+  - This applies to compat and core packs, and to the built-in default terrain shader.
+  - Vanilla light values are below 256, so pack output is unchanged; it is listed in `golden/CHANGES.md`.
+- Without any API user, the only change in transformed GLSL is the light mask.
+- **Tests:** 4 new T0 classes (`BridgeRegistryTest`, `OptionOverridesTest`, `MaterialAssistTest`, `SnippetGlslTest`) and
+  2 new `visus-api` checks: 112 tests in `visus`, 5 in `visus-api`.
+- **Measured** (cloud container without a GPU):
+  - T0 and T2: `gradlew build` passes on JDK 17, with `abiCheck` (252 entries, 0 missing) and `checkApiBoundary`.
+  - The real Sodium transform, run outside the game on compat (`#version 120`) and core (`#version 330`) sample
+    shaders, with and without a snippet and a uniform block: all 8 outputs compile with `glslangValidator`.
+  - Not measured yet:
+    - T1: only `*_sodium*` should differ.
+    - T3: terrain lighting unchanged on all 5 packs.
+    - T5: s1/s5/s9 and s8 NeoVoxy.
+    - A test against an AtmospheraLib build that uses the bridge.
+
 ## 0.5.0 (2026-11-21)
 A lifecycle, memory and JDK audit (Forge 1.20.1; Java 17, 21 and 25). This change adds about 900 lines, so it is a new
 minor under the version rule. The API hooks already in the tree (`docs/CHANGES-FROM-OCULUS.md`, "0.5.0 (in progress)")

@@ -27,7 +27,8 @@ public class SodiumCoreTransformer {
 			root.rename("vaNormal", "iris_Normal");
 			root.replaceReferenceExpressions(t, "vaUV0", "_vert_tex_diffuse_coord");
 			root.replaceReferenceExpressions(t, "vaUV1", "ivec2(0, 10)");
-			root.rename("vaUV2", "a_LightCoord");
+			// Visus light mask: core packs read the masked value too (a_LightCoord itself carries a mod's hue bits).
+			root.replaceReferenceExpressions(t, "vaUV2", "_vert_tex_light_coord");
 
 			root.replaceReferenceExpressions(t, "textureMatrix", "mat4(1.0)");
 

@@ -3,6 +3,9 @@ package dev.visus.api.impl;
 import dev.visus.Visus;
 import dev.visus.api.ReloadListener;
 import dev.visus.api.VisusApi;
+import dev.visus.api.bridge.BridgeApi;
+import dev.visus.api.impl.bridge.BridgeApiImpl;
+import dev.visus.api.impl.bridge.BridgeRegistry;
 import dev.visus.api.gl.GlApi;
 import dev.visus.api.gl.GlScope;
 import dev.visus.api.lod.LodApi;
@@ -34,6 +37,8 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 	private final LodRegistry registry = new LodRegistry();
 	private final SamplerUnitsImpl samplerUnits = new SamplerUnitsImpl();
 	private final GlScopeImpl scope = new GlScopeImpl();
+	private final BridgeRegistry bridgeRegistry = new BridgeRegistry();
+	private final BridgeApiImpl bridge = new BridgeApiImpl(bridgeRegistry, what -> reloadIfAlreadyLoaded(what));
 	private final ReloadRequests reloads = new ReloadRequests(
 		task -> Minecraft.getInstance().tell(task),
 		VisusApiImpl::reloadBetweenFrames);
@@ -113,6 +118,16 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 	@Override
 	public GlApi gl() {
 		return this;
+	}
+
+	@Override
+	public BridgeApi bridge() {
+		return bridge;
+	}
+
+	/** The bridge registrations, for {@link BridgeHooks}. */
+	public BridgeRegistry bridgeRegistry() {
+		return bridgeRegistry;
 	}
 
 	// ---- LodApi ---------------------------------------------------------------------------------------------------

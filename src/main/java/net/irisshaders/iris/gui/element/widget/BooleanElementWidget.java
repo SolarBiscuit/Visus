@@ -110,4 +110,9 @@ public class BooleanElementWidget extends BaseOptionElementWidget<OptionMenuBool
 	public boolean isValueModified() {
 		return this.value != this.appliedValue;
 	}
+
+	@Override
+	protected String visus$optionName() {
+		return this.option.getName();
+	}
 }

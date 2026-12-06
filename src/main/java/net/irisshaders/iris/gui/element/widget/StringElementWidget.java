@@ -120,4 +120,9 @@ public class StringElementWidget extends BaseOptionElementWidget<OptionMenuStrin
 	public boolean isValueModified() {
 		return !this.appliedValue.equals(this.getValue());
 	}
+
+	@Override
+	protected String visus$optionName() {
+		return this.option.getName();
+	}
 }

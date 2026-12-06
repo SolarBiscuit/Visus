@@ -20,6 +20,8 @@ public abstract class Parameters implements JobParameters {
 	// lookup and the transform), so a result cached before either changed is not reused.
 	private final boolean separateAo;
 	private final boolean debugOptions;
+	// Visus (bridge API): vertex snippets and uniform blocks change the transform, so their version is in the key.
+	private final int bridgeVersion;
 	// WARNING: adding new fields requires updating hashCode and equals methods!
 
 	public Parameters(Patch patch, Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
@@ -28,6 +30,7 @@ public abstract class Parameters implements JobParameters {
 		this.separateAo = WorldRenderingSettings.INSTANCE.shouldUseSeparateAo();
 		IrisConfig config = Iris.getIrisConfig();
 		this.debugOptions = config != null && config.areDebugOptionsEnabled();
+		this.bridgeVersion = dev.visus.api.impl.bridge.BridgeHooks.version();
 	}
 
 	public AlphaTest getAlphaTest() {
@@ -54,6 +57,7 @@ public abstract class Parameters implements JobParameters {
 		result = prime * result + ((textureMap == null) ? 0 : textureMap.hashCode());
 		result = prime * result + Boolean.hashCode(separateAo);
 		result = prime * result + Boolean.hashCode(debugOptions);
+		result = prime * result + bridgeVersion;
 		return result;
 	}
 
@@ -68,7 +72,7 @@ public abstract class Parameters implements JobParameters {
 		Parameters other = (Parameters) obj;
 		if (patch != other.patch)
 			return false;
-		if (separateAo != other.separateAo || debugOptions != other.debugOptions)
+		if (separateAo != other.separateAo || debugOptions != other.debugOptions || bridgeVersion != other.bridgeVersion)
 			return false;
 		if (textureMap == null) {
 			return other.textureMap == null;

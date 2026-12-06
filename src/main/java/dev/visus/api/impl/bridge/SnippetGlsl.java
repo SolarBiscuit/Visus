@@ -1,0 +1,78 @@
+package dev.visus.api.impl.bridge;
+
+import dev.visus.api.bridge.Policy;
+import dev.visus.api.bridge.VertexSnippet;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * Builds the GLSL that runs vertex snippets in a terrain vertex program. Pure string work, so unit-tested; the
+ * transformer injects the declarations and calls {@link #CALL} at the end of {@code _vert_init()}.
+ */
+public final class SnippetGlsl {
+	/** The statement appended to {@code _vert_init()} when {@link Result#declarations()} is not empty. */
+	public static final String CALL = "visus_vertex_snippets();";
+
+	/** Global declarations in injection order; empty when no snippet applies to the program. */
+	public record Result(List<String> declarations) {
+		public boolean isEmpty() {
+			return declarations.isEmpty();
+		}
+	}
+
+	private static final Result NONE = new Result(List.of());
+
+	private SnippetGlsl() {
+	}
+
+	/**
+	 * @param sourceHas whether the pack's vertex source uses an identifier (for ASSIST pack markers)
+	 */
+	public static Result build(BridgeRegistry.Snippet[] snippets, BridgeRegistry.Ubo[] ubos, Predicate<String> sourceHas) {
+		List<BridgeRegistry.Snippet> active = new ArrayList<>();
+		for (BridgeRegistry.Snippet entry : snippets) {
+			String marker = entry.snippet().packMarker();
+			if (entry.policy() == Policy.DEFER
+				|| (entry.policy() == Policy.ASSIST && !marker.isEmpty() && sourceHas.test(marker))) {
+				continue;
+			}
+			active.add(entry);
+		}
+		if (active.isEmpty()) {
+			return NONE;
+		}
+
+		Set<String> owners = new LinkedHashSet<>();
+		active.forEach(entry -> owners.add(entry.owner()));
+
+		List<String> declarations = new ArrayList<>();
+		for (BridgeRegistry.Ubo ubo : ubos) {
+			if (owners.contains(ubo.owner())) {
+				declarations.add(ubo.declaration());
+			}
+		}
+
+		StringBuilder dispatch = new StringBuilder("void visus_vertex_snippets() { uint visus_mesh = (a_PosId.w >> 3u) & 31u;");
+		for (BridgeRegistry.Snippet entry : active) {
+			VertexSnippet snippet = entry.snippet();
+			declarations.addAll(snippet.declarations());
+			String function = functionName(entry.owner(), snippet.id());
+			declarations.add("void " + function + "() { " + snippet.body() + " }");
+			if (snippet.meshMask() == 0) {
+				dispatch.append(' ').append(function).append("();");
+			} else {
+				dispatch.append(" if ((visus_mesh & ").append(snippet.meshMask()).append("u) != 0u) ").append(function).append("();");
+			}
+		}
+		declarations.add(dispatch.append(" }").toString());
+		return new Result(List.copyOf(declarations));
+	}
+
+	static String functionName(String owner, String id) {
+		return "visus_snippet_" + owner.replaceAll("[^A-Za-z0-9_]", "_") + "_" + id;
+	}
+}

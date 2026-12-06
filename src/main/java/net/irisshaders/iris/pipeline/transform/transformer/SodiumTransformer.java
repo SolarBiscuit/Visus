@@ -16,6 +16,9 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 
 import static net.irisshaders.iris.pipeline.transform.transformer.CommonTransformer.addIfNotExists;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class SodiumTransformer {
 	public static void transform(
 		ASTParser t,
@@ -132,32 +135,44 @@ public class SodiumTransformer {
 		Root root,
 		SodiumParameters parameters) {
 		String separateAo = WorldRenderingSettings.INSTANCE.shouldUseSeparateAo() ? "a_Color" : "vec4(a_Color.rgb * a_Color.a, 1.0)";
-		tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_FUNCTIONS,
+		// Visus (bridge API, architecture §4.8): mod vertex snippets for this program, run at the end of _vert_init().
+		dev.visus.api.impl.bridge.SnippetGlsl.Result snippets =
+			dev.visus.api.impl.bridge.BridgeHooks.vertexSnippets(root.identifierIndex::has);
+		List<String> declarations = new ArrayList<>(List.of(
 			// translated from sodium's chunk_vertex.glsl
 			"vec3 _vert_position;",
 			"vec2 _vert_tex_diffuse_coord;",
 			"ivec2 _vert_tex_light_coord;",
+			// Visus light mask: packs see vanilla light (0-255 per axis); mods that store a hue in the high byte of each
+			// light axis (Lumis) expose it here instead of having it leak into the pack's lightmap lookups.
+			"ivec2 atmos_LightHue;",
 			"vec4 _vert_color;",
 			"uint _draw_id;",
 			"const uint MATERIAL_USE_MIP_OFFSET = 0u;",
 			"float _material_mip_bias(uint material) {\n" +
 				"    return ((material >> MATERIAL_USE_MIP_OFFSET) & 1u) != 0u ? 0.0f : -4.0f;\n" +
-				"}",
+				"}"));
+		declarations.addAll(snippets.declarations());
+		declarations.add(
 			"void _vert_init() {" +
 				"_vert_position = (vec3(a_PosId.xyz) * 0.00048828125 + -8.0"
 				+ ");" +
 				"_vert_tex_diffuse_coord = (a_TexCoord * " + (1.0f / 32768.0f) + ");" +
-				"_vert_tex_light_coord = a_LightCoord;" +
+				"_vert_tex_light_coord = a_LightCoord & ivec2(0xFF);" +
+				"atmos_LightHue = (a_LightCoord >> 8) & ivec2(0xFF);" +
 				"_vert_color = " + separateAo + ";" +
-				"_draw_id = (a_PosId.w >> 8u) & 0xFFu; }",
-
+				"_draw_id = (a_PosId.w >> 8u) & 0xFFu;" +
+				(snippets.isEmpty() ? "" : dev.visus.api.impl.bridge.SnippetGlsl.CALL) + " }");
+		declarations.add(
 			"uvec3 _get_relative_chunk_coord(uint pos) {\n" +
 				"    // Packing scheme is defined by LocalSectionIndex\n" +
 				"    return uvec3(pos) >> uvec3(5u, 0u, 2u) & uvec3(7u, 3u, 7u);\n" +
-				"}",
+				"}");
+		declarations.add(
 			"vec3 _get_draw_translation(uint pos) {\n" +
 				"    return _get_relative_chunk_coord(pos) * vec3(16.0f);\n" +
 				"}\n");
+		tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_FUNCTIONS, declarations.toArray(String[]::new));
 		addIfNotExists(root, t, tree, "a_PosId", Type.U32VEC4, StorageQualifier.StorageType.IN);
 		addIfNotExists(root, t, tree, "a_TexCoord", Type.F32VEC2, StorageQualifier.StorageType.IN);
 		addIfNotExists(root, t, tree, "a_Color", Type.F32VEC4, StorageQualifier.StorageType.IN);

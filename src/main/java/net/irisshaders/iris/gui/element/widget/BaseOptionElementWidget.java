@@ -110,7 +110,10 @@ public abstract class BaseOptionElementWidget<T extends OptionMenuElement> exten
 	}
 
 	protected final void tryRenderTooltip(GuiGraphics guiGraphics, int mouseX, int mouseY, boolean hovered) {
-		if (Screen.hasShiftDown()) {
+		String lockedBy = visus$lockedBy();
+		if (lockedBy != null) {
+			renderTooltip(guiGraphics, Component.translatable("options.visus.lockedBy", lockedBy), mouseX, mouseY, hovered);
+		} else if (Screen.hasShiftDown()) {
 			renderTooltip(guiGraphics, SET_TO_DEFAULT, mouseX, mouseY, hovered);
 		} else if (this.isLabelTrimmed && !this.screen.isDisplayingComment()) {
 			renderTooltip(guiGraphics, this.unmodifiedLabel, mouseX, mouseY, hovered);
@@ -134,11 +137,24 @@ public abstract class BaseOptionElementWidget<T extends OptionMenuElement> exten
 			this.label.copy(),
 			this.maxLabelWidth);
 
-		if (this.isValueModified()) {
+		if (visus$lockedBy() != null) {
+			label = label.withStyle(style -> style.withColor(TextColor.fromRgb(0x9a9a9a)));
+		} else if (this.isValueModified()) {
 			label = label.withStyle(style -> style.withColor(TextColor.fromRgb(0xffc94a)));
 		}
 
 		return label;
+	}
+
+	/** Visus (bridge API): the name of the pack option this widget edits, or null for widgets without one. */
+	protected @Nullable String visus$optionName() {
+		return null;
+	}
+
+	/** Visus (bridge API): the mod that locked this option with an OVERRIDE, or null when it is editable. */
+	protected final @Nullable String visus$lockedBy() {
+		String name = visus$optionName();
+		return name == null ? null : dev.visus.api.impl.bridge.BridgeHooks.lockedBy(name);
 	}
 
 	protected abstract Component createValueLabel();
@@ -165,6 +181,11 @@ public abstract class BaseOptionElementWidget<T extends OptionMenuElement> exten
 
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
+		if (visus$lockedBy() != null) {
+			// Locked by a mod (bridge API): the click is used up, the value does not change.
+			return true;
+		}
+
 		if (button == GLFW.GLFW_MOUSE_BUTTON_1 || button == GLFW.GLFW_MOUSE_BUTTON_2) {
 			boolean refresh = false;
 
@@ -192,6 +213,10 @@ public abstract class BaseOptionElementWidget<T extends OptionMenuElement> exten
 
 	@Override
 	public boolean keyPressed(int keycode, int scancode, int modifiers) {
+		if (keycode == InputConstants.KEY_RETURN && visus$lockedBy() != null) {
+			return true;
+		}
+
 		if (keycode == InputConstants.KEY_RETURN) {
 			boolean refresh = Screen.hasControlDown()
 				? applyOriginalValue()

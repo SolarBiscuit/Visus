@@ -168,6 +168,8 @@ public class Iris {
 		}
 
 		PBRTextureManager.INSTANCE.init();
+		// Visus (bridge API): the uniform buffer binding limit FrameUbo reservations count down from.
+		dev.visus.api.impl.bridge.BridgeHooks.onRenderSystemInit();
 
 		renderSystemInit = true;
 
@@ -359,8 +361,12 @@ public class Iris {
 		}
 		resetShaderPackOptions = false;
 
+		// Visus (bridge API): option values set by mods. They build the pack but are never saved to its file.
+		dev.visus.api.impl.bridge.OptionOverrides.Result modOptions =
+			dev.visus.api.impl.bridge.BridgeHooks.applyOptionOverrides(changedConfigs);
+
 		try {
-			currentPack = new ShaderPack(shaderPackPath, changedConfigs, StandardMacros.createStandardEnvironmentDefines());
+			currentPack = new ShaderPack(shaderPackPath, modOptions.effective(), StandardMacros.createStandardEnvironmentDefines());
 			transformCacheInUse = true;
 
 			MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
@@ -369,6 +375,7 @@ public class Iris {
 			Properties configsToSave = new Properties();
 			changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
 			changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
+			dev.visus.api.impl.bridge.OptionOverrides.restorePlayerValues(configsToSave, changedConfigs, modOptions.applied());
 
 			tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
 		} catch (Exception e) {
