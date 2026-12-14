@@ -46,8 +46,8 @@ public class CenterDepthSampler {
 
 		try {
 			// Visus: the shared reader closes each resource stream.
-			String fsh = net.irisshaders.iris.pathways.colorspace.ColorSpaceFragmentConverter.readResource("/centerDepth.fsh");
-			String vsh = net.irisshaders.iris.pathways.colorspace.ColorSpaceFragmentConverter.readResource("/centerDepth.vsh");
+			String fsh = dev.visus.util.Resources.readUtf8("/centerDepth.fsh");
+			String vsh = dev.visus.util.Resources.readUtf8("/centerDepth.vsh");
 
 			builder = ProgramBuilder.begin("centerDepthSmooth", vsh, null, fsh, ImmutableSet.of(0, 1, 2));
 		} catch (IOException e) {

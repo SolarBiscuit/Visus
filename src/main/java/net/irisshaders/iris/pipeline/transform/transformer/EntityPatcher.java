@@ -166,7 +166,8 @@ public class EntityPatcher {
 			tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
 				"flat out ivec3 iris_entityInfoTCS[];",
 				"flat in ivec3 iris_entityInfo[];");
-			root.replaceReferenceExpressions(t, "iris_entityInfo", "iris_EntityInfo[gl_InvocationID]");
+			// Visus 0.9.5: iris_entityInfo (declared above); "iris_EntityInfo" was undeclared and failed to compile.
+			root.replaceReferenceExpressions(t, "iris_entityInfo", "iris_entityInfo[gl_InvocationID]");
 
 			tree.prependMainFunctionBody(t,
 				"iris_entityInfoTCS[gl_InvocationID] = iris_entityInfo[gl_InvocationID];");
@@ -178,7 +179,8 @@ public class EntityPatcher {
 			tree.prependMainFunctionBody(t,
 				"iris_entityInfoTES = iris_entityInfoTCS[0];");
 
-			root.replaceReferenceExpressions(t, "iris_entityInfo", "iris_EntityInfoTCS[0]");
+			// Visus 0.9.5: iris_entityInfoTCS (declared above); "iris_EntityInfoTCS" was undeclared.
+			root.replaceReferenceExpressions(t, "iris_entityInfo", "iris_entityInfoTCS[0]");
 
 		} else if (parameters.type.glShaderType == ShaderType.GEOMETRY) {
 			// TODO: this is passthrough behavior
@@ -187,13 +189,19 @@ public class EntityPatcher {
 				"flat in ivec3 iris_entityInfo" + (parameters.hasTesselation ? "TES" : "") + "[];");
 			tree.prependMainFunctionBody(t,
 				"iris_entityInfoGS = iris_entityInfo" + (parameters.hasTesselation ? "TES" : "") + "[0];");
+			// Visus 0.9.5: after tessellation the input is iris_entityInfoTES; the pack's entityId reads (replaced above
+			// with iris_entityInfo[0]) pointed at an undeclared name. Same rename as the overlay colour gets.
+			if (parameters.hasTesselation) {
+				root.rename("iris_entityInfo", "iris_entityInfoTES");
+			}
 		} else if (parameters.type.glShaderType == ShaderType.FRAGMENT) {
 			tree.parseAndInjectNodes(t, ASTInjectionPoint.BEFORE_DECLARATIONS,
 				"flat in ivec3 iris_entityInfo;");
 
 			// Different output name to avoid a name collision in the geometry shader.
 			if (parameters.hasGeometry) {
-				root.rename("iris_entityInfo", "iris_EntityInfoGS");
+				// Visus 0.9.5: iris_entityInfoGS, the name the geometry stage writes ("iris_EntityInfoGS" never linked).
+				root.rename("iris_entityInfo", "iris_entityInfoGS");
 			} else if (parameters.hasTesselation) {
 				root.rename("iris_entityInfo", "iris_entityInfoTES");
 			}

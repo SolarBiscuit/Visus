@@ -454,6 +454,14 @@ public class FinalPassRenderer {
 
 		private void destroy() {
 			this.program.destroy();
+			// Visus 0.9.3: the final pass's compute programs were never deleted (one leak per reload per program).
+			if (this.computes != null) {
+				for (ComputeProgram compute : this.computes) {
+					if (compute != null) {
+						compute.destroy();
+					}
+				}
+			}
 		}
 	}
 

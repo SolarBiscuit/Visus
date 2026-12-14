@@ -55,7 +55,8 @@ public final class VisusConfig {
 		}
 	}
 
-	private enum Source { COO, RATOPT }
+	/** Where a missing key is migrated from. NONE: a Visus-only key, taken from the default. */
+	private enum Source { COO, RATOPT, NONE }
 
 	private enum Kind { BOOL, MODE, CONTEXTS }
 
@@ -72,7 +73,9 @@ public final class VisusConfig {
 		new Key("compile.parallelContexts", Source.RATOPT, "oculus_shaders", "parallel_contexts", "auto", Kind.MODE),
 		new Key("compile.contexts", Source.RATOPT, "oculus_shaders", "compile_contexts", "4", Kind.CONTEXTS),
 		new Key("compile.auditMixins", Source.RATOPT, "oculus_shaders", "audit_mixins", "true", Kind.BOOL),
-		new Key("compile.linkLog", Source.RATOPT, "oculus_shaders", "link_log", "false", Kind.BOOL)
+		new Key("compile.linkLog", Source.RATOPT, "oculus_shaders", "link_log", "false", Kind.BOOL),
+		new Key("compat.sodiumDistanceBands", Source.NONE, null, null, "true", Kind.BOOL),
+		new Key("cache.transformDisk", Source.NONE, null, null, "true", Kind.BOOL)
 	);
 
 	private static volatile VisusConfig instance = new VisusConfig(defaults(), "defaults");
@@ -98,6 +101,13 @@ public final class VisusConfig {
 	public final boolean compileAuditMixins;
 	/** Compile service: log every program link with its time. */
 	public final boolean compileLinkLog;
+	/**
+	 * Emberbium: let its distance-banded terrain draws (front to back, for early depth rejection) run under a shader pack.
+	 * Off draws each terrain layer once, as Embeddium does. Read only on Sodium forks that have the bands.
+	 */
+	public final boolean sodiumDistanceBands;
+	/** Keep transformed GLSL on disk between sessions (Fast load, Tier 1). */
+	public final boolean transformDiskCache;
 	/** Where the values came from, for the log. */
 	public final String source;
 
@@ -112,6 +122,8 @@ public final class VisusConfig {
 		this.compileContexts = Integer.parseInt(p.getProperty("compile.contexts"));
 		this.compileAuditMixins = bool(p, "compile.auditMixins");
 		this.compileLinkLog = bool(p, "compile.linkLog");
+		this.sodiumDistanceBands = bool(p, "compat.sodiumDistanceBands");
+		this.transformDiskCache = bool(p, "cache.transformDisk");
 		this.source = source;
 	}
 
@@ -171,12 +183,13 @@ public final class VisusConfig {
 		Map<Source, Map<String, String>> sections = new HashMap<>();
 		sections.put(Source.COO, readSection(cooFile, "oculus"));
 		sections.put(Source.RATOPT, readSection(ratOptFile, "oculus_shaders"));
+		sections.put(Source.NONE, Map.of());
 		List<String> migrated = new ArrayList<>();
 		for (Key k : KEYS) {
 			if (present.contains(k.name())) {
 				continue;
 			}
-			String value = normalise(k, sections.get(k.source()).get(k.sourceKey()));
+			String value = k.sourceKey() == null ? null : normalise(k, sections.get(k.source()).get(k.sourceKey()));
 			if (value != null) {
 				p.setProperty(k.name(), value);
 				String from = k.source() == Source.COO ? "CoO" : "RatOptimization";
@@ -237,6 +250,11 @@ public final class VisusConfig {
 			w.write("#   compile.auditMixins: turn the warm-ups off if other mods patch the shader build classes they run twice.\n");
 			w.write("#   compile.linkLog: log every program link with its time.\n");
 			w.write("#   Each path checks itself per driver; verdicts are kept in " + DRIVER_FILE_NAME + " (delete it to test again).\n");
+			w.write("#\n");
+			w.write("# compat.sodiumDistanceBands: on Emberbium, keep its front-to-back distance bands for terrain under a shader\n");
+			w.write("#   pack (more draw calls, less overdraw). false draws each terrain layer once.\n");
+			w.write("# cache.transformDisk: keep transformed shader sources in .minecraft/cache/visus/t1 (512 MB, oldest\n");
+			w.write("#   dropped first) so the first apply after a launch skips the transform. /visus cache clear empties it.\n");
 			for (Key k : KEYS) {
 				w.write(k.name() + "=" + p.getProperty(k.name()) + "\n");
 			}

@@ -121,7 +121,10 @@ public enum ShaderKey {
 	}
 
 	public boolean isShadow() {
-		return this.getProgram() == ProgramId.Shadow;
+		// Visus 0.9.5: every program of the shadow group. MEKANISM_FLAME_SHADOW (ProgramId.ShadowEntities) was built as
+		// a gbuffers program, for the main framebuffers, and drawn in the shadow pass with them.
+		return this.getProgram() == ProgramId.Shadow || this.getProgram() == ProgramId.ShadowEntities
+			|| this.getProgram() == ProgramId.ShadowSolid || this.getProgram() == ProgramId.ShadowCutout;
 	}
 
 	public boolean hasDiffuseLighting() {

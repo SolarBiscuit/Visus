@@ -144,7 +144,9 @@ public class IncludeGraph {
 	}
 
 	private static String readFile(Path path) throws IOException {
-		return Files.readString(path);
+		// Visus: Files.readString rejects any byte sequence that is not UTF-8, and a pack with one Latin-1 comment
+		// (common in older packs) then failed to load with "unexpected I/O error". UTF-8 files read as before.
+		return dev.visus.util.TextFiles.decodeUtf8OrLatin1(Files.readAllBytes(path));
 	}
 
 	private void detectCycle() {

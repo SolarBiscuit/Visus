@@ -23,7 +23,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalInt;
+import java.util.OptionalInt;
+import java.util.Locale;
 
 public class ProgramUniforms {
 	private static ProgramUniforms active;
@@ -193,8 +194,9 @@ public class ProgramUniforms {
 	}
 
 	private void updateStage(ImmutableList<Uniform> uniforms) {
-		for (Uniform uniform : uniforms) {
-			uniform.update();
+		// Visus: an index loop; a for-each over an ImmutableList makes an iterator on every program bind.
+		for (int i = 0, n = uniforms.size(); i < n; i++) {
+			uniforms.get(i).update();
 		}
 	}
 
@@ -238,8 +240,8 @@ public class ProgramUniforms {
 	public void removeListeners() {
 		active = null;
 
-		for (ValueUpdateNotifier notifier : notifiersToReset) {
-			notifier.setListener(null);
+		for (int i = 0, n = notifiersToReset.size(); i < n; i++) {
+			notifiersToReset.get(i).setListener(null);
 		}
 	}
 
@@ -301,7 +303,7 @@ public class ProgramUniforms {
 				locations.put(id, name);
 				uniformNames.put(name, type);
 			} else {
-				Iris.logger.warn("[" + this.name + "] Duplicate uniform: " + type.toString().toLowerCase() + " " + name);
+				Iris.logger.warn("[" + this.name + "] Duplicate uniform: " + type.toString().toLowerCase(Locale.ROOT) + " " + name);
 
 				return OptionalInt.empty();
 			}

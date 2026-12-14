@@ -8,6 +8,8 @@ import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.irisshaders.iris.gl.buffer.ShaderStorageBufferHolder;
 import net.irisshaders.iris.gl.state.FogMode;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
+import net.irisshaders.iris.shadows.ShadowRenderTargets;
+import net.irisshaders.iris.targets.RenderTargets;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.targets.RenderTarget;
 import net.irisshaders.iris.uniforms.CommonUniforms;
@@ -48,6 +50,27 @@ public final class PipelineViewImpl implements PipelineView {
 		return new RenderTargetInfo(index, target.getMainTexture(), target.getAltTexture(),
 			target.getInternalFormat().getGlFormat(), target.getWidth(), target.getHeight(),
 			pipeline.getFlippedAfterPrepare().contains(index));
+	}
+
+	@Override
+	public int depthTexture(int index) {
+		RenderTargets targets = pipeline.visus$renderTargets();
+		return switch (index) {
+			case 0 -> targets.getDepthTexture();
+			case 1 -> targets.getDepthTextureNoTranslucents().getTextureId();
+			case 2 -> targets.getDepthTextureNoHand().getTextureId();
+			default -> throw new IllegalArgumentException("depthtex" + index + " is outside depthtex0..depthtex2");
+		};
+	}
+
+	@Override
+	public int shadowDepthTexture(int index) {
+		if (index != 0 && index != 1) {
+			throw new IllegalArgumentException("shadowtex" + index + " is outside shadowtex0..shadowtex1");
+		}
+		ShadowRenderTargets shadow = pipeline.visus$shadowRenderTargetsIfCreated();
+		if (shadow == null) return 0;
+		return (index == 0 ? shadow.getDepthTexture() : shadow.getDepthTextureNoTranslucents()).getTextureId();
 	}
 
 	@Override

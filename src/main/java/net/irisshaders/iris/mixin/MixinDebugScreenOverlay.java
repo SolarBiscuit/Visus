@@ -14,7 +14,8 @@ import java.lang.management.ManagementFactory;
 import java.text.CharacterIterator;
 import java.text.StringCharacterIterator;
 import java.util.List;
-import java.util.Objects;
+import java.util.Objects;
+import java.util.Locale;
 
 @Mixin(DebugScreenOverlay.class)
 public abstract class MixinDebugScreenOverlay {
@@ -51,7 +52,7 @@ public abstract class MixinDebugScreenOverlay {
 			ci.next();
 		}
 		value *= Long.signum(bytes);
-		return String.format("%.3f %ciB", value / 1024.0, ci.current());
+		return String.format(Locale.ROOT, "%.3f %ciB", value / 1024.0, ci.current());
 	}
 
 	// From Sodium

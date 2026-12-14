@@ -45,6 +45,11 @@ public class IrisTextVertexSinkImpl implements IrisTextVertexSink {
 
 	@Override
 	public void quad(float minX, float minY, float maxX, float maxY, float z, int color, float minU, float minV, float maxU, float maxV, int light) {
+		// Visus 0.9.2: check before writing. The ByteBuffer position check came after four raw native writes, so a
+		// caller going past maxQuadCount wrote off the end of the buffer first.
+		if (buffer.remaining() < STRIDE * 4) {
+			throw new IndexOutOfBoundsException("text vertex sink is full (" + buffer.capacity() / (STRIDE * 4) + " quads)");
+		}
 		vertex(minX, minY, z, color, minU, minV, light);
 		vertex(minX, maxY, z, color, minU, maxV, light);
 		vertex(maxX, maxY, z, color, maxU, maxV, light);

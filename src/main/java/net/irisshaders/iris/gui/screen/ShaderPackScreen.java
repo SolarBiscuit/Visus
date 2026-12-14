@@ -177,6 +177,15 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 		this.removeWidget(this.shaderPackList);
 		this.removeWidget(this.shaderOptionList);
 
+		// Visus 0.9.3: init() runs again on every resize; close the old list (its directory WatchService) first.
+		if (this.shaderPackList != null) {
+			try {
+				this.shaderPackList.close();
+			} catch (IOException e) {
+				Iris.logger.warn("Failed to close the previous shaderpack list", e);
+			}
+		}
+
 		this.shaderPackList = new ShaderPackSelectionList(this, this.minecraft, this.width, this.height, 32, this.height - 58, 0, this.width);
 
 		if (Iris.getCurrentPack().isPresent() && this.navigation != null) {

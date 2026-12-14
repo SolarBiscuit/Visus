@@ -15,7 +15,7 @@ import java.util.function.IntFunction;
 
 @Mixin(value = GlProgram.class, remap = false)
 public class MixinGlProgram extends GlObject implements ShaderBindingContextExt {
-	public <U extends GlUniform<?>> U bindUniformIfPresent(String name, IntFunction<U> factory) {
+	public <U extends GlUniform<?>> U iris$bindUniformIfPresent(String name, IntFunction<U> factory) {
 		int index = GlStateManager._glGetUniformLocation(this.handle(), name);
 		if (index < 0) {
 			return null;
@@ -34,7 +34,7 @@ public class MixinGlProgram extends GlObject implements ShaderBindingContextExt 
 		GlStateManager._glUseProgram(i);
 	}
 
-	public GlUniformBlock bindUniformBlockIfPresent(String name, int bindingPoint) {
+	public GlUniformBlock iris$bindUniformBlockIfPresent(String name, int bindingPoint) {
 		int index = IrisRenderSystem.getUniformBlockIndex(this.handle(), name);
 		if (index < 0) {
 			return null;

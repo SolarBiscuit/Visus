@@ -23,25 +23,16 @@ public final class CloudVertex {
 
 	private static int vertexCount;
 
+	/**
+	 * Visus 0.9.2: transforms and delegates. The Oculus 1.8.0 version also counted the vertex itself, so every vertex
+	 * counted twice and the face normal was computed every second vertex, over the wrong four.
+	 */
 	public static void write(long ptr, Matrix4f matrix, float x, float y, float z, int color) {
-		vertexCount++;
 		float x2 = MatrixHelper.transformPositionX(matrix, x, y, z);
 		float y2 = MatrixHelper.transformPositionY(matrix, x, y, z);
 		float z2 = MatrixHelper.transformPositionZ(matrix, x, y, z);
 
 		write(ptr, x2, y2, z2, color);
-
-		if (vertexCount == 4) {
-			vertexCount = 0;
-			quad.setup(ptr, STRIDE);
-
-			NormalHelper.computeFaceNormal(saveNormal, quad);
-			int normal = NormI8.pack(saveNormal);
-
-			for (long vertex = 0; vertex < 4; vertex++) {
-				MemoryUtil.memPutInt(ptr + 16L - STRIDE * vertex, normal);
-			}
-		}
 	}
 
 	public static void write(long ptr, float x, float y, float z, int color) {

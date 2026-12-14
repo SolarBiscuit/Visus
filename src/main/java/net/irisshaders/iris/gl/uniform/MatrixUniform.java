@@ -9,21 +9,23 @@ import java.nio.FloatBuffer;
 import java.util.function.Supplier;
 
 public class MatrixUniform extends Uniform {
+	/** Visus: one listener for the uniform's lifetime; {@code this::updateValue} in update() made a new one per call. */
+	private final Runnable listener = this::updateValue;
 	private final FloatBuffer buffer = BufferUtils.createFloatBuffer(16);
 	private final Supplier<Matrix4f> value;
-	private Matrix4f cachedValue;
+	/** Visus: one matrix, copied into with set(); before, every change allocated a new one. */
+	private final Matrix4f cachedValue = new Matrix4f();
+	private boolean hasValue;
 
 	MatrixUniform(int location, Supplier<Matrix4f> value) {
 		super(location);
 
-		this.cachedValue = null;
 		this.value = value;
 	}
 
 	MatrixUniform(int location, Supplier<Matrix4f> value, ValueUpdateNotifier notifier) {
 		super(location, notifier);
 
-		this.cachedValue = null;
 		this.value = value;
 	}
 
@@ -32,15 +34,16 @@ public class MatrixUniform extends Uniform {
 		updateValue();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateValue);
+			notifier.setListener(listener);
 		}
 	}
 
 	public void updateValue() {
 		Matrix4f newValue = value.get();
 
-		if (!newValue.equals(cachedValue)) {
-			cachedValue = new Matrix4f(newValue);
+		if (!hasValue || !newValue.equals(cachedValue)) {
+			cachedValue.set(newValue);
+			hasValue = true;
 
 			cachedValue.get(buffer);
 			buffer.rewind();

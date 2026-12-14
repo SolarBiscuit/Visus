@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 
 import java.util.function.LongSupplier;
+import java.util.Locale;
 
 /**
  * Rate limit for GL debug output (architecture L8).
@@ -42,7 +43,7 @@ public final class DebugMessageLimiter {
 	 *
 	 * @return true if the caller should print it in full
 	 */
-	public boolean shouldPrint(int source, int id) {
+	public synchronized boolean shouldPrint(int source, int id) {
 		long key = key(source, id);
 		int count = seen.addTo(key, 1) + 1;
 
@@ -55,7 +56,7 @@ public final class DebugMessageLimiter {
 	}
 
 	/** @return how many times this (source, id) has been recorded so far */
-	public int timesSeen(int source, int id) {
+	public synchronized int timesSeen(int source, int id) {
 		return seen.get(key(source, id));
 	}
 
@@ -65,7 +66,7 @@ public final class DebugMessageLimiter {
 	 *
 	 * @return the summary, or null if none is due
 	 */
-	public String pollSummary() {
+	public synchronized String pollSummary() {
 		long now = clock.getAsLong();
 
 		if (suppressedSinceSummary.isEmpty() || now - lastSummary < SUMMARY_INTERVAL_NANOS) {
@@ -77,14 +78,14 @@ public final class DebugMessageLimiter {
 
 		for (Long2IntMap.Entry e : suppressedSinceSummary.long2IntEntrySet()) {
 			long k = e.getLongKey();
-			sb.append(String.format(" [source 0x%X id 0x%X: %d]", (int) (k >>> 32), (int) k, e.getIntValue()));
+			sb.append(String.format(Locale.ROOT, " [source 0x%X id 0x%X: %d]", (int) (k >>> 32), (int) k, e.getIntValue()));
 		}
 
 		suppressedSinceSummary.clear();
 		return sb.toString();
 	}
 
-	public void reset() {
+	public synchronized void reset() {
 		seen.clear();
 		suppressedSinceSummary.clear();
 		lastSummary = clock.getAsLong();

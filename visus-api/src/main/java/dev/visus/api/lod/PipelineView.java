@@ -24,6 +24,22 @@ public interface PipelineView {
 	 */
 	RenderTargetInfo colorTarget(int index);
 
+	/**
+	 * The GL texture of {@code depthtex<index>}: 0 is the full depth, 1 is the depth before translucents and 2 the
+	 * depth before the hand. The texture can change when the window is resized; read it again each frame. Revision 3.
+	 *
+	 * @throws IllegalArgumentException if the index is not 0, 1 or 2
+	 */
+	int depthTexture(int index);
+
+	/**
+	 * The GL texture of {@code shadowtex<index>} (0: all shadow casters, 1: before translucents), or 0 while the pack
+	 * has no shadow map. Revision 3.
+	 *
+	 * @throws IllegalArgumentException if the index is not 0 or 1
+	 */
+	int shadowDepthTexture(int index);
+
 	/** The pack's {@code separateAo} directive. */
 	boolean separateAo();
 

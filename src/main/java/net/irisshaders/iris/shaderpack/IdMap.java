@@ -42,6 +42,14 @@ import java.util.Properties;
  */
 public class IdMap {
 	/**
+	 * Visus: starts a new line before a "block." entry that follows other text (after a backslash continuation and a
+	 * blank line). Oculus 1.8.0's pattern was "\\S\s*block\\." in Java source, where \s is a plain space escape,
+	 * and its replacement dropped the character before the entry ("stone  block.2=" became "ston" + "block.2="), losing
+	 * a block id. The capture keeps that character.
+	 */
+	static final String BLOCK_ENTRY_SPLIT = "(\\S)[ \\t]*block\\.";
+
+	/**
 	 * Maps a given item ID to an integer ID
 	 */
 	private final Object2IntMap<NamespacedId> itemIdMap;
@@ -97,7 +105,7 @@ public class IdMap {
 		}
 
 		// TODO: This is the worst code I have ever made. Do not do this.
-		String processed = PropertiesPreprocessor.preprocessSource(fileContents, shaderPackOptions, environmentDefines).replaceAll("\\\\\\n\\s*\\n", " ").replaceAll("\\S\s*block\\.", "\nblock.");
+		String processed = PropertiesPreprocessor.preprocessSource(fileContents, shaderPackOptions, environmentDefines).replaceAll("\\\\\\n\\s*\\n", " ").replaceAll(BLOCK_ENTRY_SPLIT, "$1\nblock.");
 
 		StringReader propertiesReader = new StringReader(processed);
 

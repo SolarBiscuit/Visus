@@ -54,6 +54,16 @@ public class DHCompat {
 		return new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), DHCompat.getNearPlane(), DHCompat.getFarPlane());
 	}
 
+	/** Visus: {@link #getProjection()} written into {@code dst}, without allocating (same math). */
+	public static Matrix4f getProjection(Matrix4f dst) {
+		Matrix4f projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
+		if (!dhPresent) {
+			return dst.set(projection);
+		}
+
+		return dst.setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), DHCompat.getNearPlane(), DHCompat.getFarPlane());
+	}
+
 	public static void run() {
 		try {
 			if (LoadingModList.get().getModFileById("distanthorizons") != null) {

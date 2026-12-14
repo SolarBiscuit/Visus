@@ -21,7 +21,7 @@ import java.util.Set;
 public class PackDirectives {
 	private final PackRenderTargetDirectives renderTargetDirectives;
 	private final PackShadowDirectives shadowDirectives;
-	private final float drynessHalfLife;
+	private float drynessHalfLife;
 	private boolean supportsColorCorrection;
 	private int noiseTextureResolution;
 	private float sunPathRotation;
@@ -244,8 +244,10 @@ public class PackDirectives {
 		directives.acceptConstFloatDirective("wetnessHalflife",
 			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
 
+		// Visus 0.9.5: sets drynessHalfLife. It wrote wetnessHalfLife, so a pack's dryness half-life replaced its wetness
+		// half-life and the dryness one stayed at 200.
 		directives.acceptConstFloatDirective("drynessHalflife",
-			wetnessHalfLife -> this.wetnessHalfLife = wetnessHalfLife);
+			drynessHalfLife -> this.drynessHalfLife = drynessHalfLife);
 
 		directives.acceptConstFloatDirective("eyeBrightnessHalflife",
 			eyeBrightnessHalfLife -> this.eyeBrightnessHalfLife = eyeBrightnessHalfLife);

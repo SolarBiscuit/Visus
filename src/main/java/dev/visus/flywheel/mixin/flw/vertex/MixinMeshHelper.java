@@ -28,22 +28,32 @@ public class MixinMeshHelper {
             BufferBuilder.DrawState drawState = buffer.drawState();
             int vertexCount = drawState.vertexCount();
             long srcStride = drawState.format().getVertexSize();
+            // Visus 0.9.2: IrisVertexReader reads the Iris terrain layout at fixed offsets. Any other source format
+            // (a mod baking with BLOCK, for one) goes to Flywheel's own path instead of being misread.
+            if (srcStride != IrisVertexReader.STRIDE) {
+                return;
+            }
             IrisExtVertexView vertexView = new IrisExtVertexView();
             long dstStride = vertexView.stride();
             ByteBuffer src = buffer.vertexBuffer();
             MemoryBlock dst = MemoryBlock.mallocTracked((long)vertexCount * dstStride);
-            long srcPtr = MemoryUtil.memAddress(src);
-            long dstPtr = dst.ptr();
+            try {
+                long srcPtr = MemoryUtil.memAddress(src);
+                long dstPtr = dst.ptr();
 
-            vertexView.ptr(dstPtr);
-            vertexView.vertexCount(vertexCount);
-            vertexView.nativeMemoryOwner(dst);
+                vertexView.ptr(dstPtr);
+                vertexView.vertexCount(vertexCount);
+                vertexView.nativeMemoryOwner(dst);
 
-            var vertexReader = new IrisVertexReader(srcPtr, vertexCount);
-            vertexReader.writeAll(vertexView);
-            vertexView.readAllExtended(vertexReader);
+                var vertexReader = new IrisVertexReader(srcPtr, vertexCount);
+                vertexReader.writeAll(vertexView);
+                vertexView.readAllExtended(vertexReader);
 
-            cir.setReturnValue(new SimpleQuadMesh(vertexView, meshDescriptor));
+                cir.setReturnValue(new SimpleQuadMesh(vertexView, meshDescriptor));
+            } catch (RuntimeException | Error e) {
+                dst.free();
+                throw e;
+            }
         }
     }
 }

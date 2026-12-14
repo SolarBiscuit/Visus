@@ -1,0 +1,5 @@
+# Compat mixins the Sodium-compat plugin applies to only one fork shape (dev.visus.compat.sodium.SodiumShape).
+# <mixin class name suffix>  <probe>      a leading ! means "applied when the probe is false"
+vertex_format/MixinRenderRegionArenas                 !regionVertexType
+vertex_format/MixinRenderRegionManagerVertexType      regionVertexType
+shader_overrides/MixinSodiumWorldRendererDistanceBands  distanceBands

@@ -97,6 +97,8 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 
 	@ModifyVariable(method = "begin", at = @At("HEAD"), argsOnly = true)
 	private VertexFormat iris$extendFormat(VertexFormat format) {
+		// A batch that ended mid-primitive must not shift the next batch's quad boundaries.
+		vertexCount = 0;
 		extending = false;
 		iris$isTerrain = false;
 		injectNormalAndUV1 = false;

@@ -14,6 +14,9 @@ java {
     withJavadocJar()
 }
 
+// Sources and javadoc jars only on request (-Psources), like the main project.
+tasks.matching { it.name in ['sourcesJar', 'javadocJar'] }.configureEach { enabled = project.hasProperty('sources') }
+
 repositories {
     mavenCentral()
 }

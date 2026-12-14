@@ -4,6 +4,8 @@ import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.state.ValueUpdateNotifier;
 
 public class FloatUniform extends Uniform {
+	/** Visus: one listener for the uniform's lifetime; {@code this::updateValue} in update() made a new one per call. */
+	private final Runnable listener = this::updateValue;
 	private final FloatSupplier value;
 	private float cachedValue;
 
@@ -23,7 +25,7 @@ public class FloatUniform extends Uniform {
 		updateValue();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateValue);
+			notifier.setListener(listener);
 		}
 	}
 

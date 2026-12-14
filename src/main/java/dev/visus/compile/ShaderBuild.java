@@ -34,7 +34,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
+import java.util.concurrent.locks.LockSupport;
+import java.util.Locale;
 
 /**
  * Oculus shader builds: timing summary, optional link log, and the parallel-link warm-up.
@@ -196,7 +197,7 @@ public final class ShaderBuild {
                 line.append(", driver finished ").append(ms(b.warmWaitNanos / 1e6)).append(" later)");
             }
         }
-        line.append("; link wait avg ").append(String.format("%.1f", avgLinkMs)).append(" ms");
+        line.append("; link wait avg ").append(String.format(Locale.ROOT, "%.1f", avgLinkMs)).append(" ms");
         if (b.slowestName != null) {
             line.append(", slowest ").append(b.slowestName).append(' ').append(ms(b.slowestNanos / 1e6));
         }
@@ -237,7 +238,7 @@ public final class ShaderBuild {
             if (previous == null || previous != hash) {
                 b.changed++;
             }
-            LOGGER.info("[compile] link {} {} ms source={}{}", name, String.format("%.2f", nanos / 1e6),
+            LOGGER.info("[compile] link {} {} ms source={}{}", name, String.format(Locale.ROOT, "%.2f", nanos / 1e6),
                     Integer.toHexString(hash), previous == null ? " (new)" : previous != hash ? " (changed)" : "");
         }
     }
@@ -719,7 +720,7 @@ public final class ShaderBuild {
         if (b.warmContexts > 0) {
             // Capturing includes Oculus' GLSL rewrite, so only the cache hit is checked here.
             if (avgLinkMs > MAX_WARM_LINK_MS) {
-                String reason = "off: real links after the context warm-up still waited " + String.format("%.1f", avgLinkMs)
+                String reason = "off: real links after the context warm-up still waited " + String.format(Locale.ROOT, "%.1f", avgLinkMs)
                         + " ms each (the driver does not reuse what other contexts compiled)";
                 disable(true, reason);
                 Properties properties = loadDriverFile();
@@ -731,10 +732,10 @@ public final class ShaderBuild {
         double issueMs = b.warmIssueNanos / 1e6 / b.warmIssued;
         String reason = null;
         if (avgLinkMs > MAX_WARM_LINK_MS) {
-            reason = "off: real links after the warm-up still waited " + String.format("%.1f", avgLinkMs)
+            reason = "off: real links after the warm-up still waited " + String.format(Locale.ROOT, "%.1f", avgLinkMs)
                     + " ms each (no driver cache reuse)";
         } else if (issueMs > MAX_ISSUE_MS) {
-            reason = "off: issuing the warm-up links took " + String.format("%.0f", issueMs)
+            reason = "off: issuing the warm-up links took " + String.format(Locale.ROOT, "%.0f", issueMs)
                     + " ms each (the driver compiles while they are issued)";
         }
         if (reason != null) {
@@ -781,7 +782,7 @@ public final class ShaderBuild {
     }
 
     private static String ms(double ms) {
-        return ms >= 1000 ? String.format("%.1f s", ms / 1000) : String.format("%.0f ms", ms);
+        return ms >= 1000 ? String.format(Locale.ROOT, "%.1f s", ms / 1000) : String.format(Locale.ROOT, "%.0f ms", ms);
     }
 
     /** Visus (V-22): releases the parallel_contexts workers and windows; called once, from {@code Window.close()}. */

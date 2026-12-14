@@ -7,6 +7,8 @@ import org.joml.Vector4f;
 import java.util.function.Supplier;
 
 public class Vector4Uniform extends Uniform {
+	/** Visus: one listener for the uniform's lifetime; {@code this::updateValue} in update() made a new one per call. */
+	private final Runnable listener = this::updateValue;
 	private final Vector4f cachedValue;
 	private final Supplier<Vector4f> value;
 
@@ -26,7 +28,7 @@ public class Vector4Uniform extends Uniform {
 		updateValue();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateValue);
+			notifier.setListener(listener);
 		}
 	}
 

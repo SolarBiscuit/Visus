@@ -1,0 +1,17 @@
+#version 410 compatibility
+layout(vertices = 3) out;
+uniform int entityId;
+in vec2 vTex[];
+in vec4 vColor[];
+out vec2 cTex[];
+out vec4 cColor[];
+void main() {
+	gl_out[gl_InvocationID].gl_Position = gl_in[gl_InvocationID].gl_Position;
+	cTex[gl_InvocationID] = vTex[gl_InvocationID];
+	cColor[gl_InvocationID] = vColor[gl_InvocationID];
+	float level = entityId == 7 ? 2.0 : 1.0;
+	gl_TessLevelInner[0] = level;
+	gl_TessLevelOuter[0] = level;
+	gl_TessLevelOuter[1] = level;
+	gl_TessLevelOuter[2] = level;
+}

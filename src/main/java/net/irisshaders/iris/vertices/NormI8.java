@@ -41,8 +41,17 @@ public class NormI8 {
 	 * @param y The y component of the normal's vector
 	 * @param z The z component of the normal's vector
 	 */
+	/**
+	 * Visus 0.9.2: components are clamped to [-1, 1] first. Unclamped, a component a little over 1 (a normal that was
+	 * not renormalised after a scaled pose) packed to 128 and wrapped to -128, flipping its sign. Inside [-1, 1] and for
+	 * NaN the bytes are the same as before.
+	 */
 	public static int pack(float x, float y, float z, float w) {
-		return ((int) (x * 127) & 0xFF) | (((int) (y * 127) & 0xFF) << 8) | (((int) (z * 127) & 0xFF) << 16) | (((int) (w * 127) & 0xFF) << 24);
+		return (snorm(x) & 0xFF) | ((snorm(y) & 0xFF) << 8) | ((snorm(z) & 0xFF) << 16) | ((snorm(w) & 0xFF) << 24);
+	}
+
+	private static int snorm(float comp) {
+		return (int) (Math.max(-1.0F, Math.min(1.0F, comp)) * 127);
 	}
 
 	/**

@@ -74,8 +74,9 @@ public class ProgramSamplers {
 		// in the middle of RenderType setup, bad things will happen.
 		int activeTexture = GlStateManagerAccessor.getActiveTexture();
 
-		for (SamplerBinding samplerBinding : samplerBindings) {
-			samplerBinding.update();
+		// Visus: index loops here and in removeListeners, so a program bind makes no iterator.
+		for (int i = 0, n = samplerBindings.size(); i < n; i++) {
+			samplerBindings.get(i).update();
 		}
 
 		RenderSystem.activeTexture(GL20C.GL_TEXTURE0 + activeTexture);
@@ -84,7 +85,8 @@ public class ProgramSamplers {
 	public void removeListeners() {
 		active = null;
 
-		for (ValueUpdateNotifier notifier : notifiersToReset) {
+		for (int i = 0, n = notifiersToReset.size(); i < n; i++) {
+			ValueUpdateNotifier notifier = notifiersToReset.get(i);
 			notifier.setListener(null);
 		}
 	}
@@ -320,7 +322,11 @@ public class ProgramSamplers {
 
 		@Override
 		public boolean addDynamicSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, GlSampler sampler, String... names) {
-			return false;
+			// Visus 0.9.5: apply the custom-texture override and pass it on, like the other three forms. It returned
+			// false, so a sampler added through this form was dropped wherever custom textures were in use.
+			texture = getOverride(texture, names);
+
+			return samplerHolder.addDynamicSampler(type, texture, notifier, sampler, names);
 		}
 	}
 }

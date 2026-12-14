@@ -38,7 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.function.Supplier;
+import java.util.Locale;
 
 public class ShaderCreator {
 	public static ExtendedShader create(WorldRenderingPipeline pipeline, String name, ProgramSource source, ProgramId programId, GlFramebuffer writingToBeforeTranslucent,
@@ -63,7 +64,7 @@ public class ShaderCreator {
 		String tessEval = transformed.get(PatchShaderType.TESS_EVAL);
 		String fragment = transformed.get(PatchShaderType.FRAGMENT);
 
-		String shaderJsonString = String.format("""
+		String shaderJsonString = String.format(Locale.ROOT, """
 			    {
 			    "blend": {
 			        "func": "add",
@@ -131,7 +132,7 @@ public class ShaderCreator {
 		String fragment = ShaderSynthesizer.fsh(inputs, fogMode, alpha, intensityTex, isLeash);
 
 
-		String shaderJsonString = String.format("""
+		String shaderJsonString = String.format(Locale.ROOT, """
 			    {
 			    "blend": {
 			        "func": "add",

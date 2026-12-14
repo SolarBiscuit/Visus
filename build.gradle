@@ -80,8 +80,8 @@ sourceSets {
 	// T0 unit tests (docs/VISUS-ROADMAP.md, "Test tiers"). They exercise pure code only: no GL context, no game.
 	test {
 		java {
-			compileClasspath += main.output + vendored.output
-			runtimeClasspath += main.output + vendored.output
+			compileClasspath += main.output + vendored.output + sodiumCompatibility.output
+			runtimeClasspath += main.output + vendored.output + sodiumCompatibility.output
 		}
 	}
 }
@@ -167,8 +167,21 @@ dependencies {
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// T0 on the other supported JDKs (docs/VISUS-ARCHITECTURE.md A§6): gradlew test -PtestJdk=21 (or 25). The classes are
+// still compiled with --release 17; only the test JVM changes. 21 and 25 run with the flags RatPack runs with (ZGC;
+// on 25 also compact object headers and the native-access/Unsafe flags). tools/jdk-matrix.sh runs all three.
+def testJdk = (project.findProperty('testJdk') ?: '17').toString().toInteger()
 test {
 	useJUnitPlatform()
+	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(testJdk) }
+	if (testJdk >= 21) {
+		jvmArgs '-XX:+UseZGC'
+	}
+	if (testJdk >= 25) {
+		jvmArgs '-XX:+UseCompactObjectHeaders', '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+	}
+	inputs.property('testJdk', testJdk)
+	systemProperty 'visus.expectedJdk', testJdk
 	testLogging {
 		events "failed"
 		exceptionFormat "full"
@@ -192,6 +205,8 @@ shadowJar {
 	relocate 'org.apache.commons.collections4', 'oculus.org.apache.commons.collections4'
 
 	archiveClassifier.set "shadow"
+	// Only remapJar reads this; keep it out of build/libs so a build leaves one jar there.
+	destinationDirectory = layout.buildDirectory.dir("tmp/shadow")
 
 	manifest {
 		attributes(
@@ -215,6 +230,10 @@ jar {
 java {
 	withSourcesJar()
 }
+
+// Sources jars only on request (-Psources): a normal build leaves only the final jar in build/libs.
+def visusWantsSources = project.hasProperty('sources')
+tasks.matching { it.name in ['sourcesJar', 'remapSourcesJar'] }.configureEach { enabled = visusWantsSources }
 
 sourcesJar {
 	from sourceSets.sodiumCompatibility.allSource
@@ -300,4 +319,29 @@ tasks.register('checkApiBoundary') {
 	}
 }
 
-tasks.named('check') { dependsOn 'checkForbiddenResources', 'abiCheck', 'checkApiBoundary' }
+// T2 for the other direction (0.6.1): every compat mixin that targets Embeddium-family internals must still match each
+// fork Visus supports. Always checks the Embeddium build Visus compiles against; also every jar in
+// referencemods/sodium-forks/ (Xenon, Emberbium, ...) and any listed in -PsodiumJars=a.jar,b.jar (comma separated,
+// since ':' and ';' can be part of a path). Mixins applied to one fork shape only are listed in tools/abi/mixin-gates.txt.
+tasks.register('mixinTargetCheck', Exec) {
+	group = 'verification'
+	description = 'Checks the Sodium-compat mixins against each supported Embeddium-family jar'
+	dependsOn tasks.named('compileSodiumCompatibilityJava')
+	def classesDir = sourceSets.sodiumCompatibility.java.destinationDirectory
+	def devJar = configurations.modImplementation.copy().tap { transitive = false }
+	def forkDir = file('referencemods/sodium-forks')
+	def extra = (project.findProperty('sodiumJars') ?: '').toString().split(',').findAll { !it.isBlank() }.collect { file(it.trim()) }
+	def report = layout.buildDirectory.file('reports/mixin-target-check.txt')
+	inputs.dir(classesDir)
+	inputs.file('tools/abi/mixin-gates.txt')
+	outputs.file(report)
+	doFirst {
+		layout.buildDirectory.dir('reports').get().asFile.mkdirs()
+		def jars = devJar.files.findAll { it.name.startsWith('embeddium') } + (forkDir.isDirectory() ? (forkDir.listFiles().findAll { it.name.endsWith('.jar') }.sort()) : []) + extra
+		args(['tools/abi/AbiCensus.java', 'mixins', classesDir.get().asFile.absolutePath, file('tools/abi/mixin-gates.txt').absolutePath,
+			report.get().asFile.absolutePath] + jars.collect { it.absolutePath })
+	}
+	executable = visusJavaLauncher.get().executablePath.asFile
+}
+
+tasks.named('check') { dependsOn 'checkForbiddenResources', 'abiCheck', 'checkApiBoundary', 'mixinTargetCheck' }

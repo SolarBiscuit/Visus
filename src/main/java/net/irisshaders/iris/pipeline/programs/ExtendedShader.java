@@ -43,6 +43,23 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public class ExtendedShader extends ShaderInstance implements ShaderInstanceInterface {
+	/**
+	 * Visus: frees a stand-in {@code MODEL_VIEW_MATRIX} that is not in the shader's uniform list. The Flywheel backend
+	 * creates one when the pack's program optimised the uniform out ({@code IrisFlwCompatGlProgram}); vanilla's close
+	 * only frees listed uniforms, so its native buffer leaked on every pipeline rebuild. Listed ones are freed by
+	 * super.close(), and a Uniform must not be closed twice.
+	 */
+	@Override
+	public void close() {
+		com.mojang.blaze3d.shaders.Uniform modelView = MODEL_VIEW_MATRIX;
+		boolean listed = modelView == null
+			|| ((dev.visus.mixin.compile.ShaderInstanceUniformsAccessor) (Object) this).visus$uniforms().contains(modelView);
+		super.close();
+		if (!listed) {
+			modelView.close();
+		}
+	}
+
 	private static final Matrix4f identity;
 
 	static {

@@ -63,24 +63,24 @@ public class IrisChunkShaderInterface extends ChunkShaderInterface {
 		super(new ShaderBindingContext() {
 			@Override
 			public <U extends GlUniform<?>> U bindUniform(String s, IntFunction<U> intFunction) {
-				return contextExt.bindUniformIfPresent(s, intFunction);
+				return contextExt.iris$bindUniformIfPresent(s, intFunction);
 			}
 
 			@Override
 			public GlUniformBlock bindUniformBlock(String s, int i) {
-				return contextExt.bindUniformBlockIfPresent(s, i);
+				return contextExt.iris$bindUniformBlockIfPresent(s, i);
 			}
 		}, options);
-		this.uniformModelViewMatrix = contextExt.bindUniformIfPresent("iris_ModelViewMatrix", GlUniformMatrix4f::new);
-		this.uniformModelViewMatrixInverse = contextExt.bindUniformIfPresent("iris_ModelViewMatrixInverse", GlUniformMatrix4f::new);
-		this.uniformProjectionMatrix = contextExt.bindUniformIfPresent("iris_ProjectionMatrix", GlUniformMatrix4f::new);
-		this.uniformProjectionMatrixInverse = contextExt.bindUniformIfPresent("iris_ProjectionMatrixInverse", GlUniformMatrix4f::new);
-		this.uniformRegionOffset = contextExt.bindUniformIfPresent("u_RegionOffset", GlUniformFloat3v::new);
-		this.uniformNormalMatrix = contextExt.bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
-		this.uniformBlockDrawParameters = contextExt.bindUniformBlockIfPresent("ubo_DrawParameters", 0);
+		this.uniformModelViewMatrix = contextExt.iris$bindUniformIfPresent("iris_ModelViewMatrix", GlUniformMatrix4f::new);
+		this.uniformModelViewMatrixInverse = contextExt.iris$bindUniformIfPresent("iris_ModelViewMatrixInverse", GlUniformMatrix4f::new);
+		this.uniformProjectionMatrix = contextExt.iris$bindUniformIfPresent("iris_ProjectionMatrix", GlUniformMatrix4f::new);
+		this.uniformProjectionMatrixInverse = contextExt.iris$bindUniformIfPresent("iris_ProjectionMatrixInverse", GlUniformMatrix4f::new);
+		this.uniformRegionOffset = contextExt.iris$bindUniformIfPresent("u_RegionOffset", GlUniformFloat3v::new);
+		this.uniformNormalMatrix = contextExt.iris$bindUniformIfPresent("iris_NormalMatrix", GlUniformMatrix3f::new);
+		this.uniformBlockDrawParameters = contextExt.iris$bindUniformBlockIfPresent("ubo_DrawParameters", 0);
 		// Visus (bridge API): uniform blocks mods reserved through FrameUbo, declared with their vertex snippets.
 		for (dev.visus.api.impl.bridge.BridgeRegistry.Ubo ubo : dev.visus.api.impl.bridge.BridgeHooks.uniformBlocks()) {
-			contextExt.bindUniformBlockIfPresent(ubo.blockName(), ubo.binding());
+			contextExt.iris$bindUniformBlockIfPresent(ubo.blockName(), ubo.binding());
 		}
 		this.customUniforms = customUniforms;
 		this.isTess = isTess;

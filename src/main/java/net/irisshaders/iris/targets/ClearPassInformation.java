@@ -31,6 +31,14 @@ public class ClearPassInformation {
 			return false;
 		}
 
-		return information.color.equals(this.color) && information.height == this.height && information.width == this.width;
+		// Visus 0.9.5: null-safe (colortex0 has a null colour: cleared to the fog colour).
+		return java.util.Objects.equals(information.color, this.color) && information.height == this.height && information.width == this.width;
+	}
+
+	// Visus 0.9.5: equals had no matching hashCode, so as a HashMap key every instance was distinct and buffers with
+	// the same clear colour and size were never cleared together.
+	@Override
+	public int hashCode() {
+		return 31 * (31 * java.util.Objects.hashCode(color) + width) + height;
 	}
 }

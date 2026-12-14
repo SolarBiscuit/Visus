@@ -168,17 +168,21 @@ public class PackShadowDirectives {
 
 	private static void acceptColorMipmapSettings(DirectiveHolder directives, Int2ObjectMap<SamplingSettings> samplers) {
 		// Get the default base value for the shadow depth mipmap setting
+		// Visus 0.9.5: the map is still empty here (buffers are added by the format directives and on use), so the
+		// global setting reached no buffer and the per-buffer loops below ran zero times: shadow colour mipmap and
+		// nearest directives were never read. Every index up to the Iris maximum is checked now, and an entry is created
+		// only for a directive the pack actually sets.
 		directives.acceptConstBooleanDirective("generateShadowColorMipmap", mipmap -> {
-			samplers.forEach((i, sampler) -> sampler.setMipmap(mipmap));
+			for (int i = 0; i < MAX_SHADOW_COLOR_BUFFERS_IRIS; i++) {
+				samplers.computeIfAbsent(i, sa -> new SamplingSettings()).setMipmap(mipmap);
+			}
 		});
 
 		// Find any per-sampler overrides for the shadow depth mipmap setting
-		for (int i = 0; i < samplers.size(); i++) {
-			String name = "shadowcolor" + i + "Mipmap";
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setMipmap);
-
-			name = "shadowColor" + i + "Mipmap";
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setMipmap);
+		for (int i = 0; i < MAX_SHADOW_COLOR_BUFFERS_IRIS; i++) {
+			final int index = i;
+			directives.acceptConstBooleanDirective("shadowcolor" + i + "Mipmap", v -> samplers.computeIfAbsent(index, sa -> new SamplingSettings()).setMipmap(v));
+			directives.acceptConstBooleanDirective("shadowColor" + i + "Mipmap", v -> samplers.computeIfAbsent(index, sa -> new SamplingSettings()).setMipmap(v));
 		}
 	}
 
@@ -199,18 +203,12 @@ public class PackShadowDirectives {
 	}
 
 	private static void acceptColorFilteringSettings(DirectiveHolder directives, Int2ObjectMap<SamplingSettings> samplers) {
-		for (int i = 0; i < samplers.size(); i++) {
-			String name = "shadowcolor" + i + "Nearest";
-
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
-
-			name = "shadowColor" + i + "Nearest";
-
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
-
-			name = "shadowColor" + i + "MinMagNearest";
-
-			directives.acceptConstBooleanDirective(name, samplers.computeIfAbsent(i, sa -> new SamplingSettings())::setNearest);
+		// Visus 0.9.5: every index up to the Iris maximum (see acceptColorMipmapSettings).
+		for (int i = 0; i < MAX_SHADOW_COLOR_BUFFERS_IRIS; i++) {
+			final int index = i;
+			directives.acceptConstBooleanDirective("shadowcolor" + i + "Nearest", v -> samplers.computeIfAbsent(index, sa -> new SamplingSettings()).setNearest(v));
+			directives.acceptConstBooleanDirective("shadowColor" + i + "Nearest", v -> samplers.computeIfAbsent(index, sa -> new SamplingSettings()).setNearest(v));
+			directives.acceptConstBooleanDirective("shadowColor" + i + "MinMagNearest", v -> samplers.computeIfAbsent(index, sa -> new SamplingSettings()).setNearest(v));
 		}
 	}
 

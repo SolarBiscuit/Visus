@@ -89,7 +89,6 @@ public class GlslTransformerFragPatcher {
 
     private static final Pattern boxCoordDetector = Pattern.compile("BoxCoord");
 
-    private static final Pattern versionPattern = Pattern.compile("^.*#version\\s+(\\d+)", Pattern.DOTALL);
     private static final boolean useLightSector = false;
 
     public GlslTransformerFragPatcher() {
@@ -102,7 +101,7 @@ public class GlslTransformerFragPatcher {
             public TranslationUnit parseTranslationUnit(Root rootInstance, String input) {
                 // parse #version directive using an efficient regex before parsing so that the
                 // parser can be set to the correct version
-                java.util.regex.Matcher matcher = versionPattern.matcher(input);
+                java.util.regex.Matcher matcher = dev.visus.util.Patterns.GLSL_VERSION.matcher(input);
                 if (!matcher.find()) {
                     throw new IllegalArgumentException(
                             "No #version directive found in source code! See debugging.md for more information.");
@@ -173,7 +172,7 @@ public class GlslTransformerFragPatcher {
         flwTree.getRoot().process(flwTree.getChildren().stream().filter(x->x!=mainFunc), node -> {
             if (node instanceof FunctionDefinition functionDefinition) {
                 var functionName = functionDefinition.getFunctionPrototype().getName().getName();
-                if (!functionName.toLowerCase().startsWith("flw") && !functionName.toLowerCase().startsWith("_flw")) {
+                if (!functionName.toLowerCase(Locale.ROOT).startsWith("flw") && !functionName.toLowerCase(Locale.ROOT).startsWith("_flw")) {
                     toRenameSet.add(functionName);
                 }
             } else if (node instanceof DeclarationExternalDeclaration declarationExternalDeclaration) {
@@ -183,7 +182,7 @@ public class GlslTransformerFragPatcher {
                     if (typeSpecifier instanceof BuiltinNumericTypeSpecifier numericTypeSpecifier) {
                         var names = typeAndInitDeclaration.getMembers().stream()
                                 .map(member -> member.getName().getName())
-                                .filter(name -> !name.toLowerCase().startsWith("flw") && !name.toLowerCase().startsWith("_flw"));
+                                .filter(name -> !name.toLowerCase(Locale.ROOT).startsWith("flw") && !name.toLowerCase(Locale.ROOT).startsWith("_flw"));
 
                         toRenameSet.addAll(names.collect(Collectors.toSet()));
                     }

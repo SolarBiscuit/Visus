@@ -29,13 +29,12 @@ Scenarios:
   applied to Oculus classes (expected 0 on the Visus API path).
 - soak: s5 phases alternating for --minutes.
 
-Keys are posted to the game window with PostMessage (WM_KEYDOWN/WM_KEYUP), so nothing reaches other windows even if
-the game is not focused. Each datapack command sits in its own function file, listed as an optional entry of the
+Keys go to the game window through clientbench/platform_impl.py: on Windows with PostMessage (WM_KEYDOWN/WM_KEYUP),
+so nothing reaches other windows even if the game is not focused; on Linux (X11) with xdotool, which raises the game
+window first (keep the session idle during a run). Each datapack command sits in its own function file, listed as an optional entry of the
 tick tag, so one bad command drops only itself (the log shows which).
 """
 import argparse
-import ctypes
-import ctypes.wintypes as wt
 import datetime as dt
 import importlib.util
 import json
@@ -50,6 +49,7 @@ CLIENTBENCH = Path(__file__).resolve().parents[3] / 'clientbench'
 spec = importlib.util.spec_from_file_location('bench', CLIENTBENCH / 'bench.py')
 bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
+plat = bench.plat
 
 GAME = bench.GAME
 RESULTS = bench.RESULTS
@@ -75,9 +75,6 @@ CURIOS = [('head', 'artifacts:night_vision_goggles'), ('necklace', 'artifacts:lu
           ('hands', 'artifacts:power_glove'), ('belt', 'artifacts:antidote_vessel'), ('feet', 'artifacts:bunny_hoppers'),
           ('back', 'minecraft:elytra'), ('backpack', 'sophisticatedbackpacks:backpack')]
 
-# Windows virtual-key code and scan code.
-KEYS = {'F2': (0x71, 0x3C), 'F3': (0x72, 0x3D), 'F5': (0x74, 0x3F), 'K': (0x4B, 0x25), 'R': (0x52, 0x13),
-        'T': (0x54, 0x14), 'A': (0x41, 0x1E)}
 
 
 def log(msg):
@@ -306,49 +303,13 @@ def write_datapack(world, tl, end_s):
 
 # ---------------------------------------------------------------------------------------------------- window input
 
-user32 = ctypes.WinDLL('user32', use_last_error=True)
-WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-user32.EnumWindows.argtypes = [WNDENUMPROC, wt.LPARAM]
-user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
-user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
-user32.IsWindowVisible.argtypes = [wt.HWND]
-user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
-WM_KEYDOWN, WM_KEYUP = 0x0100, 0x0101
-
-
 def game_window(pid):
-    found = []
-
-    def cb(hwnd, _):
-        p = wt.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
-        if p.value == pid and user32.IsWindowVisible(hwnd):
-            buf = ctypes.create_unicode_buffer(64)
-            user32.GetClassNameW(hwnd, buf, 64)
-            if buf.value.startswith('GLFW'):
-                found.append(hwnd)
-        return True
-
-    user32.EnumWindows(WNDENUMPROC(cb), 0)
-    return found[0] if found else None
+    return plat.game_window(pid)
 
 
-def key(hwnd, name, down):
-    vk, scan = KEYS[name]
-    lparam = 1 | (scan << 16)
-    if not down:
-        lparam |= (1 << 30) | (1 << 31)
-    user32.PostMessageW(hwnd, WM_KEYDOWN if down else WM_KEYUP, vk, lparam)
-
-
-def press(hwnd, *names):
-    """press(h, 'K') taps K; press(h, 'F3', 'T') holds F3 while tapping T."""
-    for n in names:
-        key(hwnd, n, True)
-        time.sleep(0.08)
-    for n in reversed(names):
-        key(hwnd, n, False)
-        time.sleep(0.08)
+def press(win, *names):
+    """press(w, 'K') taps K; press(w, 'F3', 'T') holds F3 while tapping T."""
+    plat.press(win, *names)
 
 
 # ---------------------------------------------------------------------------------------------------- config edits
@@ -497,7 +458,7 @@ def cmd_run(a):
     r = Runner(a.tag, out)
     started = dt.datetime.now()
     r.event('launch', plan=a.plan, mods_removed=a.remove_mod, mods_added=[Path(m).name for m in a.add_mod])
-    subprocess.Popen([bench.CFG['prism_exe'], '--launch', bench.CFG['bench_instance'], '--world', bench.CFG['world_name']])
+    bench.launch_game()
     error = None
     try:
         deadline = time.time() + bench.CFG['launch_timeout_s']

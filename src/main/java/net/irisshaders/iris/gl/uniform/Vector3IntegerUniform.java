@@ -7,6 +7,8 @@ import org.joml.Vector3i;
 import java.util.function.Supplier;
 
 public class Vector3IntegerUniform extends Uniform {
+	/** Visus: one listener for the uniform's lifetime; {@code this::updateValue} in update() made a new one per call. */
+	private final Runnable listener = this::updateValue;
 	private final Vector3i cachedValue;
 	private final Supplier<Vector3i> value;
 
@@ -29,7 +31,7 @@ public class Vector3IntegerUniform extends Uniform {
 		updateValue();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateValue);
+			notifier.setListener(listener);
 		}
 	}
 

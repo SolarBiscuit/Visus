@@ -10,9 +10,9 @@ public class IrisShaderFogComponent {
 	private final GlUniformFloat uFogEnd;
 
 	public IrisShaderFogComponent(ShaderBindingContextExt context) {
-		this.uFogColor = context.bindUniformIfPresent("iris_FogColor", GlUniformFloat4v::new);
-		this.uFogStart = context.bindUniformIfPresent("iris_FogStart", GlUniformFloat::new);
-		this.uFogEnd = context.bindUniformIfPresent("iris_FogEnd", GlUniformFloat::new);
+		this.uFogColor = context.iris$bindUniformIfPresent("iris_FogColor", GlUniformFloat4v::new);
+		this.uFogStart = context.iris$bindUniformIfPresent("iris_FogStart", GlUniformFloat::new);
+		this.uFogEnd = context.iris$bindUniformIfPresent("iris_FogEnd", GlUniformFloat::new);
 	}
 
 	public void setup() {

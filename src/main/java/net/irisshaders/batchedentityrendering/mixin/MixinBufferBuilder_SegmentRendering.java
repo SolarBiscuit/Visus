@@ -2,7 +2,6 @@ package net.irisshaders.batchedentityrendering.mixin;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics;
 import net.irisshaders.batchedentityrendering.impl.BufferBuilderExt;
 import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Dynamic;
@@ -49,7 +48,10 @@ public class MixinBufferBuilder_SegmentRendering implements BufferBuilderExt {
 
 	private void duplicateLastVertex() {
 		int i = this.format.getVertexSize();
-		MemoryIntrinsics.copyMemory(MemoryUtil.memAddress(this.buffer, this.nextElementByte - i), MemoryUtil.memAddress(this.buffer, this.nextElementByte), i);
+		// Visus 0.9.2: capacity first (endVertex already leaves room for one vertex; this keeps it true if that
+		// changes), and LWJGL's copy instead of Sodium's MemoryIntrinsics, so core code does not need Embeddium.
+		this.ensureVertexCapacity();
+		MemoryUtil.memCopy(MemoryUtil.memAddress(this.buffer, this.nextElementByte - i), MemoryUtil.memAddress(this.buffer, this.nextElementByte), i);
 		this.nextElementByte += i;
 		++this.vertices;
 		this.ensureVertexCapacity();

@@ -47,6 +47,7 @@ public class PipelineManager {
 			// Visus (V-13): the pipeline is built and installed, so LOD listeners may use it (and may request a
 			// reload; it runs at the next frame boundary). NeoVoxy #30 came from doing this inside the constructor.
 			dev.visus.api.impl.LodHooks.onPipelineCreated(pipeline);
+			dev.visus.compile.TransformCaches.logLoad();
 		} else {
 			pipeline = pipelinesPerDimension.get(currentDimension);
 		}

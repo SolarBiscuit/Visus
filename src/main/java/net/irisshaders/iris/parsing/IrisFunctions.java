@@ -308,7 +308,7 @@ public class IrisFunctions {
 									params[0].evaluateTo(context, functionReturn);
 									float min = functionReturn.floatReturn;
 									for (int i = 1; i < params.length; i++) {
-										params[1].evaluateTo(context, functionReturn);
+										params[i].evaluateTo(context, functionReturn); // Visus 0.9.5: params[i] (was params[1])
 										min = Math.min(min, functionReturn.floatReturn);
 									}
 									functionReturn.floatReturn = min;
@@ -325,7 +325,7 @@ public class IrisFunctions {
 									params[0].evaluateTo(context, functionReturn);
 									float max = functionReturn.floatReturn;
 									for (int i = 1; i < params.length; i++) {
-										params[1].evaluateTo(context, functionReturn);
+										params[i].evaluateTo(context, functionReturn); // Visus 0.9.5: params[i] (was params[1])
 										max = Math.max(max, functionReturn.floatReturn);
 									}
 									functionReturn.floatReturn = max;
@@ -342,7 +342,7 @@ public class IrisFunctions {
 									params[0].evaluateTo(context, functionReturn);
 									int min = functionReturn.intReturn;
 									for (int i = 1; i < params.length; i++) {
-										params[1].evaluateTo(context, functionReturn);
+										params[i].evaluateTo(context, functionReturn); // Visus 0.9.5: params[i] (was params[1])
 										min = Math.min(min, functionReturn.intReturn);
 									}
 									functionReturn.intReturn = min;
@@ -359,7 +359,7 @@ public class IrisFunctions {
 									params[0].evaluateTo(context, functionReturn);
 									int max = functionReturn.intReturn;
 									for (int i = 1; i < params.length; i++) {
-										params[1].evaluateTo(context, functionReturn);
+										params[i].evaluateTo(context, functionReturn); // Visus 0.9.5: params[i] (was params[1])
 										max = Math.max(max, functionReturn.intReturn);
 									}
 									functionReturn.intReturn = max;

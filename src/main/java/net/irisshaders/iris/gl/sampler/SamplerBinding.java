@@ -7,6 +7,8 @@ import net.irisshaders.iris.gl.texture.TextureType;
 import java.util.function.IntSupplier;
 
 public class SamplerBinding {
+	/** Visus: one listener for the binding's lifetime, not a new one per update. */
+	private final Runnable listener = this::updateSampler;
 	private final int textureUnit;
 	private final IntSupplier texture;
 	private final ValueUpdateNotifier notifier;
@@ -25,7 +27,7 @@ public class SamplerBinding {
 		updateSampler();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateSampler);
+			notifier.setListener(listener);
 		}
 	}
 

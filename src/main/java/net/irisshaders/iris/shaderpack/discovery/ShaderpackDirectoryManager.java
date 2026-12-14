@@ -56,7 +56,9 @@ public class ShaderpackDirectoryManager {
 				for (Path p : stream.filter(Files::isDirectory).toList()) {
 					Path folder = source.relativize(p);
 
-					if (Files.exists(folder)) {
+					// Visus: was Files.exists(folder), relative to the game directory, so a pack subfolder named like
+					// a game folder ("config", "logs", "shaderpacks") was never created in the copy.
+					if (Files.exists(target.resolve(folder))) {
 						continue;
 					}
 

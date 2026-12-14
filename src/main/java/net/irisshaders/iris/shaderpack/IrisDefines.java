@@ -9,10 +9,8 @@ import net.irisshaders.iris.uniforms.BiomeUniforms;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 public class IrisDefines {
-	private static final Pattern SEMVER_PATTERN = Pattern.compile("(?<major>\\d+)\\.(?<minor>\\d+)\\.*(?<bugfix>\\d*)(.*)");
 
 	private static void define(List<StringPair> defines, String key) {
 		defines.add(new StringPair(key, ""));

@@ -16,10 +16,11 @@ public class IrisInternalUniforms {
 	}
 
 	public static void addFogUniforms(DynamicUniformHolder uniforms, FogMode fogMode) {
+		Vector4f fogColorValue = new Vector4f(); // Visus: written into, not allocated per call
 		uniforms
 			.uniform4f(PER_FRAME, "iris_FogColor", () -> {
 				float[] fogColor = RenderSystem.getShaderFogColor();
-				return new Vector4f(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
+				return fogColorValue.set(fogColor[0], fogColor[1], fogColor[2], fogColor[3]);
 			});
 
 		uniforms.uniform1f(PER_FRAME, "iris_FogStart", RenderSystem::getShaderFogStart)

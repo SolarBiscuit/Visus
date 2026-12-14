@@ -1,0 +1,10 @@
+# Line endings: scripts must keep the ending their shell needs on every OS (a CRLF gradlew does not run on Linux/macOS).
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.jar binary
+*.png binary
+*.zip binary

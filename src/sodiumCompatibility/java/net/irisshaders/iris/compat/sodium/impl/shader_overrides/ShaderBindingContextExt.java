@@ -6,7 +6,7 @@ import me.jellysquid.mods.sodium.client.gl.shader.uniform.GlUniformBlock;
 import java.util.function.IntFunction;
 
 public interface ShaderBindingContextExt {
-	<U extends GlUniform<?>> U bindUniformIfPresent(String var1, IntFunction<U> var2);
+	<U extends GlUniform<?>> U iris$bindUniformIfPresent(String var1, IntFunction<U> var2);
 
-	GlUniformBlock bindUniformBlockIfPresent(String var1, int var2);
+	GlUniformBlock iris$bindUniformBlockIfPresent(String var1, int var2);
 }

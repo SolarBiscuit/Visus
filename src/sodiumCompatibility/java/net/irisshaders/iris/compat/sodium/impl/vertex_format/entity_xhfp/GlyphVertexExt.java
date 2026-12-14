@@ -140,8 +140,9 @@ public final class GlyphVertexExt {
 
 		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, quadView);
 
+		// Visus 0.9.2: was ptr + 44, which wrote over the high half of midV (42-46) and left half the tangent stale.
 		for (long vertex = 0; vertex < 4; vertex++) {
-			MemoryUtil.memPutInt(ptr + 44 - STRIDE * vertex, tangent);
+			MemoryUtil.memPutInt(ptr + OFFSET_TANGENT - STRIDE * vertex, tangent);
 		}
 	}
 

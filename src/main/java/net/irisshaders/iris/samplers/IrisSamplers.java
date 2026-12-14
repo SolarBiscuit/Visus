@@ -94,8 +94,12 @@ public class IrisSamplers {
 		}
 
 		// Add the DH texture here, to make sure it's always visible.
-		samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> pipeline.getDHCompat().getDepthTex(), null, "dhDepthTex", "dhDepthTex0");
-		samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> pipeline.getDHCompat().getDepthTexNoTranslucent(), null, "dhDepthTex1");
+		// Visus: names an API contributor adds (the DH adapter while DH is installed, or a stand-in) are left to it, so
+		// a name gets one texture unit and one texture.
+		String[] dhDepth = dev.visus.api.impl.LodHooks.unclaimed("dhDepthTex", "dhDepthTex0");
+		if (dhDepth.length > 0) samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> pipeline.getDHCompat().getDepthTex(), null, dhDepth);
+		String[] dhDepth1 = dev.visus.api.impl.LodHooks.unclaimed("dhDepthTex1");
+		if (dhDepth1.length > 0) samplers.addDynamicSampler(TextureType.TEXTURE_2D, () -> pipeline.getDHCompat().getDepthTexNoTranslucent(), null, dhDepth1);
 
 		// Visus (V-13): samplers of mods registered through the Visus API, last, as the DH ones above.
 		dev.visus.api.impl.LodHooks.addContributorSamplers(samplers);

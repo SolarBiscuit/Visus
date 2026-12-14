@@ -181,6 +181,10 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
             var environment = groupKey.environment();
 
             var program = programs.get(groupKey.instanceType(), environment.contextShader(), material, mode, isShadow);
+            if (program == null) {
+                // Visus: as submitDraws does; a pack program that failed to build no longer crashes the frame.
+                continue;
+            }
             program.bind();
 
             environment.setupDraw(program);

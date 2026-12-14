@@ -23,3 +23,21 @@ These are Visus's own internal programs. They are not pack programs, so `patched
   program. It masks `a_LightCoord & 0xFF` like the transformed programs.
 - **0.2.0, `centerDepth.fsh` (V-02).** NaN or Inf in the current depth, the previous smoothed depth or the decay is replaced
   before the `mix()`. The decay factor is clamped to [0, 1]. Finite inputs give the same `centerDepthSmooth` as Oculus 1.8.0.
+
+## 0.9.2 (unreleased, 2026-12-13): declaration order is source order
+- `CompatibilityTransformer.transformGrouped` (missing `out` declarations injected into the previous stage) and
+  `transformFragmentCore` (`outColorN` layout declarations) walked glsl-transformer's node index, whose order follows
+  identity hash codes. The same pack could get its injected declarations in a different order from one launch to the
+  next (shown by `TransformDeterminismTest`; seen on the tess + geometry case). Both now walk the translation unit in
+  source order. Only programs where more than one declaration is injected change; the GLSL means the same.
+
+## 0.9.5 (unreleased, 2026-12-13): entity info through tessellation and geometry stages
+- `EntityPatcher.patchEntityId` (packs whose entity programs have tessellation or geometry stages and read `entityId`,
+  `blockEntityId` or `currentRenderedItemId`):
+  - tessellation control: reads `iris_entityInfo[gl_InvocationID]` (was the undeclared `iris_EntityInfo[...]`);
+  - tessellation evaluation: reads `iris_entityInfoTCS[0]` (was the undeclared `iris_EntityInfoTCS[0]`);
+  - geometry after tessellation: reads `iris_entityInfoTES[0]` (was the undeclared `iris_entityInfo[0]`);
+  - fragment after geometry: the input is `iris_entityInfoGS`, the name the geometry stage writes (was
+    `iris_EntityInfoGS`, which did not link).
+  These programs failed to compile or link before; programs without those stages are unchanged. Determinism manifest:
+  `vanilla_entity_geometry`, `vanilla_entity_tessellation` and `vanilla_entity_tess_geometry` changed, nothing else.

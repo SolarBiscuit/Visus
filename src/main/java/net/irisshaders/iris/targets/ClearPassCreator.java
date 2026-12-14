@@ -22,7 +22,8 @@ public class ClearPassCreator {
 		final int maxDrawBuffers = GlStateManager._getInteger(GL21C.GL_MAX_DRAW_BUFFERS);
 
 		// Sort buffers by their clear color so we can group up glClear calls.
-		Map<Vector2i, Map<ClearPassInformation, IntList>> clearByColor = new HashMap<>();
+		// Visus 0.9.5: insertion-ordered, so the clear passes come out in the same order on every launch.
+		Map<Vector2i, Map<ClearPassInformation, IntList>> clearByColor = new java.util.LinkedHashMap<>();
 
 		renderTargetDirectives.getRenderTargetSettings().forEach((bufferI, settings) -> {
 			// unboxed
@@ -45,7 +46,7 @@ public class ClearPassCreator {
 				RenderTarget target = renderTargets.get(buffer);
 				if (target == null) return;
 				Vector4f clearColor = settings.getClearColor().orElse(defaultClearColor);
-				clearByColor.computeIfAbsent(new Vector2i(target.getWidth(), target.getHeight()), size -> new HashMap<>()).computeIfAbsent(new ClearPassInformation(clearColor, target.getWidth(), target.getHeight()), color -> new IntArrayList()).add(buffer);
+				clearByColor.computeIfAbsent(new Vector2i(target.getWidth(), target.getHeight()), size -> new java.util.LinkedHashMap<>()).computeIfAbsent(new ClearPassInformation(clearColor, target.getWidth(), target.getHeight()), color -> new IntArrayList()).add(buffer);
 			}
 		});
 

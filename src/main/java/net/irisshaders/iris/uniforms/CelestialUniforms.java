@@ -5,6 +5,9 @@ import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector4f;
 
 import java.util.Objects;
@@ -75,11 +78,62 @@ public final class CelestialUniforms {
 	public void addCelestialUniforms(UniformHolder uniforms) {
 		uniforms
 			.uniform1f(PER_FRAME, "sunAngle", CelestialUniforms::getSunAngle)
-			.uniformTruncated3f(PER_FRAME, "sunPosition", this::getSunPosition)
-			.uniformTruncated3f(PER_FRAME, "moonPosition", this::getMoonPosition)
+			.uniformTruncated3f(PER_FRAME, "sunPosition", () -> frame().sun)
+			.uniformTruncated3f(PER_FRAME, "moonPosition", () -> frame().moon)
 			.uniform1f(PER_FRAME, "shadowAngle", CelestialUniforms::getShadowAngle)
-			.uniformTruncated3f(PER_FRAME, "shadowLightPosition", this::getShadowLightPosition)
-			.uniformTruncated3f(PER_FRAME, "upPosition", CelestialUniforms::getUpPosition);
+			.uniformTruncated3f(PER_FRAME, "shadowLightPosition", () -> isDay() ? frame().sun : frame().moon)
+			.uniformTruncated3f(PER_FRAME, "upPosition", () -> frame().up);
+	}
+
+	/*
+	 * Visus: the uniform values are computed once per frame and shared by every program. Each program has its own
+	 * instance of this class, and computed the sun and moon twice (again for shadowLightPosition) with about 15 new
+	 * objects. The inputs (gbuffer model-view, tick delta, time of day) are captured when the frame begins, when the
+	 * frame epoch also changes. The math is the same, operation for operation: Axis.rotationDegrees(d) is
+	 * rotationX/Y/Z(d * 0.017453292f) on a new quaternion (CelestialMathTest). Render thread only.
+	 */
+	private static final Quaternionfc Y_MINUS_90 = Axis.YP.rotationDegrees(-90.0F);
+	private static final Frame FRAME = new Frame();
+
+	static final class Frame {
+		final Vector4f sun = new Vector4f();
+		final Vector4f moon = new Vector4f();
+		final Vector4f up = new Vector4f();
+		final Matrix4f matrix = new Matrix4f();
+		final Quaternionf rotation = new Quaternionf();
+		long epoch = Long.MIN_VALUE;
+		float sunPathRotation;
+	}
+
+	private Frame frame() {
+		Frame f = FRAME;
+		long epoch = SystemTimeUniforms.COUNTER.epoch();
+		if (epoch != f.epoch || Float.compare(sunPathRotation, f.sunPathRotation) != 0) {
+			Matrix4f modelView = CapturedRenderingState.INSTANCE.getGbufferModelView();
+			float skyAngle = getSkyAngle();
+			celestialPosition(modelView, sunPathRotation, skyAngle, 100.0F, f, f.sun);
+			celestialPosition(modelView, sunPathRotation, skyAngle, -100.0F, f, f.moon);
+			upPosition(modelView, f, f.up);
+			f.epoch = epoch;
+			f.sunPathRotation = sunPathRotation;
+		}
+		return f;
+	}
+
+	/** {@link #getCelestialPosition(float)} with its inputs passed in, written into {@code dst}. */
+	static Vector4f celestialPosition(Matrix4fc modelView, float sunPathRotation, float skyAngle, float y, Frame scratch, Vector4f dst) {
+		Matrix4f celestial = scratch.matrix.set(modelView);
+		celestial.rotate(Y_MINUS_90);
+		celestial.rotate(scratch.rotation.rotationZ(sunPathRotation * 0.017453292F));
+		celestial.rotate(scratch.rotation.rotationX(skyAngle * 360.0F * 0.017453292F));
+		return celestial.transform(dst.set(0.0F, y, 0.0F, 0.0F));
+	}
+
+	/** {@link #getUpPosition()} with its input passed in, written into {@code dst}. */
+	static Vector4f upPosition(Matrix4fc modelView, Frame scratch, Vector4f dst) {
+		Matrix4f preCelestial = scratch.matrix.set(modelView);
+		preCelestial.rotate(Y_MINUS_90);
+		return preCelestial.transform(dst.set(0.0F, 100.0F, 0.0F, 0.0F));
 	}
 
 	private Vector4f getSunPosition() {

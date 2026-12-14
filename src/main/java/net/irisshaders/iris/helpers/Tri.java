@@ -3,12 +3,9 @@ package net.irisshaders.iris.helpers;
 public record Tri<X, Y, Z>(X first, Y second, Z third) {
 
 
-	@Override
-	public boolean equals(Object obj) {
-		if (obj == this) return true;
-		if (!(obj instanceof Tri tri)) return false;
-		return tri.first == this.first && tri.second == this.second && tri.third == this.third;
-	}
+	// Visus 0.9.5: the record's own equals (component equals). The override compared components with ==, which broke
+	// the equals/hashCode contract (the record hashCode is by value): two equal names from different strings were
+	// different keys, and equal transform parameters from two pack loads never matched.
 
 	@Override
 	public String toString() {

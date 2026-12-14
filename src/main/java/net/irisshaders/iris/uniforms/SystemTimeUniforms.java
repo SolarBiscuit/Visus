@@ -36,6 +36,7 @@ public final class SystemTimeUniforms {
 	 */
 	public static class FrameCounter implements IntSupplier {
 		private int count;
+		private long epoch;
 
 		private FrameCounter() {
 			this.count = 0;
@@ -48,10 +49,20 @@ public final class SystemTimeUniforms {
 
 		public void beginFrame() {
 			count = (count + 1) % 720720;
+			epoch++;
 		}
 
 		public void reset() {
 			count = 0;
+			epoch++;
+		}
+
+		/**
+		 * Visus: a number that changes at every frame start and every reset and never repeats, unlike the counter,
+		 * which wraps and is reset. A value computed once per frame and shared by every program is keyed on it.
+		 */
+		public long epoch() {
+			return epoch;
 		}
 	}
 

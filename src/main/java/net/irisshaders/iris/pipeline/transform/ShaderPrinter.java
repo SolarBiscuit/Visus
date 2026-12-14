@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.fml.loading.FMLPaths;
+import java.util.Locale;
 
 /**
  * Static class that deals with printing the patched_shader folder.
@@ -61,7 +62,7 @@ public class ShaderPrinter {
 
 		// the prefix is created at instantiation time so that all sources attached to
 		// this builder use the same counter prefix
-		private final String prefix = isActive ? String.format("%03d_", ++programCounter) : null;
+		private final String prefix = isActive ? String.format(Locale.ROOT, "%03d_", ++programCounter) : null;
 
 		// the prefix and the sources list aren't created if debug is disabled
 		private final List<String> sources = isActive ? new ArrayList<>(PatchShaderType.values().length * 2) : null;

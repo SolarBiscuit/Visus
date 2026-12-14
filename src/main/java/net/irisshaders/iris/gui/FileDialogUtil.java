@@ -42,6 +42,8 @@ public final class FileDialogUtil {
 		FILE_DIALOG_EXECUTOR.submit(() -> {
 			String result = null;
 
+			// Visus: an exception here (no native dialog on a headless Linux session, a bad path) never completed the
+			// future, so the options screen waited forever. It now counts as a cancelled dialog and is logged.
 			try (MemoryStack stack = MemoryStack.stackPush()) {
 				PointerBuffer filterBuffer = stack.mallocPointer(filters.length);
 
@@ -57,9 +59,18 @@ public final class FileDialogUtil {
 				} else if (dialog == DialogType.OPEN) {
 					result = TinyFileDialogs.tinyfd_openFileDialog(title, path, filterBuffer, filterLabel, false);
 				}
+			} catch (Throwable t) {
+				net.irisshaders.iris.Iris.logger.error("File dialog failed", t);
+				future.complete(Optional.empty());
+				return;
 			}
 
-			future.complete(Optional.ofNullable(result).map(Paths::get));
+			try {
+				future.complete(Optional.ofNullable(result).map(Paths::get));
+			} catch (RuntimeException e) {
+				net.irisshaders.iris.Iris.logger.error("File dialog returned an unusable path: {}", result, e);
+				future.complete(Optional.empty());
+			}
 		});
 
 		return future;

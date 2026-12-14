@@ -16,9 +16,7 @@ import dev.visus.api.lod.UniformContributor;
 import dev.visus.api.spi.ApiInstance;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
-import net.irisshaders.iris.compat.dh.DHCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.fml.loading.LoadingModList;
 
 import java.nio.file.Path;
 import java.util.Optional;
@@ -44,9 +42,9 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 		VisusApiImpl::reloadBetweenFrames);
 
 	private VisusApiImpl() {
-		// Distant Horizons' defines go through the API like any user's, and first, where Oculus wrote them.
-		registry.register(new DhDefines(() ->
-			LoadingModList.get().getModFileById("distanthorizons") != null && DHCompat.hasRenderingEnabled()));
+		// Distant Horizons goes through the API like any user, and first: its defines land where Oculus wrote them, and
+		// its uniforms and samplers win over a stand-in's while it is installed.
+		registry.register(new DhLodAdapter(new DhSource()));
 	}
 
 	/** Forces installation; called from the Visus mod constructor, before other mods are constructed after it. */

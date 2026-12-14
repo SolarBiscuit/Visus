@@ -25,7 +25,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Supplier;
+import java.util.function.Supplier;
+import java.util.Locale;
 
 public class ExpressionResolver {
 	private final FunctionResolver functionResolver;
@@ -165,7 +166,7 @@ public class ExpressionResolver {
 
 	private void log(String str, Object... args) {
 		if (this.enableDebugging)
-			this.logs.add(String.format(str, args));
+			this.logs.add(String.format(Locale.ROOT, str, args));
 	}
 
 	private void log(Supplier<String> str) {

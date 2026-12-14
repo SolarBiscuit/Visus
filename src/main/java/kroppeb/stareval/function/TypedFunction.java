@@ -3,12 +3,13 @@ package kroppeb.stareval.function;
 import kroppeb.stareval.expression.Expression;
 
 import java.util.Arrays;
-import java.util.stream.Collectors;
+import java.util.stream.Collectors;
+import java.util.Locale;
 
 public interface TypedFunction {
 
 	static String format(TypedFunction function, String name) {
-		return String.format("%s %s(%s) (priority: %d, pure:%s)",
+		return String.format(Locale.ROOT, "%s %s(%s) (priority: %d, pure:%s)",
 			function.getReturnType().toString(),
 			name,
 			Arrays.stream(function.getParameters())

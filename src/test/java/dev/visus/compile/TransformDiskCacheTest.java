@@ -1,0 +1,163 @@
+package dev.visus.compile;
+
+import net.irisshaders.iris.pipeline.transform.PatchShaderType;
+import net.irisshaders.iris.pipeline.transform.parameter.ComputeParameters;
+import net.irisshaders.iris.pipeline.transform.parameter.DHParameters;
+import net.irisshaders.iris.pipeline.transform.parameter.GeometryInfoParameters;
+import net.irisshaders.iris.pipeline.transform.parameter.Parameters;
+import net.irisshaders.iris.pipeline.transform.parameter.SodiumParameters;
+import net.irisshaders.iris.pipeline.transform.parameter.TextureStageParameters;
+import net.irisshaders.iris.pipeline.transform.parameter.VanillaParameters;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class TransformDiskCacheTest {
+	@TempDir
+	Path dir;
+
+	private static Map<PatchShaderType, String> program(String fragment) {
+		Map<PatchShaderType, String> m = new EnumMap<>(PatchShaderType.class);
+		m.put(PatchShaderType.VERTEX, "#version 330\nvoid main() { gl_Position = vec4(0.0); }\n");
+		m.put(PatchShaderType.GEOMETRY, null);
+		m.put(PatchShaderType.FRAGMENT, fragment);
+		return m;
+	}
+
+	@Test
+	void encodeDecodeRoundTripKeepsNullsAndUnicode() throws Exception {
+		Map<PatchShaderType, String> in = program("// été — 🌅\nvoid main() {}\n");
+		assertEquals(in, TransformDiskCache.decode(TransformDiskCache.encode(in)));
+	}
+
+	@Test
+	void writtenEntriesAreReadBackAndDamagedOnesDeleted() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "test-build", 1 << 20);
+		Map<PatchShaderType, String> out = program("void main() {}\n");
+		String key = cache.key("params", program("in"));
+		assertNull(cache.get(key));
+		cache.put(key, out);
+		cache.flush(5000);
+		assertEquals(out, cache.get(key));
+
+		Path file = cache.file(key);
+		byte[] bytes = Files.readAllBytes(file);
+		bytes[bytes.length - 3] ^= 0x5A;
+		Files.write(file, bytes);
+		assertNull(cache.get(key), "a damaged file is a miss");
+		assertFalse(Files.exists(file), "and it is deleted");
+	}
+
+	@Test
+	void theKeyCoversBuildParametersAndEverySource() {
+		TransformDiskCache a = new TransformDiskCache(dir, "build-1", 1 << 20);
+		TransformDiskCache b = new TransformDiskCache(dir, "build-2", 1 << 20);
+		String base = a.key("p", program("x"));
+		assertEquals(base, a.key("p", program("x")));
+		assertNotEquals(base, b.key("p", program("x")));
+		assertNotEquals(base, a.key("q", program("x")));
+		assertNotEquals(base, a.key("p", program("y")));
+		// A stage moved between types is a different program, though the text is the same.
+		Map<PatchShaderType, String> moved = program(null);
+		moved.put(PatchShaderType.GEOMETRY, "x");
+		assertNotEquals(base, a.key("p", moved));
+		assertTrue(base.matches("[0-9a-f]{64}"));
+		assertThrows(IllegalArgumentException.class, () -> a.file("../../evil"));
+	}
+
+	@Test
+	void pruningDropsTheOldestFirst() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1);
+		String[] keys = new String[3];
+		for (int i = 0; i < 3; i++) {
+			keys[i] = cache.key("p", program("void main() {} // " + i));
+			cache.writeNow(keys[i], program("void main() {} // " + "x".repeat(200) + i));
+			Files.setLastModifiedTime(cache.file(keys[i]), FileTime.fromMillis(1_000_000L * (i + 1)));
+		}
+		long newest = Files.size(cache.file(keys[2]));
+		new TransformDiskCache(dir, "b", newest).pruneNow();
+		assertFalse(Files.exists(cache.file(keys[0])));
+		assertFalse(Files.exists(cache.file(keys[1])));
+		assertTrue(Files.exists(cache.file(keys[2])));
+	}
+
+	@Test
+	void aFailedSelfCheckTurnsTheCacheOffAndClearsIt() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1 << 20);
+		String key = cache.key("p", program("x"));
+		cache.writeNow(key, program("x"));
+		assertTrue(cache.takeSelfCheck());
+		assertFalse(cache.takeSelfCheck(), "once per session");
+		cache.selfChecked("gbuffers_terrain", false);
+		cache.flush(5000);
+		assertFalse(cache.enabled());
+		assertNull(cache.get(key));
+		assertFalse(Files.exists(cache.file(key)));
+	}
+
+	/**
+	 * {@link TransformDiskCache#parametersKey} writes fields by name. A new field in a parameters class changes the
+	 * transform without changing the key, so this list must be updated together with that method.
+	 */
+	@Test
+	void parametersKeyCoversEveryField() {
+		Map<Class<?>, Set<String>> covered = Map.of(
+			Parameters.class, Set.of("patch", "textureMap", "separateAo", "debugOptions", "bridgeVersion", "type"),
+			GeometryInfoParameters.class, Set.of("hasGeometry", "hasTesselation"),
+			VanillaParameters.class, Set.of("alpha", "inputs", "hasChunkOffset", "isLines"),
+			SodiumParameters.class, Set.of("inputs", "alpha"),
+			TextureStageParameters.class, Set.of("stage"),
+			ComputeParameters.class, Set.of(),
+			DHParameters.class, Set.of());
+		for (Map.Entry<Class<?>, Set<String>> e : covered.entrySet()) {
+			Set<String> fields = Arrays.stream(e.getKey().getDeclaredFields())
+				.filter(f -> !Modifier.isStatic(f.getModifiers()) && !f.isSynthetic())
+				.map(Field::getName)
+				.collect(Collectors.toCollection(TreeSet::new));
+			assertEquals(new TreeSet<>(e.getValue()), fields, e.getKey().getSimpleName()
+				+ " changed: update TransformDiskCache.parametersKey (type is set by the transform; bridgeVersion is"
+				+ " handled by skipping the disk cache while bridge registrations exist)");
+		}
+	}
+
+	@Test
+	void pruningLeavesAnotherInstancesWriteInProgress() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1);
+		String key = cache.key("p", program("void main() {}"));
+		cache.writeNow(key, program("void main() {} // " + "x".repeat(200)));
+		Path bucket = cache.file(key).getParent();
+		Path young = Files.write(bucket.resolve("deadbeef-young.tmp"), new byte[4096]);
+		Path old = Files.write(bucket.resolve("deadbeef-old.tmp"), new byte[4096]);
+		Files.setLastModifiedTime(old, FileTime.fromMillis(System.currentTimeMillis() - 2 * 3_600_000L));
+		new TransformDiskCache(dir, "b", 1).pruneNow();
+		assertTrue(Files.exists(young), "a .tmp under an hour old may be another instance's write");
+		assertFalse(Files.exists(old), "an old .tmp is a crash leftover");
+	}
+
+	@Test
+	void keysAreSixtyFourLowerCaseHexDigits() {
+		assertTrue(TransformDiskCache.isKey("0123456789abcdef".repeat(4)));
+		assertFalse(TransformDiskCache.isKey("0123456789ABCDEF".repeat(4)));
+		assertFalse(TransformDiskCache.isKey("0123456789abcdef".repeat(4) + "0"));
+		assertFalse(TransformDiskCache.isKey("../" + "a".repeat(61)));
+		assertThrows(IllegalArgumentException.class, () -> new TransformDiskCache(dir, "b", 1).file("../escape"));
+	}
+}

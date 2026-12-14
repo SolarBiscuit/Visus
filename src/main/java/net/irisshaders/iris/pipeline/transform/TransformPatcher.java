@@ -49,7 +49,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The transform patcher (triforce 2) uses glsl-transformer's ASTTransformer to
@@ -74,7 +73,6 @@ public class TransformPatcher {
 	private static final WeightedLruCache<CacheKey, Map<PatchShaderType, String>> cache =
 		new WeightedLruCache<>(400, 32L << 20, CacheKey::weight, TransformPatcher::outputWeight);
 	private static final List<String> internalPrefixes = List.of("iris_", "irisMain", "moj_import");
-	private static final Pattern versionPattern = Pattern.compile("^.*#version\\s+(\\d+)", Pattern.DOTALL);
 	private static final EnumASTTransformer<Parameters, PatchShaderType> transformer;
 	static Logger LOGGER = LogManager.getLogger(TransformPatcher.class);
 	// TODO: Only do the NewLines patches if the source code isn't from
@@ -100,7 +98,7 @@ public class TransformPatcher {
 			public TranslationUnit parseTranslationUnit(Root rootInstance, String input) {
 				// parse #version directive using an efficient regex before parsing so that the
 				// parser can be set to the correct version
-				Matcher matcher = versionPattern.matcher(input);
+				Matcher matcher = dev.visus.util.Patterns.GLSL_VERSION.matcher(input);
 				if (!matcher.find()) {
 					throw new IllegalArgumentException(
 						"No #version directive found in source code! See debugging.md for more information.");
@@ -209,10 +207,39 @@ public class TransformPatcher {
 		transformer.setTokenFilter(parseTokenFilter);
 	}
 
+	/**
+	 * Visus (Fast load, Tier 1): the disk cache, then the transform. Skipped while any bridge API registration exists,
+	 * because vertex snippets change the output without being in the key.
+	 */
+	private static Map<PatchShaderType, String> diskOrTransform(String name, Map<PatchShaderType, String> inputs, Parameters parameters) {
+		dev.visus.compile.TransformDiskCache disk = dev.visus.compile.TransformCaches.disk();
+		String diskKey = null;
+		if (disk != null && disk.enabled() && dev.visus.api.impl.bridge.BridgeHooks.version() == 0) {
+			diskKey = disk.key(dev.visus.compile.TransformDiskCache.parametersKey(parameters), inputs);
+			Map<PatchShaderType, String> hit = disk.get(diskKey);
+			if (hit != null) {
+				if (!disk.takeSelfCheck()) {
+					dev.visus.compile.TransformCaches.countHit();
+					return hit;
+				}
+				Map<PatchShaderType, String> fresh = transformInternal(name, inputs, parameters);
+				disk.selfChecked(name, fresh.equals(hit));
+				return fresh;
+			}
+		}
+		Map<PatchShaderType, String> result = transformInternal(name, inputs, parameters);
+		if (diskKey != null) {
+			disk.put(diskKey, result);
+		}
+		return result;
+	}
+
 	private static Map<PatchShaderType, String> transformInternal(
 		String name,
 		Map<PatchShaderType, String> inputs,
 		Parameters parameters) {
+		transformer.setPrintType(Iris.getIrisConfig().areDebugOptionsEnabled() ? PrintType.INDENTED : PrintType.SIMPLE);
+		dev.visus.compile.TransformCaches.countTransform();
 		try {
 			return transformer.transform(inputs, parameters);
 		} catch (TransformationException | ParsingException | IllegalStateException | IllegalArgumentException e) {
@@ -239,7 +266,6 @@ public class TransformPatcher {
 
 		// if there is no cache result, transform the shaders
 		if (result == null) {
-			transformer.setPrintType(Iris.getIrisConfig().areDebugOptionsEnabled() ? PrintType.INDENTED : PrintType.SIMPLE);
 			EnumMap<PatchShaderType, String> inputs = new EnumMap<>(PatchShaderType.class);
 			inputs.put(PatchShaderType.VERTEX, vertex);
 			inputs.put(PatchShaderType.GEOMETRY, geometry);
@@ -247,7 +273,7 @@ public class TransformPatcher {
 			inputs.put(PatchShaderType.TESS_EVAL, tessEval);
 			inputs.put(PatchShaderType.FRAGMENT, fragment);
 
-			result = transformInternal(name, inputs, parameters);
+			result = diskOrTransform(name, inputs, parameters);
 			if (useCache) {
 				cache.put(key, result);
 			}
@@ -271,11 +297,10 @@ public class TransformPatcher {
 
 		// if there is no cache result, transform the shaders
 		if (result == null) {
-			transformer.setPrintType(Iris.getIrisConfig().areDebugOptionsEnabled() ? PrintType.INDENTED : PrintType.SIMPLE);
 			EnumMap<PatchShaderType, String> inputs = new EnumMap<>(PatchShaderType.class);
 			inputs.put(PatchShaderType.COMPUTE, compute);
 
-			result = transformInternal(name, inputs, parameters);
+			result = diskOrTransform(name, inputs, parameters);
 			if (useCache) {
 				cache.put(key, result);
 			}

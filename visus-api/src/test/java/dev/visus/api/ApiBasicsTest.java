@@ -35,8 +35,21 @@ class ApiBasicsTest {
 
 	@Test
 	void revisionTwoAddsTheBridge() {
-		assertEquals(2, VisusApi.REVISION);
 		assertEquals(3, dev.visus.api.bridge.Policy.values().length);
+	}
+
+	@Test
+	void revisionThreeAddsTheSinkTypesAndFrameMatrices() throws NoSuchMethodException {
+		assertEquals(3, VisusApi.REVISION);
+		for (String name : new String[]{"mat3", "vec2", "vec4"}) {
+			dev.visus.api.lod.UniformSink.class.getMethod(name, String.class, dev.visus.api.lod.UpdateFrequency.class, dev.visus.api.lod.FloatArraySource.class);
+		}
+		for (String name : new String[]{"ivec2", "ivec3", "ivec4"}) {
+			dev.visus.api.lod.UniformSink.class.getMethod(name, String.class, dev.visus.api.lod.UpdateFrequency.class, dev.visus.api.lod.IntArraySource.class);
+		}
+		dev.visus.api.lod.UniformSink.class.getMethod("bool1", String.class, dev.visus.api.lod.UpdateFrequency.class, java.util.function.BooleanSupplier.class);
+		dev.visus.api.lod.FrameContext.class.getMethod("gbufferProjection", float[].class);
+		dev.visus.api.lod.PipelineView.class.getMethod("shadowDepthTexture", int.class);
 	}
 
 	@Test

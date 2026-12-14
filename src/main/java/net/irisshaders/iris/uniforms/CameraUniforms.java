@@ -28,10 +28,36 @@ public class CameraUniforms {
 			.uniform3d(PER_FRAME, "cameraPosition", tracker::getCurrentCameraPosition)
 			.uniform1f(PER_FRAME, "eyeAltitude", tracker::getCurrentCameraPositionY)
 			.uniform3d(PER_FRAME, "previousCameraPosition", tracker::getPreviousCameraPosition)
-			.uniform3i(PER_FRAME, "cameraPositionInt", () -> getCameraPositionInt(getUnshiftedCameraPosition()))
-			.uniform3f(PER_FRAME, "cameraPositionFract", () -> getCameraPositionFract(getUnshiftedCameraPosition()))
-			.uniform3i(PER_FRAME, "previousCameraPositionInt", () -> getCameraPositionInt(tracker.getPreviousCameraPositionUnshifted()))
-			.uniform3f(PER_FRAME, "previousCameraPositionFract", () -> getCameraPositionFract(tracker.getPreviousCameraPositionUnshifted()));
+			.uniform3i(PER_FRAME, "cameraPositionInt", () -> positionInt(unshiftedCameraPosition(camera), cameraInt))
+			.uniform3f(PER_FRAME, "cameraPositionFract", () -> positionFract(unshiftedCameraPosition(camera), cameraFract))
+			.uniform3i(PER_FRAME, "previousCameraPositionInt", () -> positionInt(tracker.getPreviousCameraPositionUnshifted(), previousInt))
+			.uniform3f(PER_FRAME, "previousCameraPositionFract", () -> positionFract(tracker.getPreviousCameraPositionUnshifted(), previousFract));
+	}
+
+	// Visus: scratch values for the suppliers above, which allocated 2 or 3 vectors per call.
+	private static final Vector3d camera = new Vector3d();
+	private static final Vector3i cameraInt = new Vector3i();
+	private static final Vector3f cameraFract = new Vector3f();
+	private static final Vector3i previousInt = new Vector3i();
+	private static final Vector3f previousFract = new Vector3f();
+
+	/** Visus: {@link #getUnshiftedCameraPosition()} into {@code dst}. */
+	public static Vector3d unshiftedCameraPosition(Vector3d dst) {
+		net.minecraft.world.phys.Vec3 position = client.gameRenderer.getMainCamera().getPosition();
+		return dst.set(position.x, position.y, position.z);
+	}
+
+	/** Visus: {@link #getCameraPositionFract} into {@code dst}. */
+	static Vector3f positionFract(Vector3d originalPos, Vector3f dst) {
+		return dst.set(
+			(float) (originalPos.x - Math.floor(originalPos.x)),
+			(float) (originalPos.y - Math.floor(originalPos.y)),
+			(float) (originalPos.z - Math.floor(originalPos.z)));
+	}
+
+	/** Visus: {@link #getCameraPositionInt} into {@code dst}. */
+	static Vector3i positionInt(Vector3d originalPos, Vector3i dst) {
+		return dst.set((int) Math.floor(originalPos.x), (int) Math.floor(originalPos.y), (int) Math.floor(originalPos.z));
 	}
 
 	private static int getRenderDistanceInBlocks() {

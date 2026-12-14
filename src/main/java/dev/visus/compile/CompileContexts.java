@@ -167,6 +167,16 @@ final class CompileContexts {
 
     /** Asks every worker to end and returns the windows of those that did (each released its context first). */
     private static List<Long> release(List<Long> windows, List<Thread> workers) {
+        // Visus 0.9.3: drop the backlog first. STOP went to the tail, so workers compiled every queued copy before
+        // ending, past the 2 s join below, and their windows then stayed. A dropped copy only means that program is not
+        // pre-compiled; awaitContextJobs logs it like a driver failure.
+        List<Task> dropped = new ArrayList<>();
+        queue.drainTo(dropped);
+        for (Task task : dropped) {
+            if (task != STOP && task.done() != null) {
+                task.done().completeExceptionally(new IllegalStateException("compiler contexts shut down"));
+            }
+        }
         for (int i = 0; i < workers.size(); i++) {
             queue.add(STOP);
         }
@@ -208,6 +218,12 @@ final class CompileContexts {
             GL.createCapabilities();
         } catch (Throwable t) {
             LOGGER.warn("[compile] {}: {}", Thread.currentThread().getName(), t.toString());
+            // Visus 0.9.3: the context may already be current here; release it so its window can be destroyed.
+            try {
+                GLFW.glfwMakeContextCurrent(0L);
+            } catch (Throwable ignored) {
+                // nothing current, or GLFW itself failed: nothing to release
+            }
             ready.complete(false);
             return;
         }
@@ -243,7 +259,8 @@ final class CompileContexts {
             for (int i = 0; i < shaders.length; i++) {
                 Stage stage = job.stages().get(i);
                 shaders[i] = GL20C.glCreateShader(stage.type());
-                GL20C.glShaderSource(shaders[i], stage.source());
+                // Visus 0.9.3: the same AMD-safe upload as the render thread (null-terminated, no length array).
+                net.irisshaders.iris.gl.shader.ShaderWorkarounds.safeShaderSource(shaders[i], stage.source());
                 GL20C.glCompileShader(shaders[i]);
                 GL20C.glAttachShader(program, shaders[i]);
             }

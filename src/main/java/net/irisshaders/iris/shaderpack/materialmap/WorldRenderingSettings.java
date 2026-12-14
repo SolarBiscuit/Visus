@@ -14,18 +14,19 @@ import java.util.Map;
 public class WorldRenderingSettings {
 	public static final WorldRenderingSettings INSTANCE = new WorldRenderingSettings();
 
-	private boolean reloadRequired;
-	private Object2IntMap<BlockState> blockStateIds;
-	private Map<Holder.Reference<Block>, ChunkRenderTypeSet> blockTypeIds;
-	private Object2IntFunction<NamespacedId> entityIds;
-	private Object2IntFunction<NamespacedId> itemIds;
-	private float ambientOcclusionLevel;
-	private boolean disableDirectionalShading;
-	private boolean hasVillagerConversionId;
-	private boolean useSeparateAo;
-	private boolean useExtendedVertexFormat;
-	private boolean separateEntityDraws;
-	private boolean voxelizeLightBlocks;
+	// Visus 0.9.4: volatile; written on the render thread while a pack loads, read by chunk-build workers.
+	private volatile boolean reloadRequired;
+	private volatile Object2IntMap<BlockState> blockStateIds;
+	private volatile Map<Holder.Reference<Block>, ChunkRenderTypeSet> blockTypeIds;
+	private volatile Object2IntFunction<NamespacedId> entityIds;
+	private volatile Object2IntFunction<NamespacedId> itemIds;
+	private volatile float ambientOcclusionLevel;
+	private volatile boolean disableDirectionalShading;
+	private volatile boolean hasVillagerConversionId;
+	private volatile boolean useSeparateAo;
+	private volatile boolean useExtendedVertexFormat;
+	private volatile boolean separateEntityDraws;
+	private volatile boolean voxelizeLightBlocks;
 
 	public WorldRenderingSettings() {
 		reloadRequired = false;

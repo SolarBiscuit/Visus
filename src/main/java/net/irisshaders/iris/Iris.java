@@ -114,7 +114,8 @@ public class Iris {
 	private static boolean loadPackWhenPossible = false;
 	private static boolean renderSystemInit = false;
 	// Visus V-05: a reload requested while a level was being rendered, waiting for the frame boundary.
-	private static boolean reloadDeferred = false;
+	// Visus 0.9.4: atomic, since reload() may now be called from any thread.
+	private static final java.util.concurrent.atomic.AtomicBoolean reloadDeferred = new java.util.concurrent.atomic.AtomicBoolean();
 	// Visus (M5): a pack was loaded since shaders were last turned off, so the transform cache may hold its programs.
 	private static boolean transformCacheInUse = false;
 
@@ -135,7 +136,9 @@ public class Iris {
 
 			ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class, () -> new ConfigScreenHandler.ConfigScreenFactory((mc, screen) -> new ShaderPackScreen(screen)));
 			ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class, () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (a, b) -> true));
-		}catch (Exception ignored) {
+		} catch (Exception e) {
+			// Visus: was swallowed, which hid a missing key binding or config screen with no trace.
+			logger.error("Failed to register Visus key bindings or the config screen", e);
 		}
 	}
 
@@ -308,7 +311,7 @@ public class Iris {
 
 		Path shaderPackPath;
 
-		if (!Files.isDirectory(shaderPackRoot) && shaderPackRoot.toString().endsWith(".zip")) {
+		if (!Files.isDirectory(shaderPackRoot) && isZipName(shaderPackRoot)) {
 			Optional<Path> optionalPath;
 
 			try {
@@ -447,6 +450,9 @@ public class Iris {
 		if (enable) {
 			success = GLDebug.setupDebugMessageCallback();
 		} else {
+			// Visus 0.9.3: remove Visus's callback (freeing it and turning synchronous output off) before vanilla
+			// installs its own; before, it stayed allocated and synchronous output stayed on.
+			GLDebug.disableDebugMessages();
 			GLDebug.reloadDebugState();
 			GlDebug.enableDebugCallback(Minecraft.getInstance().options.glDebugVerbosity, false);
 			success = 1;
@@ -498,7 +504,13 @@ public class Iris {
 	}
 
 	public static boolean isValidToShowPack(Path pack) {
-		return Files.isDirectory(pack) || pack.toString().endsWith(".zip");
+		return Files.isDirectory(pack) || isZipName(pack);
+	}
+
+	/** Visus: case-insensitive, so "Pack.ZIP" (common from Windows tools) is listed and loads like "pack.zip". */
+	public static boolean isZipName(Path path) {
+		Path name = path.getFileName();
+		return name != null && name.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
 	}
 
 	public static boolean isValidShaderpack(Path pack) {
@@ -523,7 +535,7 @@ public class Iris {
 			}
 		}
 
-		if (pack.toString().endsWith(".zip")) {
+		if (isZipName(pack)) {
 			try (FileSystem zipSystem = FileSystems.newFileSystem(pack, Iris.class.getClassLoader())) {
 				Path root = zipSystem.getRootDirectories().iterator().next();
 				try (Stream<Path> stream = Files.walk(root)) {
@@ -594,10 +606,14 @@ public class Iris {
 		// Visus V-05: destroying the pipeline in the middle of renderLevel leaves the rest of the frame running on deleted
 		// GL resources (and is how NeoVoxy #30 re-entered the pipeline constructor). Run the reload at the next frame
 		// boundary instead, through the main-thread task queue, which runs before the next frame starts.
-		if (pipelineManager != null && pipelineManager.isRenderingLevel()) {
-			if (!reloadDeferred) {
-				reloadDeferred = true;
-				logger.info("Shader reload requested during level rendering; deferring it to the end of the frame.");
+		// Visus 0.9.4: a call from another thread (an API caller, a DH worker, a texture-format reload) is moved to the
+		// render thread the same way; it used to destroy and build GL objects on the calling thread.
+		boolean offThread = !com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread();
+		if (offThread || (pipelineManager != null && pipelineManager.isRenderingLevel())) {
+			if (reloadDeferred.compareAndSet(false, true)) {
+				logger.info(offThread
+					? "Shader reload requested off the render thread; running it on the render thread."
+					: "Shader reload requested during level rendering; deferring it to the end of the frame.");
 				Minecraft.getInstance().tell(Iris::runDeferredReload);
 			}
 
@@ -608,7 +624,7 @@ public class Iris {
 	}
 
 	private static void runDeferredReload() {
-		reloadDeferred = false;
+		reloadDeferred.set(false);
 		// The task queue runs between frames, so no level render can be in progress. This also clears a count left
 		// behind by a renderLevel call that threw.
 		getPipelineManager().clearLevelRenderState();
@@ -660,6 +676,8 @@ public class Iris {
 			} catch (IOException e) {
 				logger.error("Failed to close zip file system?", e);
 			}
+			// Visus 0.9.3: forget it once closed, so a later reload does not close it again.
+			zipFileSystem = null;
 		}
 	}
 

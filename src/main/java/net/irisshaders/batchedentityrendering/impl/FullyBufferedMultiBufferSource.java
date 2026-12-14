@@ -44,9 +44,8 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		this.renderOrderManager = new GraphTranslucencyRenderOrderManager();
 		this.builders = new SegmentedBufferBuilder[NUM_BUFFERS];
 
-		for (int i = 0; i < this.builders.length; i++) {
-			this.builders[i] = new SegmentedBufferBuilder();
-		}
+		// Visus 0.9.3: builders are created on first use (affinities are handed out from 0 up). Each holds 512 KB of
+		// native memory, and the hand renderer's source, which sees a few render types, held all 32 (16 MB).
 
 		// use accessOrder=true so our LinkedHashMap works as an LRU cache.
 		this.affinities = new LinkedHashMap<>(32, 0.75F, true);
@@ -88,7 +87,12 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 			affinities.put(renderType, affinity);
 		}
 
-		return builders[affinity].getBuffer(renderType);
+		SegmentedBufferBuilder builder = builders[affinity];
+		if (builder == null) {
+			builder = new SegmentedBufferBuilder();
+			builders[affinity] = builder;
+		}
+		return builder.getBuffer(renderType);
 	}
 
 	private void removeReady() {
@@ -105,6 +109,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		profiler.push("collect");
 
 		for (SegmentedBufferBuilder builder : builders) {
+			if (builder == null) continue;
 			List<BufferSegment> segments = builder.getSegments();
 
 			for (BufferSegment segment : segments) {
@@ -214,6 +219,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		int size = 0;
 
 		for (SegmentedBufferBuilder builder : builders) {
+			if (builder == null) continue;
 			size += builder.getAllocatedSize();
 		}
 
@@ -225,6 +231,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		int size = 0;
 
 		for (SegmentedBufferBuilder builder : builders) {
+			if (builder == null) continue;
 			size += builder.getUsedSize();
 		}
 
@@ -234,6 +241,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	@Override
 	public void freeAndDeleteBuffer() {
 		for (SegmentedBufferBuilder builder : builders) {
+			if (builder == null) continue;
 			builder.freeAndDeleteBuffer();
 		}
 	}

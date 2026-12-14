@@ -49,6 +49,8 @@ public class ProgramCreator {
 		int result = GlStateManager.glGetProgrami(program, GL20C.GL_LINK_STATUS);
 
 		if (result != GL20C.GL_TRUE) {
+			// Visus 0.9.3: delete the program; nothing else owns it once this throws.
+			GlStateManager.glDeleteProgram(program);
 			throw new ShaderCompileException(name, log);
 		}
 

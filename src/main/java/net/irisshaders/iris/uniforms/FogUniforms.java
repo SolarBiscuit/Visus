@@ -46,11 +46,12 @@ public class FogUniforms {
 
 		uniforms.uniform1f("fogEnd", RenderSystem::getShaderFogEnd, listener -> StateUpdateNotifiers.fogEndNotifier.setListener(listener));
 
+		Vector3f fogColorValue = new Vector3f(); // Visus: written into, not allocated per call
 		uniforms
 			// TODO: Update frequency of continuous?
 			.uniform3f(PER_FRAME, "fogColor", () -> {
 				float[] fogColor = RenderSystem.getShaderFogColor();
-				return new Vector3f(fogColor[0], fogColor[1], fogColor[2]);
+				return fogColorValue.set(fogColor[0], fogColor[1], fogColor[2]);
 			});
 	}
 }

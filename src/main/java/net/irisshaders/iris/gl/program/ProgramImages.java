@@ -34,8 +34,8 @@ public class ProgramImages {
 			initializer = null;
 		}
 
-		for (ImageBinding imageBinding : imageBindings) {
-			imageBinding.update();
+		for (int i = 0, n = imageBindings.size(); i < n; i++) { // Visus: no iterator per bind
+			imageBindings.get(i).update();
 		}
 	}
 

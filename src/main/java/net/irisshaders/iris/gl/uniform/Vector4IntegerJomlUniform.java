@@ -7,6 +7,8 @@ import org.joml.Vector4i;
 import java.util.function.Supplier;
 
 public class Vector4IntegerJomlUniform extends Uniform {
+	/** Visus: one listener for the uniform's lifetime; {@code this::updateValue} in update() made a new one per call. */
+	private final Runnable listener = this::updateValue;
 	private final Supplier<Vector4i> value;
 	// Visus (L3): a copy, not the supplier's object. A supplier that returns one mutable vector compared it with itself,
 	// so the uniform was never uploaded again after the first time.
@@ -28,7 +30,7 @@ public class Vector4IntegerJomlUniform extends Uniform {
 		updateValue();
 
 		if (notifier != null) {
-			notifier.setListener(this::updateValue);
+			notifier.setListener(listener);
 		}
 	}
 

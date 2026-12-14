@@ -43,6 +43,8 @@ public class GlShader extends GlResource {
 		int result = GlStateManager.glGetShaderi(handle, GL20C.GL_COMPILE_STATUS);
 
 		if (result != GL20C.GL_TRUE) {
+			// Visus 0.9.3: delete the handle; nothing else owns it once this throws.
+			GlStateManager.glDeleteShader(handle);
 			throw new ShaderCompileException(name, log);
 		}
 

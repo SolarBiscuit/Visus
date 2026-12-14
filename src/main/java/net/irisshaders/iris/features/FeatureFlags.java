@@ -67,7 +67,7 @@ public enum FeatureFlags {
 	}
 
 	public String getHumanReadableName() {
-		return StringUtils.capitalize(name().replace("_", " ").toLowerCase());
+		return StringUtils.capitalize(name().replace("_", " ").toLowerCase(Locale.ROOT));
 	}
 
 	public boolean isUsable() {

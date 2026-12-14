@@ -42,6 +42,9 @@ public final class Visus {
 		// constructors. Oculus's own code reaches it on first use either way.
 		dev.visus.api.impl.VisusApiImpl.init();
 
+		// /visus cache clear
+		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(VisusCommands::register);
+
 		// The Flywheel backend (absorbed from irisflw) only exists when Flywheel is installed. FlywheelSetup is the
 		// only class here that references Flywheel, so it is never loaded otherwise.
 		if (net.minecraftforge.fml.ModList.get().isLoaded("flywheel")) {

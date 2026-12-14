@@ -447,8 +447,10 @@ public class CompatibilityTransformer {
 				}
 				Root currentRoot = currentTree.getRoot();
 
-				for (ExternalDeclaration declaration : currentRoot.nodeIndex.get(DeclarationExternalDeclaration.class)) {
-					if (!inDeclarationMatcher.matchesExtract(declaration)) {
+				// Visus 0.9.2: source order (the translation unit's children), not the node index, whose order follows
+				// identity hash codes; missing outs were injected in a different order from one JVM to the next.
+				for (ExternalDeclaration declaration : currentTree.getChildren()) {
+					if (!(declaration instanceof DeclarationExternalDeclaration) || !inDeclarationMatcher.matchesExtract(declaration)) {
 						continue;
 					}
 
@@ -640,8 +642,9 @@ public class CompatibilityTransformer {
 		// iterate the declarations
 		ArrayList<NewDeclarationData> newDeclarationData = new ArrayList<>();
 		ArrayList<ExternalDeclaration> declarationsToRemove = new ArrayList<>();
-		for (DeclarationExternalDeclaration declaration : root.nodeIndex.get(DeclarationExternalDeclaration.class)) {
-			if (!nonLayoutOutDeclarationMatcher.matchesExtract(declaration)) {
+		// Visus 0.9.2: source order, not the identity-hash order of the node index (see transformGrouped).
+		for (ExternalDeclaration child : tree.getChildren()) {
+			if (!(child instanceof DeclarationExternalDeclaration declaration) || !nonLayoutOutDeclarationMatcher.matchesExtract(declaration)) {
 				continue;
 			}
 

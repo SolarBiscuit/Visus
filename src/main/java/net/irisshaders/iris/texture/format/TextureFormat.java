@@ -49,7 +49,8 @@ public interface TextureFormat {
 			int minFilter = IrisRenderSystem.getTexParameteri(texture.getId(), GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER);
 			// Non-mipped filters begin at 0x2600 whereas mipped filters begin at 0x2700,
 			// so this bit mask can be used to check if the filter is mipped or not
-			boolean mipmap = (minFilter & 1 << 8) == 1;
+			// Visus 0.9.5: != 0 (the masked bit is 0x100, so "== 1" was never true and mipmaps were always dropped).
+			boolean mipmap = (minFilter & 1 << 8) != 0;
 			IrisRenderSystem.texParameteri(texture.getId(), GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, mipmap ? GL11.GL_NEAREST_MIPMAP_NEAREST : GL11.GL_NEAREST);
 			IrisRenderSystem.texParameteri(texture.getId(), GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
 		}

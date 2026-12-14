@@ -95,6 +95,25 @@ class VisusConfigTest {
 	}
 
 	@Test
+	void upgradesA060FileWithTheVisusOnlyKey(@TempDir Path dir) throws Exception {
+		Path file = dir.resolve("visus.properties");
+		// What 0.6.0 wrote: every key it knew, including a RatOpt-sourced one the user changed.
+		Files.writeString(file, "shadow.skipSignText=true\nshadow.skipGlint=true\nshadow.skipNameTags=true\n"
+			+ "shadow.skipBannerPatterns=true\nbatching.skipWithoutShaders=true\ncompile.parallelLink=false\n"
+			+ "compile.parallelContexts=auto\ncompile.contexts=4\ncompile.auditMixins=true\ncompile.linkLog=false\n",
+			StandardCharsets.UTF_8);
+		Path ratopt = dir.resolve("ratoptimization.toml");
+		Files.writeString(ratopt, RATOPT, StandardCharsets.UTF_8);
+
+		VisusConfig c = VisusConfig.load(file, null, ratopt);
+		assertEquals("file, new keys from defaults", c.source, "a key no other mod has comes from the default");
+		assertTrue(c.sodiumDistanceBands);
+		assertFalse(c.compileParallelLink, "the user's value is kept");
+		assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains("compat.sodiumDistanceBands=true"));
+		assertEquals("file", VisusConfig.load(file, null, ratopt).source);
+	}
+
+	@Test
 	void compileDefaultsWithoutRatOpt(@TempDir Path dir) throws Exception {
 		VisusConfig c = VisusConfig.load(dir.resolve("visus.properties"), null, null);
 

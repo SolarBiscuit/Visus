@@ -25,7 +25,7 @@ public interface VisusApi {
 	 * The revision this copy of the API was compiled as. Raised for every addition, so a mod can check
 	 * {@code VisusApi.get().map(VisusApi::revision).orElse(0) >= N} before using something added in revision N.
 	 */
-	int REVISION = 2;
+	int REVISION = 3;
 
 	/** The installed implementation, or empty when Visus is not loaded. Safe to call from any thread. */
 	static Optional<VisusApi> get() {

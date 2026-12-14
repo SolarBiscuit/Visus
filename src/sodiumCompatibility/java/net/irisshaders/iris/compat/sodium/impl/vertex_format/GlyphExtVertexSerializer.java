@@ -1,10 +1,8 @@
 package net.irisshaders.iris.compat.sodium.impl.vertex_format;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializer;
 import net.irisshaders.iris.compat.sodium.impl.vertex_format.entity_xhfp.QuadViewEntity;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
-import net.irisshaders.iris.vertices.IrisVertexFormats;
 import net.irisshaders.iris.vertices.NormI8;
 import net.irisshaders.iris.vertices.NormalHelper;
 import org.joml.Vector3f;
@@ -20,7 +18,9 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 	private static final int OFFSET_TANGENT = 46;
 	private static final QuadViewEntity.QuadViewEntityUnsafe quad = new QuadViewEntity.QuadViewEntityUnsafe();
 	private static final Vector3f saveNormal = new Vector3f();
-	private static final int STRIDE = IrisVertexFormats.GLYPH.getVertexSize();
+	// Literal (checked against IrisVertexFormats.GLYPH where the serializer is registered), so T0 can run this.
+	public static final int STRIDE = 52;
+	public static final int SRC_STRIDE = 28;
 
 	private static void endQuad(float uSum, float vSum, long dst) {
 		uSum *= 0.25f;
@@ -46,32 +46,48 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 		}
 	}
 
+	/**
+	 * Visus 0.9.2: any vertex count. Every full quad gets its mid-texture, normal and tangent as before; a trailing
+	 * partial quad (Oculus 1.8.0 threw, which crashed the frame) is copied with its own UV as mid-texture and a zero
+	 * normal and tangent.
+	 */
 	@Override
 	public void serialize(long src, long dst, int vertexCount) {
-		// The code below assumes there are exactly 4 vertices being pushed
-		if (vertexCount != 4) {
-			throw new IllegalStateException();
-		}
+		final int srcStride = SRC_STRIDE;
+		final short entity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
+		final short blockEntity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
+		final short item = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem();
 
 		float uSum = 0.0f, vSum = 0.0f;
+		final int fullQuadVertices = vertexCount & ~3;
 
 		for (int i = 0; i < vertexCount; i++) {
 			float u = MemoryUtil.memGetFloat(src + OFFSET_TEXTURE);
 			float v = MemoryUtil.memGetFloat(src + OFFSET_TEXTURE + 4);
 
-			uSum += u;
-			vSum += v;
-
 			MemoryUtil.memCopy(src, dst, 28);
 
-			MemoryUtil.memPutShort(dst + 32, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedEntity());
-			MemoryUtil.memPutShort(dst + 34, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity());
-			MemoryUtil.memPutShort(dst + 36, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem());
+			MemoryUtil.memPutShort(dst + 32, entity);
+			MemoryUtil.memPutShort(dst + 34, blockEntity);
+			MemoryUtil.memPutShort(dst + 36, item);
 
-			src += DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP.getVertexSize();
+			if (i < fullQuadVertices) {
+				uSum += u;
+				vSum += v;
+				if ((i & 3) == 3) {
+					endQuad(uSum, vSum, dst); // dst is the *start* of the quad's last vertex.
+					uSum = 0.0f;
+					vSum = 0.0f;
+				}
+			} else {
+				MemoryUtil.memPutFloat(dst + OFFSET_MID_TEXTURE, u);
+				MemoryUtil.memPutFloat(dst + OFFSET_MID_TEXTURE + 4, v);
+				MemoryUtil.memPutInt(dst + OFFSET_NORMAL, 0);
+				MemoryUtil.memPutInt(dst + OFFSET_TANGENT, 0);
+			}
+
+			src += srcStride;
 			dst += STRIDE;
 		}
-
-		endQuad(uSum, vSum, dst - STRIDE); // Point to the *start* of the last vertex.
 	}
 }

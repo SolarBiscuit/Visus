@@ -1,6 +1,7 @@
 // Visus ABI census and check. Dependency-free (JDK 17+), run as a single-file program:
 //   java tools/abi/AbiCensus.java census <modsDir> <out.txt> [excludeSubstring...]
 //   java tools/abi/AbiCensus.java check  <abi-freeze.txt> <visus.jar> [report.txt]
+//   java tools/abi/AbiCensus.java mixins <compatClassesDir> <mixin-gates.txt> <report.txt> <sodiumFork.jar>...
 //
 // census: scans every jar (and nested jars) in modsDir for references into the frozen
 // packages (Oculus/Iris and the libraries it bundles) and records them, one per line:
@@ -14,6 +15,10 @@
 //   REFLECT <string>                                  string constant naming a frozen package
 // Each line ends with "\t<jar>" listing the dependents (comma separated).
 // check: verifies each entry still exists in the given jar (REFLECT lines are reported, not enforced).
+// mixins (since 0.6.1): the other direction. Every Visus mixin that targets an Embeddium-family class (Embeddium,
+// Xenon, Emberbium: me/jellysquid, org/embeddedt, net/caffeinemc) must find its target class, method selectors, shadows
+// and @At members in each given fork jar. The compat config uses defaultRequire = 1, so a miss is a crash at startup.
+// mixin-gates.txt lists mixins the compat plugin applies to only one fork shape (dev.visus.compat.sodium.SodiumShape).
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -344,13 +349,139 @@ public class AbiCensus {
         return missing.isEmpty() ? 0 : 1;
     }
 
+    // ---------------------------------------------------------------- mixins (Sodium-fork drift)
+    static final String[] SODIUM = {"me/jellysquid/", "org/embeddedt/", "net/caffeinemc/"};
+
+    static boolean sodium(String internal) {
+        for (String p : SODIUM) if (internal.startsWith(p)) return true;
+        return false;
+    }
+
+    /** The probes of dev.visus.compat.sodium.SodiumShape, evaluated on a fork jar's classes. */
+    static Map<String, Boolean> probes(Map<String, ClassInfo> idx) {
+        ClassInfo res = idx.get("me/jellysquid/mods/sodium/client/render/chunk/region/RenderRegion$DeviceResources");
+        ClassInfo wr = idx.get("me/jellysquid/mods/sodium/client/render/SodiumWorldRenderer");
+        Map<String, Boolean> m = new HashMap<>();
+        m.put("regionVertexType", res != null && res.methods.contains("<init>(Lme/jellysquid/mods/sodium/client/gl/device/CommandList;"
+                + "Lme/jellysquid/mods/sodium/client/gl/arena/staging/StagingBuffer;"
+                + "Lme/jellysquid/mods/sodium/client/render/chunk/vertex/format/ChunkVertexType;)V"));
+        m.put("distanceBands", wr != null && wr.fields.stream().anyMatch(f -> f.startsWith("SECTION_DISTANCE_BANDS:")));
+        return m;
+    }
+
+    static boolean sodiumMember(Map<String, ClassInfo> idx, String owner, String member, boolean field) {
+        Deque<String> todo = new ArrayDeque<>(List.of(owner));
+        Set<String> seen = new HashSet<>();
+        while (!todo.isEmpty()) {
+            String c = todo.pop();
+            if (!seen.add(c)) continue;
+            ClassInfo ci = idx.get(c);
+            if (ci == null) return !sodium(c); // inherited from Minecraft or the JDK: not this tool's business
+            if (field ? ci.fields.contains(member) : ci.methods.contains(member)) return true;
+            if (ci.superName != null) todo.add(ci.superName);
+            todo.addAll(ci.interfaces);
+        }
+        return false;
+    }
+
+    static boolean inheritsNonSodium(Map<String, ClassInfo> idx, ClassInfo ci) {
+        for (ClassInfo c = ci; c != null; c = c.superName == null ? null : idx.get(c.superName)) {
+            if (c.superName != null && !sodium(c.superName) && !c.superName.equals("java/lang/Object")) return true;
+            for (String i : c.interfaces) if (!sodium(i)) return true;
+        }
+        return false;
+    }
+
+    static int mixins(Path classesDir, Path gatesFile, Path report, List<Path> jars) throws IOException {
+        List<ClassInfo> mixinClasses = new ArrayList<>();
+        try (var walk = Files.walk(classesDir)) {
+            for (Path f : walk.filter(x -> x.toString().endsWith(".class")).sorted().toList()) {
+                ClassInfo ci = parse(Files.readAllBytes(f));
+                if (ci != null && !ci.mixinTargets.isEmpty()) mixinClasses.add(ci);
+            }
+        }
+        Map<String, String> gates = new HashMap<>();
+        if (gatesFile != null && Files.exists(gatesFile)) {
+            for (String line : Files.readAllLines(gatesFile)) {
+                line = line.strip();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                String[] p = line.split("\\s+");
+                gates.put(p[0], p[1]);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        int failures = 0;
+        for (Path jar : jars) {
+            Map<String, ClassInfo> idx = index(jar);
+            Map<String, Boolean> probe = probes(idx);
+            int checked = 0, gated = 0;
+            List<String> missing = new ArrayList<>(), unverified = new ArrayList<>();
+            for (ClassInfo mx : mixinClasses) {
+                boolean targetsSodium = mx.mixinTargets.stream().anyMatch(AbiCensus::sodium);
+                boolean atSodium = mx.atTargets.stream().anyMatch(a -> a.startsWith("L") && sodium(a.substring(1)));
+                if (!targetsSodium && !atSodium) continue;
+                String gate = null;
+                for (var g : gates.entrySet()) if (mx.name.endsWith(g.getKey())) gate = g.getValue();
+                if (gate != null) {
+                    boolean want = !gate.startsWith("!");
+                    Boolean has = probe.get(gate.replace("!", ""));
+                    if (has == null) throw new IOException("unknown probe in " + gatesFile + ": " + gate);
+                    if (has != want) { gated++; continue; }
+                }
+                checked++;
+                List<String> problems = new ArrayList<>();
+                for (String t : mx.mixinTargets) {
+                    if (!sodium(t)) continue;
+                    ClassInfo target = idx.get(t);
+                    if (target == null) { problems.add("target class " + t); continue; }
+                    for (String sel : mx.selectors) {
+                        if (hasMemberNamed(target, sel)) continue;
+                        // A dev-named Minecraft method the fork class inherits (VertexConsumer#endVertex): resolved through
+                        // the refmap at runtime, so it cannot be checked against the fork jar.
+                        if (inheritsNonSodium(idx, target)) unverified.add(mx.name + "\tmethod " + t + "#" + sel);
+                        else problems.add("method " + t + "#" + sel);
+                    }
+                    for (String sh : mx.shadows) if (!hasMemberNamed(target, sh) && !sh.startsWith("f_") && !sh.startsWith("m_")) problems.add("shadow " + t + "#" + sh);
+                }
+                for (String at : mx.atTargets) {
+                    if (!at.startsWith("L") || at.indexOf(';') < 0) continue;
+                    String owner = at.substring(1, at.indexOf(';'));
+                    String member = at.substring(at.indexOf(';') + 1);
+                    if (!sodium(owner) || member.isEmpty()) continue;
+                    int colon = member.indexOf(':');
+                    boolean ok = colon >= 0
+                            ? sodiumMember(idx, owner, member.substring(0, colon) + ":" + member.substring(colon + 1), true)
+                            : sodiumMember(idx, owner, member, false);
+                    if (!ok) problems.add("@At " + at);
+                }
+                for (String pr : problems) missing.add(mx.name + "\t" + pr);
+            }
+            failures += missing.size();
+            out.add("mixinTargetCheck " + jar.getFileName() + ": " + checked + " mixins checked, " + gated
+                    + " gated off for this shape " + probe + ", " + missing.size() + " missing, " + unverified.size()
+                    + " unverifiable (inherited Minecraft names)");
+            for (String m : missing) out.add("  MISSING\t" + m);
+            for (String m : unverified) out.add("  UNVERIFIED\t" + m);
+        }
+        try (PrintWriter w = new PrintWriter(report == null ? new OutputStreamWriter(System.out) : Files.newBufferedWriter(report))) {
+            for (String l : out) w.println(l);
+        }
+        for (String l : out) System.out.println(l);
+        return failures == 0 ? 0 : 1;
+    }
+
     public static void main(String[] args) throws IOException {
         if (args.length >= 3 && args[0].equals("census")) {
             census(Path.of(args[1]), Path.of(args[2]), Arrays.asList(args).subList(3, args.length));
         } else if (args.length >= 3 && args[0].equals("check")) {
             System.exit(check(Path.of(args[1]), Path.of(args[2]), args.length > 3 ? Path.of(args[3]) : null));
+        } else if (args.length >= 5 && args[0].equals("mixins")) {
+            List<Path> jars = new ArrayList<>();
+            for (int i = 4; i < args.length; i++) jars.add(Path.of(args[i]));
+            System.exit(mixins(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]), jars));
         } else {
-            System.err.println("usage: census <modsDir> <out> [exclude...] | check <freeze> <jar> [report]");
+            System.err.println("usage: census <modsDir> <out> [exclude...] | check <freeze> <jar> [report]"
+                    + " | mixins <classesDir> <gates> <report> <jar>...");
             System.exit(2);
         }
     }

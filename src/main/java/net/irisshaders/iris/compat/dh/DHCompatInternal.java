@@ -186,12 +186,17 @@ public class DHCompatInternal {
 	}
 
 	public void clear() {
+		final boolean sharedTranslucent = translucentProgram == solidProgram;
 		if (solidProgram != null) {
 			solidProgram.free();
 			solidProgram = null;
 		}
+		// Visus 0.9.3: without a water program, translucentProgram is solidProgram; freeing it again deleted the same
+		// program name twice (the second delete could hit a program created in between).
 		if (translucentProgram != null) {
-			translucentProgram.free();
+			if (!sharedTranslucent) {
+				translucentProgram.free();
+			}
 			translucentProgram = null;
 		}
 		if (shadowProgram != null) {
@@ -211,6 +216,15 @@ public class DHCompatInternal {
 		OverrideInjector.INSTANCE.unbind(IDhApiFramebuffer.class, dhShadowFramebufferWrapper);
 		dhTerrainFramebufferWrapper = null;
 		dhShadowFramebufferWrapper = null;
+		// Visus 0.9.3: the generic program was only unbound, and the depth copy stayed until the next resize.
+		if (genericShader != null) {
+			genericShader.free();
+			genericShader = null;
+		}
+		if (depthTexNoTranslucent != null) {
+			depthTexNoTranslucent.destroy();
+			depthTexNoTranslucent = null;
+		}
 	}
 
 	public void setModelPos(DhApiVec3f modelPos) {

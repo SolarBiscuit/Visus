@@ -10,17 +10,13 @@ import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pathways.FullScreenQuadRenderer;
 import net.irisshaders.iris.shaderpack.preprocessor.JcppProcessor;
-import org.apache.commons.io.IOUtils;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 	private int width;
@@ -46,8 +42,8 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		String vertexSource;
 		String source;
 		try {
-			vertexSource = readResource("/colorSpace.vsh");
-			source = readResource("/colorSpace.csh");
+			vertexSource = dev.visus.util.Resources.readUtf8("/colorSpace.vsh");
+			source = dev.visus.util.Resources.readUtf8("/colorSpace.csh");
 		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
@@ -92,13 +88,6 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		if (swapTexture != 0) {
 			GlStateManager._deleteTexture(swapTexture);
 			swapTexture = 0;
-		}
-	}
-
-	// Visus: closes the stream (it holds a jar entry inflater until finalised otherwise).
-	public static String readResource(String name) throws IOException {
-		try (InputStream stream = Objects.requireNonNull(ColorSpaceFragmentConverter.class.getResourceAsStream(name))) {
-			return new String(IOUtils.toByteArray(stream), StandardCharsets.UTF_8);
 		}
 	}
 

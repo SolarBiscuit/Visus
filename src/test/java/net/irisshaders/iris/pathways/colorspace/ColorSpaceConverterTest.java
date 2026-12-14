@@ -26,8 +26,7 @@ class ColorSpaceConverterTest {
 	}
 
 	@Test
-	void bothGlConvertersReleaseTheirOwnObjects() throws NoSuchMethodException {
+	void theGlConverterReleasesItsOwnObjects() throws NoSuchMethodException {
 		assertEquals(ColorSpaceFragmentConverter.class, ColorSpaceFragmentConverter.class.getMethod("destroy").getDeclaringClass());
-		assertEquals(ColorSpaceComputeConverter.class, ColorSpaceComputeConverter.class.getMethod("destroy").getDeclaringClass());
 	}
 }

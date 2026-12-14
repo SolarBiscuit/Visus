@@ -44,7 +44,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.regex.Pattern;
+import java.util.Locale;
 
 @SuppressWarnings("unused")
 public class GlslTransformerVertPatcher {
@@ -88,7 +89,6 @@ public class GlslTransformerVertPatcher {
 
     private static final Pattern boxCoordDetector = Pattern.compile("BoxCoord");
 
-    private static final Pattern versionPattern = Pattern.compile("^.*#version\\s+(\\d+)", Pattern.DOTALL);
 //    private static final boolean useLightSector = true;
 
     public GlslTransformerVertPatcher() {
@@ -101,7 +101,7 @@ public class GlslTransformerVertPatcher {
             public TranslationUnit parseTranslationUnit(Root rootInstance, String input) {
                 // parse #version directive using an efficient regex before parsing so that the
                 // parser can be set to the correct version
-                java.util.regex.Matcher matcher = versionPattern.matcher(input);
+                java.util.regex.Matcher matcher = dev.visus.util.Patterns.GLSL_VERSION.matcher(input);
                 if (!matcher.find()) {
                     throw new IllegalArgumentException(
                             "No #version directive found in source code! See debugging.md for more information.");
@@ -136,15 +136,15 @@ public class GlslTransformerVertPatcher {
         tree.injectNodes(ASTInjectionPoint.BEFORE_DECLARATIONS, predefinesStats);
         tree.prependMainFunctionBody(prependMainStats);
 
-        root.replaceReferenceExpressions(transformer, "gl_Vertex", String.format("inverse(gl_ProjectionMatrix*gl_ModelViewMatrix)* flw_viewProjection * %s", FLW_VERTEX_POS_DECL));
-        root.replaceReferenceExpressions(transformer, "gl_MultiTexCoord0", String.format("vec4(%s,0,1)", flw_vertexTexCoord));
+        root.replaceReferenceExpressions(transformer, "gl_Vertex", String.format(Locale.ROOT, "inverse(gl_ProjectionMatrix*gl_ModelViewMatrix)* flw_viewProjection * %s", FLW_VERTEX_POS_DECL));
+        root.replaceReferenceExpressions(transformer, "gl_MultiTexCoord0", String.format(Locale.ROOT, "vec4(%s,0,1)", flw_vertexTexCoord));
         root.replaceReferenceExpressions(transformer, "gl_Normal", flw_vertexNormal);
         if(parameter.getUseLightLut())
-            root.replaceReferenceExpressions(transformer, "gl_Color", String.format("%s * vec4(_flw_ao, _flw_ao, _flw_ao, 1)", flw_vertexColor));
+            root.replaceReferenceExpressions(transformer, "gl_Color", String.format(Locale.ROOT, "%s * vec4(_flw_ao, _flw_ao, _flw_ao, 1)", flw_vertexColor));
         else
             root.replaceReferenceExpressions(transformer, "gl_Color", flw_vertexColor);
 
-        root.replaceExpressionMatches(transformer, ftransformExpr, String.format("flw_viewProjection * %s", FLW_VERTEX_POS_DECL));
+        root.replaceExpressionMatches(transformer, ftransformExpr, String.format(Locale.ROOT, "flw_viewProjection * %s", FLW_VERTEX_POS_DECL));
 
         Map<String, Integer> originalAttrVecDims = new HashMap<>();
         RemoveOriginalAttributes(root, originalAttrVecDims);
@@ -169,7 +169,7 @@ public class GlslTransformerVertPatcher {
         // TODO do not use RenderLayerEventStateManager.isRenderingShadow()
         if(!RenderLayerEventStateManager.isRenderingShadow())
         {
-            root.replaceReferenceExpressionsReport(transformer, "gl_MultiTexCoord1", String.format("(vec4(%s*256.0,0,1))", flw_vertexLight));
+            root.replaceReferenceExpressionsReport(transformer, "gl_MultiTexCoord1", String.format(Locale.ROOT, "(vec4(%s*256.0,0,1))", flw_vertexLight));
         }
     }
 
@@ -258,7 +258,7 @@ public class GlslTransformerVertPatcher {
 
         if (!IrisFlw.isUsingExtendedVertexFormat()) {
             //fake tangent
-            createVertexBuilder.append(String.format("""
+            createVertexBuilder.append(String.format(Locale.ROOT, """
                     vec3 skewedNormal = %s+vec3(0.5,0.5,0.5);
                     _flw_fake_tangent = vec4(normalize(skewedNormal - %s*dot(skewedNormal, %s)).xyz,1.0);
                     """,flw_vertexNormal, flw_vertexNormal, flw_vertexNormal));

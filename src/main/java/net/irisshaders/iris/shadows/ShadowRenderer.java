@@ -152,6 +152,14 @@ public class ShadowRenderer {
 	}
 
 	public static PoseStack createShadowModelView(float sunPathRotation, float intervalSize) {
+		return createShadowModelView(sunPathRotation, intervalSize, new PoseStack());
+	}
+
+	/**
+	 * Visus: the same, into {@code modelView}, which must have nothing pushed. The pose is reset to identity before
+	 * use (by {@link ShadowMatrices#createBaselineModelViewMatrix}), so one stack can be reused.
+	 */
+	public static PoseStack createShadowModelView(float sunPathRotation, float intervalSize, PoseStack modelView) {
 		// Determine the camera position
 		Vector3d cameraPos = CameraUniforms.getUnshiftedCameraPosition();
 
@@ -159,8 +167,6 @@ public class ShadowRenderer {
 		double cameraY = cameraPos.y;
 		double cameraZ = cameraPos.z;
 
-		// Set up our modelview matrix stack
-		PoseStack modelView = new PoseStack();
 		ShadowMatrices.createModelViewMatrix(modelView, getShadowAngle(), intervalSize, sunPathRotation, cameraX, cameraY, cameraZ);
 
 		return modelView;
@@ -321,7 +327,7 @@ public class ShadowRenderer {
 
 				if (distance == 0.0 && !isReversed) {
 					cullingInfo = "no shadows rendered";
-					holder.setInfo(new CullEverythingFrustum(), distanceInfo, cullingInfo);
+					return holder.setInfo(new CullEverythingFrustum(), distanceInfo, cullingInfo);
 				}
 
 				boxCuller = new BoxCuller(distance);
@@ -353,6 +359,27 @@ public class ShadowRenderer {
 		RenderSystem.viewport(0, 0, resolution, resolution);
 	}
 
+	/** Visus 0.9.4: puts the state renderShadows changes back after an exception in the pass. */
+	private void visus$abortShadowPass(LevelRendererAccessor levelRenderer, RenderBuffers playerBuffers) {
+		ACTIVE = false;
+		visibleBlockEntities = null;
+		dev.visus.flywheel.flywheel.RenderLayerEventStateManager.setRenderingShadow(false);
+		try {
+			if (playerBuffers != null) {
+				levelRenderer.setRenderBuffers(playerBuffers);
+			}
+			if (levelRenderer instanceof CullingDataCache) {
+				((CullingDataCache) levelRenderer).restoreState();
+			}
+			RenderSystem.enableCull();
+			Minecraft client = Minecraft.getInstance();
+			client.getMainRenderTarget().bindWrite(false);
+			RenderSystem.viewport(0, 0, client.getMainRenderTarget().width, client.getMainRenderTarget().height);
+		} catch (RuntimeException e) {
+			Iris.logger.error("Visus: could not restore the state after a failed shadow pass", e);
+		}
+	}
+
 	public void renderShadows(LevelRendererAccessor levelRenderer, Camera playerCamera) {
 		if (IrisVideoSettings.getOverriddenShadowDistance(IrisVideoSettings.shadowDistance) == 0) {
 			return;
@@ -362,216 +389,228 @@ public class ShadowRenderer {
 
 		levelRenderer.getLevel().getProfiler().popPush("shadows");
 		ACTIVE = true;
+		// Visus 0.9.4: if anything in the pass throws (a mod's block entity or entity renderer, typically), the shadow
+		// state is put back before the exception leaves: ACTIVE, the player's render buffers, the main target and
+		// viewport, and Flywheel's shadow flag. Before, every later frame ran as if still in the shadow pass.
+		RenderBuffers playerBuffers = null;
+		boolean completed = false;
+		try {
 
-		renderDistance = (int) ((halfPlaneLength * renderDistanceMultiplier) / 16);
+			renderDistance = (int) ((halfPlaneLength * renderDistanceMultiplier) / 16);
 
-		if (renderDistanceMultiplier < 0) {
-			renderDistance = IrisVideoSettings.shadowDistance;
+			if (renderDistanceMultiplier < 0) {
+				renderDistance = IrisVideoSettings.shadowDistance;
+			}
+
+
+			visibleBlockEntities = new ArrayList<>();
+
+			// NB: We store the previous player buffers in order to be able to allow mods rendering entities in the shadow pass (Flywheel) to use the shadow buffers instead.
+			playerBuffers = levelRenderer.getRenderBuffers();
+			levelRenderer.setRenderBuffers(buffers);
+
+			visibleBlockEntities = new ArrayList<>();
+			setupShadowViewport();
+
+			// Create our camera
+			PoseStack modelView = createShadowModelView(this.sunPathRotation, this.intervalSize);
+			MODELVIEW = new Matrix4f(modelView.last().pose());
+
+			levelRenderer.getLevel().getProfiler().push("terrain_setup");
+
+			if (levelRenderer instanceof CullingDataCache) {
+				((CullingDataCache) levelRenderer).saveState();
+			}
+
+			levelRenderer.getLevel().getProfiler().push("initialize frustum");
+
+			terrainFrustumHolder = createShadowFrustum(renderDistanceMultiplier, terrainFrustumHolder);
+
+			FRUSTUM = terrainFrustumHolder.getFrustum();
+
+			// Determine the player camera position
+			Vector3d cameraPos = CameraUniforms.getUnshiftedCameraPosition();
+
+			double cameraX = cameraPos.x();
+			double cameraY = cameraPos.y();
+			double cameraZ = cameraPos.z();
+
+			// Center the frustum on the player camera position
+			terrainFrustumHolder.getFrustum().prepare(cameraX, cameraY, cameraZ);
+
+			levelRenderer.getLevel().getProfiler().pop();
+
+			// Disable chunk occlusion culling - it's a bit complex to get this properly working with shadow rendering
+			// as-is, however in the future it will be good to work on restoring it for a nice performance boost.
+			//
+			// TODO: Get chunk occlusion working with shadows
+			boolean wasChunkCullingEnabled = client.smartCull;
+			client.smartCull = false;
+
+			// Always schedule a terrain update
+			// TODO: Only schedule a terrain update if the sun / moon is moving, or the shadow map camera moved.
+			// We have to ensure that we don't regenerate clouds every frame, since that's what needsUpdate ends up doing.
+			// This took up to 10% of the frame time before we applied this fix! That's really bad!
+			boolean regenerateClouds = levelRenderer.shouldRegenerateClouds();
+			((LevelRenderer) levelRenderer).needsUpdate();
+			levelRenderer.setShouldRegenerateClouds(regenerateClouds);
+
+			// Execute the vanilla terrain setup / culling routines using our shadow frustum.
+			levelRenderer.invokeSetupRender(playerCamera, terrainFrustumHolder.getFrustum(), false, false);
+
+			// Don't forget to increment the frame counter! This variable is arbitrary and only used in terrain setup,
+			// and if it's not incremented, the vanilla culling code will get confused and think that it's already seen
+			// chunks during traversal, and break rendering in concerning ways.
+			//worldRenderer.setFrameId(worldRenderer.getFrameId() + 1);
+
+			client.smartCull = wasChunkCullingEnabled;
+
+			levelRenderer.getLevel().getProfiler().popPush("terrain");
+
+
+			// Set up our orthographic projection matrix and load it into RenderSystem
+			Matrix4f shadowProjection;
+			if (this.fov != null) {
+				// If FOV is not null, the pack wants a perspective based projection matrix. (This is to support legacy packs)
+				shadowProjection = ShadowMatrices.createPerspectiveMatrix(this.fov);
+			} else {
+				shadowProjection = ShadowMatrices.createOrthoMatrix(halfPlaneLength, nearPlane < 0 ? -DHCompat.getRenderDistance() : nearPlane, farPlane < 0 ? DHCompat.getRenderDistance() : farPlane);
+			}
+
+			IrisRenderSystem.setShadowProjection(shadowProjection);
+
+			PROJECTION = shadowProjection;
+
+			// Disable backface culling
+			// This partially works around an issue where if the front face of a mountain isn't visible, it casts no
+			// shadow.
+			//
+			// However, it only partially resolves issues of light leaking into caves.
+			//
+			// TODO: Better way of preventing light from leaking into places where it shouldn't
+			RenderSystem.disableCull();
+
+			// Render all opaque terrain unless pack requests not to
+			if (shouldRenderTerrain) {
+				levelRenderer.invokeRenderChunkLayer(RenderType.solid(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
+				levelRenderer.invokeRenderChunkLayer(RenderType.cutout(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
+				levelRenderer.invokeRenderChunkLayer(RenderType.cutoutMipped(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
+			}
+
+			// Reset our viewport in case Sodium overrode it
+			RenderSystem.viewport(0, 0, resolution, resolution);
+
+			levelRenderer.getLevel().getProfiler().popPush("entities");
+
+			// Get the current tick delta. Normally this is the same as client.getTickDelta(), but when the game is paused,
+			// it is set to a fixed value.
+			final float tickDelta = CapturedRenderingState.INSTANCE.getTickDelta();
+
+			// Create a constrained shadow frustum for entities to avoid rendering faraway entities in the shadow pass,
+			// if the shader pack has requested it. Otherwise, use the same frustum as for terrain.
+			boolean hasEntityFrustum = false;
+
+			if (entityShadowDistanceMultiplier == 1.0F || entityShadowDistanceMultiplier < 0.0F) {
+				entityFrustumHolder.setInfo(terrainFrustumHolder.getFrustum(), terrainFrustumHolder.getDistanceInfo(), terrainFrustumHolder.getCullingInfo());
+			} else {
+				hasEntityFrustum = true;
+				entityFrustumHolder = createShadowFrustum(renderDistanceMultiplier * entityShadowDistanceMultiplier, entityFrustumHolder);
+			}
+
+			Frustum entityShadowFrustum = entityFrustumHolder.getFrustum();
+			entityShadowFrustum.prepare(cameraX, cameraY, cameraZ);
+
+			// Render nearby entities
+			//
+			// Note: We must use a separate BuilderBufferStorage object here, or else very weird things will happen during
+			// rendering.
+			if (renderBuffersExt != null) {
+				renderBuffersExt.beginLevelRendering();
+			}
+
+			if (buffers instanceof DrawCallTrackingRenderBuffers) {
+				((DrawCallTrackingRenderBuffers) buffers).resetDrawCounts();
+			}
+
+			MultiBufferSource.BufferSource bufferSource = buffers.bufferSource();
+			EntityRenderDispatcher dispatcher = levelRenderer.getEntityRenderDispatcher();
+
+			if (shouldRenderEntities) {
+				renderedShadowEntities = renderEntities(levelRenderer, dispatcher, bufferSource, modelView, tickDelta, entityShadowFrustum, cameraX, cameraY, cameraZ);
+			} else if (shouldRenderPlayer) {
+				renderedShadowEntities = renderPlayerEntity(levelRenderer, dispatcher, bufferSource, modelView, tickDelta, entityShadowFrustum, cameraX, cameraY, cameraZ);
+			}
+
+			levelRenderer.getLevel().getProfiler().popPush("build blockentities");
+
+			if (shouldRenderBlockEntities) {
+				renderedShadowBlockEntities = ShadowRenderingState.renderBlockEntities(this, bufferSource, modelView, playerCamera, cameraX, cameraY, cameraZ, tickDelta, hasEntityFrustum, false);
+			} else if (shouldRenderLightBlockEntities) {
+				renderedShadowBlockEntities = ShadowRenderingState.renderBlockEntities(this, bufferSource, modelView, playerCamera, cameraX, cameraY, cameraZ, tickDelta, hasEntityFrustum, true);
+			}
+
+			levelRenderer.getLevel().getProfiler().popPush("draw entities");
+
+			// NB: Don't try to draw the translucent parts of entities afterwards in the shadow pass. It'll cause problems since some
+			// shader packs assume that everything drawn afterwards is actually translucent and should cast a colored
+			// shadow...
+			if (bufferSource instanceof FullyBufferedMultiBufferSource fullyBufferedMultiBufferSource)
+				fullyBufferedMultiBufferSource.readyUp();
+
+			bufferSource.endBatch();
+
+			copyPreTranslucentDepth(levelRenderer);
+
+			levelRenderer.getLevel().getProfiler().popPush("translucent terrain");
+
+			// TODO: Prevent these calls from scheduling translucent sorting...
+			// It doesn't matter a ton, since this just means that they won't be sorted in the normal rendering pass.
+			// Just something to watch out for, however...
+			if (shouldRenderTranslucent) {
+				levelRenderer.invokeRenderChunkLayer(RenderType.translucent(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
+			}
+
+			// Note: Apparently tripwire isn't rendered in the shadow pass.
+			// levelRenderer.invokeRenderChunkLayer(RenderType.tripwire(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
+
+			if (renderBuffersExt != null) {
+				renderBuffersExt.endLevelRendering();
+			}
+
+			IrisRenderSystem.restorePlayerProjection();
+
+			debugStringTerrain = ((LevelRenderer) levelRenderer).getChunkStatistics();
+
+			levelRenderer.getLevel().getProfiler().popPush("generate mipmaps");
+
+			generateMipmaps();
+
+			levelRenderer.getLevel().getProfiler().popPush("restore gl state");
+
+			// Restore backface culling
+			RenderSystem.enableCull();
+
+			Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+
+			// Restore the old viewport
+			RenderSystem.viewport(0, 0, client.getMainRenderTarget().width, client.getMainRenderTarget().height);
+
+			if (levelRenderer instanceof CullingDataCache) {
+				((CullingDataCache) levelRenderer).restoreState();
+			}
+
+			compositeRenderer.renderAll();
+
+			levelRenderer.setRenderBuffers(playerBuffers);
+
+			visibleBlockEntities = null;
+			ACTIVE = false;
+			completed = true;
+		} finally {
+			if (!completed) {
+				visus$abortShadowPass(levelRenderer, playerBuffers);
+			}
 		}
-
-
-		visibleBlockEntities = new ArrayList<>();
-
-		// NB: We store the previous player buffers in order to be able to allow mods rendering entities in the shadow pass (Flywheel) to use the shadow buffers instead.
-		RenderBuffers playerBuffers = levelRenderer.getRenderBuffers();
-		levelRenderer.setRenderBuffers(buffers);
-
-		visibleBlockEntities = new ArrayList<>();
-		setupShadowViewport();
-
-		// Create our camera
-		PoseStack modelView = createShadowModelView(this.sunPathRotation, this.intervalSize);
-		MODELVIEW = new Matrix4f(modelView.last().pose());
-
-		levelRenderer.getLevel().getProfiler().push("terrain_setup");
-
-		if (levelRenderer instanceof CullingDataCache) {
-			((CullingDataCache) levelRenderer).saveState();
-		}
-
-		levelRenderer.getLevel().getProfiler().push("initialize frustum");
-
-		terrainFrustumHolder = createShadowFrustum(renderDistanceMultiplier, terrainFrustumHolder);
-
-		FRUSTUM = terrainFrustumHolder.getFrustum();
-
-		// Determine the player camera position
-		Vector3d cameraPos = CameraUniforms.getUnshiftedCameraPosition();
-
-		double cameraX = cameraPos.x();
-		double cameraY = cameraPos.y();
-		double cameraZ = cameraPos.z();
-
-		// Center the frustum on the player camera position
-		terrainFrustumHolder.getFrustum().prepare(cameraX, cameraY, cameraZ);
-
-		levelRenderer.getLevel().getProfiler().pop();
-
-		// Disable chunk occlusion culling - it's a bit complex to get this properly working with shadow rendering
-		// as-is, however in the future it will be good to work on restoring it for a nice performance boost.
-		//
-		// TODO: Get chunk occlusion working with shadows
-		boolean wasChunkCullingEnabled = client.smartCull;
-		client.smartCull = false;
-
-		// Always schedule a terrain update
-		// TODO: Only schedule a terrain update if the sun / moon is moving, or the shadow map camera moved.
-		// We have to ensure that we don't regenerate clouds every frame, since that's what needsUpdate ends up doing.
-		// This took up to 10% of the frame time before we applied this fix! That's really bad!
-		boolean regenerateClouds = levelRenderer.shouldRegenerateClouds();
-		((LevelRenderer) levelRenderer).needsUpdate();
-		levelRenderer.setShouldRegenerateClouds(regenerateClouds);
-
-		// Execute the vanilla terrain setup / culling routines using our shadow frustum.
-		levelRenderer.invokeSetupRender(playerCamera, terrainFrustumHolder.getFrustum(), false, false);
-
-		// Don't forget to increment the frame counter! This variable is arbitrary and only used in terrain setup,
-		// and if it's not incremented, the vanilla culling code will get confused and think that it's already seen
-		// chunks during traversal, and break rendering in concerning ways.
-		//worldRenderer.setFrameId(worldRenderer.getFrameId() + 1);
-
-		client.smartCull = wasChunkCullingEnabled;
-
-		levelRenderer.getLevel().getProfiler().popPush("terrain");
-
-
-		// Set up our orthographic projection matrix and load it into RenderSystem
-		Matrix4f shadowProjection;
-		if (this.fov != null) {
-			// If FOV is not null, the pack wants a perspective based projection matrix. (This is to support legacy packs)
-			shadowProjection = ShadowMatrices.createPerspectiveMatrix(this.fov);
-		} else {
-			shadowProjection = ShadowMatrices.createOrthoMatrix(halfPlaneLength, nearPlane < 0 ? -DHCompat.getRenderDistance() : nearPlane, farPlane < 0 ? DHCompat.getRenderDistance() : farPlane);
-		}
-
-		IrisRenderSystem.setShadowProjection(shadowProjection);
-
-		PROJECTION = shadowProjection;
-
-		// Disable backface culling
-		// This partially works around an issue where if the front face of a mountain isn't visible, it casts no
-		// shadow.
-		//
-		// However, it only partially resolves issues of light leaking into caves.
-		//
-		// TODO: Better way of preventing light from leaking into places where it shouldn't
-		RenderSystem.disableCull();
-
-		// Render all opaque terrain unless pack requests not to
-		if (shouldRenderTerrain) {
-			levelRenderer.invokeRenderChunkLayer(RenderType.solid(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
-			levelRenderer.invokeRenderChunkLayer(RenderType.cutout(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
-			levelRenderer.invokeRenderChunkLayer(RenderType.cutoutMipped(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
-		}
-
-		// Reset our viewport in case Sodium overrode it
-		RenderSystem.viewport(0, 0, resolution, resolution);
-
-		levelRenderer.getLevel().getProfiler().popPush("entities");
-
-		// Get the current tick delta. Normally this is the same as client.getTickDelta(), but when the game is paused,
-		// it is set to a fixed value.
-		final float tickDelta = CapturedRenderingState.INSTANCE.getTickDelta();
-
-		// Create a constrained shadow frustum for entities to avoid rendering faraway entities in the shadow pass,
-		// if the shader pack has requested it. Otherwise, use the same frustum as for terrain.
-		boolean hasEntityFrustum = false;
-
-		if (entityShadowDistanceMultiplier == 1.0F || entityShadowDistanceMultiplier < 0.0F) {
-			entityFrustumHolder.setInfo(terrainFrustumHolder.getFrustum(), terrainFrustumHolder.getDistanceInfo(), terrainFrustumHolder.getCullingInfo());
-		} else {
-			hasEntityFrustum = true;
-			entityFrustumHolder = createShadowFrustum(renderDistanceMultiplier * entityShadowDistanceMultiplier, entityFrustumHolder);
-		}
-
-		Frustum entityShadowFrustum = entityFrustumHolder.getFrustum();
-		entityShadowFrustum.prepare(cameraX, cameraY, cameraZ);
-
-		// Render nearby entities
-		//
-		// Note: We must use a separate BuilderBufferStorage object here, or else very weird things will happen during
-		// rendering.
-		if (renderBuffersExt != null) {
-			renderBuffersExt.beginLevelRendering();
-		}
-
-		if (buffers instanceof DrawCallTrackingRenderBuffers) {
-			((DrawCallTrackingRenderBuffers) buffers).resetDrawCounts();
-		}
-
-		MultiBufferSource.BufferSource bufferSource = buffers.bufferSource();
-		EntityRenderDispatcher dispatcher = levelRenderer.getEntityRenderDispatcher();
-
-		if (shouldRenderEntities) {
-			renderedShadowEntities = renderEntities(levelRenderer, dispatcher, bufferSource, modelView, tickDelta, entityShadowFrustum, cameraX, cameraY, cameraZ);
-		} else if (shouldRenderPlayer) {
-			renderedShadowEntities = renderPlayerEntity(levelRenderer, dispatcher, bufferSource, modelView, tickDelta, entityShadowFrustum, cameraX, cameraY, cameraZ);
-		}
-
-		levelRenderer.getLevel().getProfiler().popPush("build blockentities");
-
-		if (shouldRenderBlockEntities) {
-			renderedShadowBlockEntities = ShadowRenderingState.renderBlockEntities(this, bufferSource, modelView, playerCamera, cameraX, cameraY, cameraZ, tickDelta, hasEntityFrustum, false);
-		} else if (shouldRenderLightBlockEntities) {
-			renderedShadowBlockEntities = ShadowRenderingState.renderBlockEntities(this, bufferSource, modelView, playerCamera, cameraX, cameraY, cameraZ, tickDelta, hasEntityFrustum, true);
-		}
-
-		levelRenderer.getLevel().getProfiler().popPush("draw entities");
-
-		// NB: Don't try to draw the translucent parts of entities afterwards in the shadow pass. It'll cause problems since some
-		// shader packs assume that everything drawn afterwards is actually translucent and should cast a colored
-		// shadow...
-		if (bufferSource instanceof FullyBufferedMultiBufferSource fullyBufferedMultiBufferSource)
-			fullyBufferedMultiBufferSource.readyUp();
-
-		bufferSource.endBatch();
-
-		copyPreTranslucentDepth(levelRenderer);
-
-		levelRenderer.getLevel().getProfiler().popPush("translucent terrain");
-
-		// TODO: Prevent these calls from scheduling translucent sorting...
-		// It doesn't matter a ton, since this just means that they won't be sorted in the normal rendering pass.
-		// Just something to watch out for, however...
-		if (shouldRenderTranslucent) {
-			levelRenderer.invokeRenderChunkLayer(RenderType.translucent(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
-		}
-
-		// Note: Apparently tripwire isn't rendered in the shadow pass.
-		// levelRenderer.invokeRenderChunkLayer(RenderType.tripwire(), modelView, cameraX, cameraY, cameraZ, shadowProjection);
-
-		if (renderBuffersExt != null) {
-			renderBuffersExt.endLevelRendering();
-		}
-
-		IrisRenderSystem.restorePlayerProjection();
-
-		debugStringTerrain = ((LevelRenderer) levelRenderer).getChunkStatistics();
-
-		levelRenderer.getLevel().getProfiler().popPush("generate mipmaps");
-
-		generateMipmaps();
-
-		levelRenderer.getLevel().getProfiler().popPush("restore gl state");
-
-		// Restore backface culling
-		RenderSystem.enableCull();
-
-		Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
-
-		// Restore the old viewport
-		RenderSystem.viewport(0, 0, client.getMainRenderTarget().width, client.getMainRenderTarget().height);
-
-		if (levelRenderer instanceof CullingDataCache) {
-			((CullingDataCache) levelRenderer).restoreState();
-		}
-
-		compositeRenderer.renderAll();
-
-		levelRenderer.setRenderBuffers(playerBuffers);
-
-		visibleBlockEntities = null;
-		ACTIVE = false;
 
 		levelRenderer.getLevel().getProfiler().pop();
 		levelRenderer.getLevel().getProfiler().popPush("updatechunks");

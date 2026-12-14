@@ -48,7 +48,10 @@ import static org.lwjgl.opengl.GL20.*;
 import static org.lwjgl.opengl.GL20.GL_LINK_STATUS;
 
 public class IrisProgramLinker extends ProgramLinker {
-    private final Map<ProgramSet,ProgramFallbackResolver> resolvers = new HashMap<>();
+    // Visus 0.9.3: one resolver, for the program set in use. A map keyed by ProgramSet kept every pack's program set
+    // (sources and properties included) for as long as Flywheel kept this linker, across shader reloads.
+    private ProgramSet resolverSet;
+    private ProgramFallbackResolver resolver;
     private final Iterable<StringPair> environmentDefines;
     private final GlslTransformerVertPatcher vertPatcher;
 
@@ -180,9 +183,9 @@ public class IrisProgramLinker extends ProgramLinker {
         String randomId = String.valueOf(programCounter);
         programCounter++;
         if (isShadow)
-            return String.format("shadow_flw_%s_%s", shaderName, randomId);
+            return String.format(Locale.ROOT, "shadow_flw_%s_%s", shaderName, randomId);
         else
-            return String.format("gbuffers_flw_%s_%s", shaderName, randomId);
+            return String.format(Locale.ROOT, "gbuffers_flw_%s_%s", shaderName, randomId);
     }
 
     @NotNull
@@ -200,7 +203,11 @@ public class IrisProgramLinker extends ProgramLinker {
     protected Optional<ProgramSource> getProgramSourceReference(ProgramSet programSet, String flwShaderName, boolean isShadow, boolean isEmbedded){
 
         // Tessellation is currently not supported
-        var resolver = resolvers.computeIfAbsent(programSet, ProgramFallbackResolver::new);
+        if (programSet != resolverSet) {
+            resolverSet = programSet;
+            resolver = new ProgramFallbackResolver(programSet);
+        }
+        var resolver = this.resolver;
 
         if(isShadow){
             var shadow = resolver.resolve(ProgramId.Shadow).orElse(null);

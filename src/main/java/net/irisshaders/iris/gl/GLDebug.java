@@ -17,9 +17,11 @@ import org.lwjgl.opengl.GLDebugMessageARBCallback;
 import org.lwjgl.opengl.GLDebugMessageCallback;
 import org.lwjgl.opengl.KHRDebug;
 import org.lwjgl.system.APIUtil;
+import org.lwjgl.system.Callback;
 
 import java.io.PrintStream;
 import java.util.function.Consumer;
+import java.util.Locale;
 
 public final class GLDebug {
 	// Visus L8: the first few copies of each (source, id) message are printed in full, later ones are counted and
@@ -51,6 +53,34 @@ public final class GLDebug {
 	}
 
 	private static DebugState debugState;
+
+	/** Visus: GL_DEBUG_OUTPUT_SYNCHRONOUS (same value for KHR and ARB). */
+	private static final int DEBUG_OUTPUT_SYNCHRONOUS = 0x8242;
+	/** Visus: the native callback currently installed; freed when it is replaced or removed. */
+	private static Callback installed;
+
+	/**
+	 * Visus: callbacks run on the thread that made the GL call, so the (unsynchronised) limiter and the stack trace
+	 * belong to the render thread, and the old LWJGL callback (a native upcall stub) is freed instead of leaked each
+	 * time debug output is toggled.
+	 */
+	private static void installed(Callback proc, boolean synchronous) {
+		if (synchronous) {
+			GL43C.glEnable(DEBUG_OUTPUT_SYNCHRONOUS);
+		} else {
+			// Visus 0.9.3: removing the callback also turns synchronous output back off (it stalls the driver).
+			// AMD_debug_output has no such switch, so only where the enum exists.
+			GLCapabilities caps = GL.getCapabilities();
+			if (caps.OpenGL43 || caps.GL_KHR_debug || caps.GL_ARB_debug_output) {
+				GL43C.glDisable(DEBUG_OUTPUT_SYNCHRONOUS);
+			}
+		}
+		Callback old = installed;
+		installed = proc;
+		if (old != null && old != proc) {
+			old.free();
+		}
+	}
 
 	/**
 	 * Sets up debug callbacks
@@ -113,7 +143,7 @@ public final class GLDebug {
 				}
 				logToGameLog(LIMITER.timesSeen(source, id) == 1, id, getDebugSource(source), getDebugType(type), getDebugSeverity(severity), GLDebugMessageCallback.getMessage(length, message));
 				stream.println("[LWJGL] OpenGL debug message");
-				printDetail(stream, "ID", String.format("0x%X", id));
+				printDetail(stream, "ID", String.format(Locale.ROOT, "0x%X", id));
 				printDetail(stream, "Source", getDebugSource(source));
 				printDetail(stream, "Type", getDebugType(type));
 				printDetail(stream, "Severity", getDebugSeverity(severity));
@@ -125,6 +155,7 @@ public final class GLDebug {
 			GL43C.glDebugMessageControl(4352, 4352, GL43C.GL_DEBUG_SEVERITY_LOW, (int[]) null, false);
 			GL43C.glDebugMessageControl(4352, 4352, GL43C.GL_DEBUG_SEVERITY_NOTIFICATION, (int[]) null, false);
 			GL43C.glDebugMessageCallback(proc, 0L);
+			installed(proc, true);
 			if ((GL43C.glGetInteger(33310) & 2) == 0) {
 				Iris.logger.warn("[GL] Warning: A non-debug context may not produce any debug output.");
 				GL43C.glEnable(37600);
@@ -140,7 +171,7 @@ public final class GLDebug {
 				}
 				logToGameLog(LIMITER.timesSeen(source, id) == 1, id, getDebugSource(source), getDebugType(type), getDebugSeverity(severity), GLDebugMessageCallback.getMessage(length, message));
 				stream.println("[LWJGL] OpenGL debug message");
-				printDetail(stream, "ID", String.format("0x%X", id));
+				printDetail(stream, "ID", String.format(Locale.ROOT, "0x%X", id));
 				printDetail(stream, "Source", getDebugSource(source));
 				printDetail(stream, "Type", getDebugType(type));
 				printDetail(stream, "Severity", getDebugSeverity(severity));
@@ -152,6 +183,7 @@ public final class GLDebug {
 			KHRDebug.glDebugMessageControl(4352, 4352, GL43C.GL_DEBUG_SEVERITY_LOW, (int[]) null, false);
 			KHRDebug.glDebugMessageControl(4352, 4352, GL43C.GL_DEBUG_SEVERITY_NOTIFICATION, (int[]) null, false);
 			KHRDebug.glDebugMessageCallback(proc, 0L);
+			installed(proc, true);
 			if (caps.OpenGL30 && (GL43C.glGetInteger(33310) & 2) == 0) {
 				Iris.logger.warn("[GL] Warning: A non-debug context may not produce any debug output.");
 				GL43C.glEnable(37600);
@@ -167,7 +199,7 @@ public final class GLDebug {
 				}
 				logToGameLog(LIMITER.timesSeen(source, id) == 1, id, getSourceARB(source), getTypeARB(type), getSeverityARB(severity), GLDebugMessageARBCallback.getMessage(length, message));
 				stream.println("[LWJGL] ARB_debug_output message");
-				printDetail(stream, "ID", String.format("0x%X", id));
+				printDetail(stream, "ID", String.format(Locale.ROOT, "0x%X", id));
 				printDetail(stream, "Source", getSourceARB(source));
 				printDetail(stream, "Type", getTypeARB(type));
 				printDetail(stream, "Severity", getSeverityARB(severity));
@@ -179,6 +211,7 @@ public final class GLDebug {
 			ARBDebugOutput.glDebugMessageControlARB(4352, 4352, GL43C.GL_DEBUG_SEVERITY_LOW, (int[]) null, false);
 			ARBDebugOutput.glDebugMessageControlARB(4352, 4352, GL43C.GL_DEBUG_SEVERITY_NOTIFICATION, (int[]) null, false);
 			ARBDebugOutput.glDebugMessageCallbackARB(proc, 0L);
+			installed(proc, true);
 			return 1;
 		} else if (caps.GL_AMD_debug_output) {
 			Iris.logger.info("[GL] Using AMD_debug_output for error logging.");
@@ -189,7 +222,7 @@ public final class GLDebug {
 				}
 				logToGameLog(LIMITER.timesSeen(category, id) == 1, id, getCategoryAMD(category), "", getSeverityAMD(severity), GLDebugMessageAMDCallback.getMessage(length, message));
 				stream.println("[LWJGL] AMD_debug_output message");
-				printDetail(stream, "ID", String.format("0x%X", id));
+				printDetail(stream, "ID", String.format(Locale.ROOT, "0x%X", id));
 				printDetail(stream, "Category", getCategoryAMD(category));
 				printDetail(stream, "Severity", getSeverityAMD(severity));
 				printDetail(stream, "Message", GLDebugMessageAMDCallback.getMessage(length, message));
@@ -200,6 +233,7 @@ public final class GLDebug {
 			AMDDebugOutput.glDebugMessageEnableAMD(0, GL43C.GL_DEBUG_SEVERITY_LOW, (int[]) null, false);
 			AMDDebugOutput.glDebugMessageEnableAMD(0, GL43C.GL_DEBUG_SEVERITY_NOTIFICATION, (int[]) null, false);
 			AMDDebugOutput.glDebugMessageCallbackAMD(proc, 0L);
+			installed(proc, false);
 			return 1;
 		} else {
 			Iris.logger.info("[GL] No debug output implementation is available, cannot return debug info.");
@@ -211,18 +245,22 @@ public final class GLDebug {
 		GLCapabilities caps = GL.getCapabilities();
 		if (caps.OpenGL43) {
 			GL43C.glDebugMessageCallback(null, 0L);
+			installed(null, false);
 			return 1;
 		} else if (caps.GL_KHR_debug) {
 			KHRDebug.glDebugMessageCallback(null, 0L);
+			installed(null, false);
 			if (caps.OpenGL30 && (GL43C.glGetInteger(33310) & 2) == 0) {
 				GL43C.glDisable(37600);
 			}
 			return 1;
 		} else if (caps.GL_ARB_debug_output) {
 			ARBDebugOutput.glDebugMessageCallbackARB(null, 0L);
+			installed(null, false);
 			return 1;
 		} else if (caps.GL_AMD_debug_output) {
 			AMDDebugOutput.glDebugMessageCallbackAMD(null, 0L);
+			installed(null, false);
 			return 1;
 		} else {
 			Iris.logger.info("[GL] No debug output implementation is available, cannot disable debug info.");

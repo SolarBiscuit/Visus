@@ -5,6 +5,314 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.9.5 (2026-12-13) "Pack semantics"
+Fourth batch of the 2026-12 research review: shader pack behaviour that differs from what the pack asked for.
+- **Transformed GLSL changed** (`golden/CHANGES.md`): entity info through tessellation and geometry stages now uses
+  declared names. Entity programs with those stages that read `entityId` failed to compile or link before.
+- **`drynessHalflife`** sets the dryness half-life. Before, it overwrote the wetness half-life.
+- **Shadow colour `Mipmap`/`Nearest` directives**, including `generateShadowColorMipmap`, are read for every buffer up
+  to the Iris maximum. They were never read before.
+- **Rectangle custom textures** use `GL_TEXTURE_RECTANGLE` with clamp wrapping. Before, they were bound as 3D and the
+  upload failed.
+- **LabPBR mipmap check** uses `!= 0`. Mipmapped non-interpolated textures kept their mip filter; before, it was always
+  dropped.
+- **Composite compute programs** are read up to the composite count (was the deferred count).
+- **5-argument dynamic samplers** go through the custom-texture override. Before, the sampler was dropped.
+- **Custom uniform functions:** `min`/`max` with 3 or more arguments read every argument (was the second one, repeated).
+- **Shadow program keys:** `ShaderKey.isShadow` covers the whole shadow group, so the Mekanism flame shadow program is
+  built for the shadow targets.
+- **Equality:**
+  - `Tri` uses value equality, matching its hash code.
+  - `ClearPassInformation` gains a null-safe `hashCode`, so buffers with the same clear colour and size clear in one
+    pass.
+  - Clear passes come out in insertion order.
+- **Checked, no change:**
+  - one- and two-argument `smooth`
+  - the per-buffer blend restore (it marks the cached state unknown)
+- **Still to verify:**
+  - `AdvancedShadowCullingFrustum` plane count
+  - `IrisChunkProgramOverrides` cutout framebuffer
+  - the Flywheel `mc_Entity` swizzle
+  - `ShaderPack` macro duplication
+- Measured: none yet.
+- T0: all tests pass; the determinism manifest is updated for the 3 entity cases only. abiCheck 252/0 missing.
+
+## 0.9.4 (2026-12-13) "Reload threading"
+Third batch of the 2026-12 research review: what runs on which thread around a reload, and what survives a failure.
+No transformed GLSL changed.
+- **`Iris.reload()` from another thread** runs on the render thread at the next frame boundary, through the same
+  deferral as a reload during level rendering. API callers, the DH frame check and the texture-format reload could
+  destroy and build GL objects on their own thread. Requests are coalesced with an atomic flag.
+- **Shadow pass failures** (`ShadowRenderer.renderShadows`): if anything in the pass throws (a mod's entity or block
+  entity renderer, typically), `ACTIVE`, the player's render buffers, culling state, the main target and viewport and
+  Flywheel's shadow flag are put back before the exception leaves. Before, every later frame ran as if still in the
+  shadow pass. The method keeps its injection points (Flywheel's `TAIL` and `"draw entities"` hooks).
+- **World info uniforms** (`bedrockLevel`, `cloudHeight`, `heightLimit`, `logicalHeightLimit`, `hasCeiling`,
+  `hasSkylight`, `ambientLight`) read the current level. The level was captured when the pipeline was built: it was
+  pinned in memory, and the overworld pipeline prepared at the title screen (no level yet) kept the defaults.
+- **Glint skip in the shadow pass** checks at `HEAD` and only on the render thread (`hasFoil` is also called elsewhere,
+  for tooltips and by other mods' workers).
+- **`WorldRenderingSettings`** fields are volatile (written while a pack loads, read by chunk-build workers).
+- **Transform disk cache:**
+  - The LRU time is written on the cache thread instead of the render thread.
+  - A `.tmp` file under an hour old is left alone by pruning: it may be another game instance's write in progress.
+  - Keys are checked with a loop (`String.matches` compiled the regex on every lookup).
+  - The self-check is taken with one atomic step.
+  - The build stamp comes from the mod file's path. Under FML the class's code source is a `union:` path to the jar's
+    root folder, so a rebuild without a version bump could reuse old output.
+- Not adopted: a worker pool for the transform (glsl-transformer 2.0.0-pre13 keeps static mutable parser state).
+- Measured: none yet. T0: all tests pass, 2 new cache tests; abiCheck 252/0 missing.
+
+## 0.9.3 (2026-12-13) "Native lifecycles"
+Second batch of the 2026-12 research review: GL objects and native memory that were leaked, freed twice or held
+longer than needed. No transformed GLSL changed (determinism manifest identical).
+- **Compiler contexts** (`CompileContexts`): at shutdown the queued backlog is dropped before the workers are told to
+  stop (STOP went to the tail, so workers compiled every queued copy first, past the 2 s join, and their hidden windows
+  then stayed). A worker whose `GL.createCapabilities` throws releases its context. Workers upload sources with the
+  same AMD-safe `safeShaderSource` as the render thread.
+- **Final pass:** its compute programs are deleted with it (one leak per program per reload).
+- **Failed compiles and links** delete the shader or program handle before throwing (`GlShader`, `ProgramCreator`).
+- **Debug output off** (`Iris.setDebug(false)`): Visus's callback is removed and freed and synchronous output is
+  switched off before vanilla installs its own. Before, the callback stayed allocated and synchronous output stayed on.
+- **Distant Horizons:**
+  - `DHCompatInternal.clear()` no longer frees the solid program twice when there is no water program, and frees the
+    generic program and the depth copy (only unbound and kept before).
+  - `IrisGenericRenderProgram`: `iris_ProjectionMatrixInverse` is the inverse of the DH projection (Oculus 1.8.0 sent
+    the inverse model-view); the vertex array is deleted with the program; no attribute pointer is set with no array
+    buffer bound (GL_INVALID_OPERATION in the core profile).
+- **Shader pack screen:** a resize no longer leaves the previous pack list and its directory `WatchService` open.
+- **Noise texture:** the pixels are in memory freed right after the upload (was a direct buffer left to the GC), and
+  the unpack alignment is put back to 4. Same bytes.
+- **Flywheel:** the program linker keeps one fallback resolver, for the program set in use, instead of one per program
+  set it ever saw. The mat3 upload buffer is 9 floats (was 12; same upload).
+- **Entity batching:** the 32 segment builders (512 KB of native memory each) are created on first use. The hand
+  renderer's source, which sees a few render types, no longer holds 16 MB.
+- `zipFileSystem` is forgotten once closed.
+- Checked and not changed: `MixinBufferBuilder.freeAndDeleteBuffer`, `ShadowRenderTargets.destroy`, the colour-space
+  converter's swap texture.
+- Measured: none yet (native-memory runbook in game pending). T0: all tests pass; abiCheck 252/0 missing.
+
+## 0.9.2 (2026-12-13) "Vertex correctness" and stable shader text
+First batch of the 2026-12 research review (`docs/Research/`, verdicts in `docs/VISUS-ARCHITECTURE.md` Appendix A.2).
+Each fix below was checked against the 0.9.1 source; the vertex fixes change rendered data, not GLSL.
+- **Transformed GLSL is now the same on every launch.** `CompatibilityTransformer` injected missing `out` declarations
+  (and the `outColorN` layout declarations) in glsl-transformer's node-index order, which follows identity hash codes,
+  so the same pack could print differently from one launch to the next. Both walks are now in source order
+  (`golden/CHANGES.md`). Found by the new `TransformDeterminismTest`.
+- **`TransformDeterminismTest`** (T0): 11 programs over every patch family (vanilla, entity with geometry and
+  tessellation, Sodium, composite, DH, compute) are transformed twice and hashed against
+  `src/test/resources/determinism/manifest.sha256`; `tools/jdk-matrix.sh` also compares the hashes across JDKs.
+- **Entity vertices in terrain buffers** (`IrisEntityToTerrainVertexSerializer`): midTexCoord and the tangent were read
+  from the terrain offsets (36/40/44) instead of the entity ones (42/46/50), and midBlock was never written. Each field
+  now comes from its own offset; midBlock is zero.
+- **Glyph quads** (`GlyphVertexExt`): the transformed-normal tangent was written at byte 44, over the high half of
+  midV. It is written at the tangent offset (46).
+- **Glyph serializer** (`GlyphExtVertexSerializer`): any vertex count is accepted; Oculus 1.8.0 threw for anything but
+  4. Full quads are unchanged; a trailing partial quad gets its own UV as mid-texture and a zero normal and tangent.
+- **Clouds** (`CloudVertex`): the matrix `write` counted each vertex twice, so the face normal was computed every
+  second vertex over the wrong four.
+- **Strip splitting** (`MixinBufferBuilder_SegmentRendering`): ensures capacity before duplicating a vertex, and uses
+  LWJGL's copy instead of Sodium's `MemoryIntrinsics`, so core code no longer needs Embeddium.
+- **Flywheel baked meshes** (`MixinMeshHelper`): a source that is not in the Iris terrain layout goes to Flywheel's own
+  path instead of being read at the wrong offsets; the destination block is freed if the copy throws.
+- **`NormI8.pack`** clamps to [-1, 1]; a component slightly over 1 wrapped to -128. Bytes inside the range are
+  unchanged (100,000-sample test).
+- **Text vertex sink** checks for room before writing a quad, instead of after four native writes.
+- Serializer strides are literals, checked against `IrisVertexFormats` when Sodium's serializer cache is built.
+- **Build:** a normal `build` leaves only the final jar in `build/libs` (shadow jar under `build/tmp/shadow`; sources and
+  javadoc jars only with `-Psources`).
+- Measured: none (no GPU run yet). T0: all tests pass on JDK 17, 21 and 25; the determinism manifest is identical.
+
+## 0.9.1 (2026-12-09) "Frame cost", part 1: the uniform path stops allocating
+The first item of the Frame cost capsule that can be checked without a GPU: per-frame and per-bind allocations in
+Visus's built-in uniforms. Uniform values are unchanged: each rewrite is held to the old arithmetic bit for bit
+(`FrameUniformMathTest`). One timing detail changed, for `lightningBoltPosition` (below). No transformed GLSL changed.
+- **Matrices** (`MatrixUniforms`, `MatrixUniform`).
+  - The inverse, previous, shadow-projection and DH-projection suppliers write into matrices they own.
+  - `MatrixUniform` copies into one matrix with `set()`. Before, it allocated a new matrix on every change, which for
+    the camera matrices is every frame.
+  - The shadow model-view is computed once per frame for all programs. Before, each program computed it twice per
+    frame (once more for its inverse), each time with a new `PoseStack`. Its inputs are captured at frame start.
+  - The per-program `gbufferPrevious*` semantics are unchanged.
+- **Celestial positions:** `sunPosition`, `moonPosition`, `shadowLightPosition` and `upPosition` are computed once per
+  frame and shared by every program. Before, each program had its own `CelestialUniforms`, which computed the sun and
+  moon twice (again for `shadowLightPosition`), with about 15 new objects each time.
+  - `Axis.rotationDegrees` is replaced by the same `rotationX/Y/Z(d * 0.017453292f)` on a reused quaternion.
+  - The public `getShadowLightPosition()` and `getShadowLightPositionInWorldSpace()` still return new vectors.
+- **Shared per-frame values** are keyed on a new `FrameCounter.epoch()`. It changes at every frame start and every
+  reset and never repeats, unlike the wrapping, resettable counter.
+- **Listeners:** each uniform and sampler binding keeps one listener object. `notifier.setListener(this::updateValue)`
+  made a new lambda on every update. For dynamic uniforms (`fogStart`, `fogEnd`, `gtextureSize`, `blendFunc`), that
+  was every program bind.
+- **Vector suppliers** write into one vector each instead of allocating:
+  - `atlasSize`, `gtextureSize`, `blendFunc` (per bind and per texture or blend change)
+  - `eyeBrightness`, `eyeBrightnessSmooth`, `fogColor`, `iris_FogColor`
+  - `cameraPositionInt`/`Fract` and their `previous` forms
+  - `eyePosition`, `relativeEyePosition`, `playerLookVector`, `playerBodyVector`
+- **`lightningBoltPosition`** is found once per game tick for all programs, with a plain loop. Before, each program
+  streamed over every rendered entity at its first bind of each tick. All programs of a tick now share the
+  position at the first lookup's partial tick. Before, each program used its own bind's partial tick, so values
+  could differ by less than one tick of bolt movement (bolts do not move).
+- `ProgramUniforms`, `ProgramSamplers` and `ProgramImages` loop by index, so a program bind makes no iterator.
+- **Not changed yet** (they need a JFR profile on a GPU, which the capsule requires first):
+  - the shadow pass's few per-frame objects (frustums, a `BoxCuller`, 2 lists)
+  - `FullyBufferedMultiBufferSource`
+  - `CachedUniform`'s always-true `changed` flag and the compiled custom-uniform evaluator
+  - the sort-key batcher, the shadow entity budget, IR-lite
+- **Measured** (Linux host, no game run):
+  - `FrameUniformMathTest`: one set of inverse, previous, shadow ortho, celestial and up-position computations
+    allocated 430 bytes before and 0 after (`ThreadMXBean`, 100 000 calls, JDK 17).
+  - Estimate by object count, not measured: about 3 KB per program per frame before (about 30 matrices, 2 pose
+    stacks, about 25 vectors and quaternions). With 40 programs at 144 fps, that is about 17 MB/s of garbage
+    removed. The capsule's gate (T4 on MakeUp: p50 ≥ 8 % or p99 ≥ 10 %) and `jfr_alloc.py` need the game.
+  - T0: 157 tests in `visus` and 6 in `visus-api` pass on JDK 17, 21 and 25. T2: `abiCheck` 252 entries, 0 missing.
+
+## 0.9.0 (2026-12-09) "Fast load": transform disk cache
+Transformed shader sources are kept on disk, so a pack that was loaded once before skips the glsl-transformer pass
+on the next load, after a restart too. No transformed GLSL changed: a cached program is the transformer's own
+earlier output.
+- **Tier 1 disk cache** in `.minecraft/cache/visus/t1/`, on by default (`cache.transformDisk` in `visus.properties`).
+  - The key is SHA-256 over: the Visus version, the glsl-transformer version, the jar's size and time (so a rebuild
+    without a version bump does not reuse old output), every field the transform reads from its parameters, and each
+    stage's source after jcpp and includes, with its stage type.
+  - `TransformDiskCacheTest` fails when a parameters class gains a field that the key does not cover.
+  - Files are Deflate-compressed with a CRC32 check. A damaged or unreadable file is a miss and is deleted.
+  - Writes run on one background thread: a temp file, then an atomic rename, with a plain replace where the file
+    system refuses atomic moves (SMB, some Windows setups). Paths are built from hex names only.
+  - Capped at 512 MB. The least recently used files go first, checked once per session.
+  - **Self-check:** the first cache hit of each session is also transformed, and the two are compared. If they
+    differ, the cache turns itself off for the session and empties itself, with a warning naming the program.
+  - Skipped while a bridge mod has registrations (`BridgeHooks.version() != 0`), whose effect on the transform is
+    not part of the key.
+  - `/visus cache clear` (client command) empties it. Each pack load logs `[cache] Shader load: N programs from the
+    disk cache, M transformed`.
+  - Outside the game (no `FMLPaths`), the cache turns itself off with one warning and the transform runs as before.
+- **Not adopted: the worker-pool transform.** glsl-transformer 2.0.0-pre13 is not thread-safe: the static
+  `Root.activeBuildRoots` deque, per-instance `Matcher` state, the static `ASTParser.INSTANCE`, and static matchers
+  and replacement lists in `CompatibilityTransformer` and `CommonTransformer`. Running transforms on several threads
+  would need a fork of the library. With the disk cache, a warm load does not run the transform at all.
+- **Deferred:** Tier 2 program binaries (`glGetProgramBinary`), extending warm-up to the composite, compute and
+  terrain programs, and an apply-progress overlay. Each needs a GPU run to check.
+- **Measured** (Linux host, JDK 17, no game run; synthetic composite programs, JIT warmed, 30 programs per size):
+  - A 10 KB program: transform 6.7 ms, disk-cache read 0.09 ms, key 0.06 ms.
+  - A 41 KB program: transform 11.3 ms, disk-cache read 0.45 ms, key 0.06 ms.
+  - Estimate, not measured: a pack with 100 such programs spends 0.7–1.1 s in the transform on a cold load and
+    under 0.1 s reading the cache on a warm one. jcpp and the GL compile and link are unchanged. The capsule's gate
+    (warm apply ≥ 80 % faster on CU and Photon) needs T4 on a real pack.
+  - T0: 151 tests in `visus` and 6 in `visus-api` pass on JDK 17, 21 and 25.
+  - T2: `abiCheck` 252 entries, 0 missing.
+
+## 0.8.0 (2026-12-09) "APIs": LOD and Distant Horizons
+Completes the "APIs" capsule's LOD half. `visus-api` 0.3.0, `VisusApi.REVISION` 3, additions only: a mod compiled
+against 0.1.0 or 0.2.0 runs unchanged. No transformed GLSL changed.
+- **One owner per uniform or sampler name.** When two API contributors add the same name, the one registered first
+  keeps it, and the other is skipped with one log line per pack load. Before, a contested uniform went to the first
+  contributor (with a "Duplicate uniform" warning per program), and a contested sampler went to the last one, on a
+  second texture unit. With Distant Horizons and NeoVoxy's DH stand-in both present, `dhFarPlane` came from DH and
+  `dhDepthTex` from NeoVoxy. Without DH, each program logged duplicate warnings for Visus's own `dh*` defaults.
+  `ContributorBridgeTest`.
+- **Distant Horizons goes through the LOD API.** `DhLodAdapter` replaces `DhDefines` and is registered first. While DH
+  is installed it adds `dhFarPlane`, `dhNearPlane`, `dhRenderDistance`, `dhProjection` (plus its inverse and previous
+  value) and the `dhDepthTex*` samplers, with the names, types, frequencies and values of the Oculus registrations
+  (`DhLodAdapterTest` checks the inverse and the per-program previous matrix against Oculus's code). Visus's built-in
+  `dh*` defaults are added only for names no contributor claims. The defines are unchanged.
+- **Shared sampler units.** Sampler names that a contributor gives the same supplier object share one texture unit,
+  as Iris's own multi-name samplers do. NeoVoxy's `vxDepthTexTrans`/`dhDepthTex`/`dhDepthTex0` now take one unit
+  instead of up to three.
+- **New sink types (revision 3):** `vec2`, `vec4`, `mat3`, `ivec2`, `ivec3`, `ivec4` and `bool1`. They use the new
+  `FloatArrayUniform`/`IntArrayUniform`, which upload only on change and do not allocate per frame.
+  `ArrayUniformCacheTest`.
+- **`PipelineView.depthTexture(0..2)`** and **`shadowDepthTexture(0..1)`** (0 until the pack has a shadow map), and
+  **`FrameContext.gbufferModelView`/`gbufferProjection`**, written into the caller's array.
+- `DHCompat.getProjection(Matrix4f)` uses the same math without allocating.
+- **Checked and not changed:**
+  - NeoVoxy's fixed `SAMPLER_BASE=6` binds units only inside its own LOD programs, within a GL scope that restores
+    them. Reserving units through `SamplerUnits` would take them from every pack program, so NeoVoxy keeps it.
+  - `GlScopeImpl` keeps its 3 `glGet` calls at open. `BindTracker` does not see raw binds, and the cull state is not
+    reachable without an access transformer.
+  - `DHCompat`'s method handles stay lazily set. Making them constants saves well under a microsecond per frame.
+- **NeoVoxy:** 1.46.0-alpha needs no change and no rebuild. It uses revision-1 API only. With DH installed, its `dh*`
+  stand-in uniforms are now skipped instead of overriding DH's depth samplers.
+- **Measured** (Linux host, no game run):
+  - T0: 149 tests in `visus` and 6 in `visus-api` pass.
+  - T2: `abiCheck` 252 entries, 0 missing.
+  - Not measured yet: T5 s8 (NeoVoxy LODs on 5 packs) and DH 2.x, both in game.
+
+## 0.7.0 (2026-12-09) Audit: correctness fixes and dead code
+About 1,250 lines removed, so this is a new minor under the version rule. The capsules after it move up one
+(LOD/DH 0.8.0, Fast load 0.9.0, Frame cost 0.10.0, Mod shaders 0.11.0). No transformed GLSL changed.
+- **Fixes** (each has a T0 test that fails without it, unless it needs a GL context):
+  - `iris_ScreenSize` and other `Vector2Uniform`/`Vector4ArrayUniform` values went stale after the first upload. The
+    supplier returns one object that it mutates, and the uniform cached that same object. Each uniform now keeps its
+    own copy and a has-value flag, so the first upload of zero is not skipped either. `VectorUniformCacheTest`.
+  - The perspective shadow matrix (`ShadowMatrices.createPerspectiveMatrix`, used when a pack
+    sets `shadowFov`) wrote `1` in `m33`, so `w = -z + 1`. It is now `0`, as in `gluPerspective`. Iris kept a
+    reference matrix for this in a private `main()` that nothing ran and whose check was inverted; it is now
+    `ShadowMatricesTest`. Packs that set `shadowFov` render a corrected shadow projection: check in T5.
+  - A shadow distance of 0 now culls everything as its F3 line says. The `CullEverythingFrustum` result was replaced
+    by the advanced frustum on the next lines.
+  - `BufferBuilder` restarts its primitive vertex counter at `begin`. A batch that ended mid-quad shifted the next
+    batch's mid-block/tangent data by the leftover vertices.
+  - `block.properties`: `IdMap` merged lines with a regex that dropped the character before `block.`
+    (`"\\S\s*block\\."` to `"$1\nblock."`). `IdMapBlockSplitTest`.
+  - `#include`d files that are not UTF-8 (Latin-1 packs) no longer fail to load: strict UTF-8, then ISO-8859-1.
+    `TextFilesTest`.
+  - The flywheel stand-in `ModelViewMat` uniform is closed with its `ExtendedShader` (it leaked one `Uniform` per
+    program per reload).
+  - The OIT path skips a draw whose program is missing instead of throwing.
+  - `GLDebug` enables `GL_DEBUG_OUTPUT_SYNCHRONOUS` (except on AMD, as before) and frees the previous callback when
+    it installs a new one or disables output. `DebugMessageLimiter` is thread-safe.
+  - `glClearTexImage` is checked before the first `GlImage`: a driver without `ARB_clear_texture` gets a clear error.
+  - The file dialog completes with "no file" instead of hanging when it fails. Failures to register the key bindings
+    or the config screen are logged, not swallowed. `.ZIP` packs are recognised. The shader pack folder check
+    resolves the folder name against the pack directory.
+  - `Locale.ROOT` for every `String.format`/`toLowerCase` in Visus and Iris code: on Turkish or Arabic system locales
+    these could change generated names, F3 text and flywheel function matching.
+  - The LOD API's pipeline view lives on the pipeline. It was in a synchronized `WeakHashMap` whose value held its
+    key, so views were freed only by `onPipelineDestroyed`, and each frame paid a lock and a lookup.
+- **Removed** (none listed in `abi/abi-freeze.txt`; `abiCheck` 252 entries, 0 missing):
+  - Unused classes: `OldFullyBufferedMultiBufferSource`, `SimpleRenderOrderManager`, `MixinBannerRenderer_Disabled`,
+    `TextureExporter`, `OptionTests`, `ColorSpaceComputeConverter`.
+  - The integration-test mixin and its unregistered config, and the vendored digraph `io/dot` and `io/tgf` exporters.
+  - The `main()` harnesses in `ShadowMatrices` and `CommentDirectiveParser`, now JUnit tests (the latter's
+    "duplicates" case searched the wrong directive type and is fixed).
+  - Three copies of the `#version` regex and two of the semver regex are now `dev.visus.util.Patterns`.
+    `ColorSpaceFragmentConverter.readResource` is now `dev.visus.util.Resources.readUtf8`, which names a missing
+    resource.
+  - Kept, despite the plan: the Indium compat (Sinytra Connector can load Indium on Forge), the `collections4`
+    relocation (the jar ships `oculus/org/apache/commons/collections4`), `src/disabledTest` (its stareval corpus is the
+    reference for the Frame cost evaluator test) and `colorSpace.csh` (the fragment converter reads it).
+- **Measured** (Linux, RTX 2080 Ti host, no game run):
+  - T0: 139 tests pass on JDK 17, 21 and 25 (`tools/jdk-matrix.sh`; 25 with ZGC and compact object headers).
+  - T2: `abiCheck` 252 entries, 0 missing. `mixinTargetCheck` 0 missing against Embeddium 0.3.31 and Emberbium.
+  - Not measured yet: T1 (should be identical), T5 s1/s3/s9 and a `shadowFov` pack, T4.
+
+## 0.6.1 (2026-12-09) Emberbium
+Support for Emberbium 0.3.32-beta.127, an Embeddium fork that keeps the mod id `embeddium`. Visus crashed at startup
+with it: `MixinRenderRegionArenas` targets a constructor that Emberbium changed (`defaultRequire: 1`).
+- **Detection by shape, not name.** `SodiumShape` reads the class bytes through the mixin bytecode provider:
+  - a 3-argument `RenderRegion$DeviceResources(CommandList, StagingBuffer, ChunkVertexType)` means the region vertex
+    type is passed in, so the new `MixinRenderRegionManagerVertexType` routes XHFP through
+    `new RenderRegionManager(CommandList, ChunkVertexType)` instead of `MixinRenderRegionArenas`;
+  - `SodiumWorldRenderer.SECTION_DISTANCE_BANDS` means banded chunk draws. They stay on under packs by default; the
+    new `compat.sodiumDistanceBands` key in `visus.properties` turns them off.
+  - The log names the fork: `[compat] Sodium fork: <name> <version> (...)`.
+- `MixinGlProgram`'s helpers are renamed `iris$bindUniformIfPresent`/`iris$bindUniformBlockIfPresent`. Emberbium has
+  its own `bindUniformIfPresent`, which the mixin overwrote.
+- Checked and left as is: Emberbium's uniform-upload skip shares a mixin option with the 0.3.31 location cache, and
+  Visus never relinks a `ShaderInstance` in place, so the option stays on. Hidden-block skip only drops faces that are
+  already culled. PBR sprites still animate: the hook runs on each activation and the counter decays in step.
+- **Tooling** (no jar change): `gradlew mixinTargetCheck` (part of `check`) resolves every target, selector, shadow
+  and `@At` in the Sodium compat mixins against each Embeddium-family jar (`referencemods/sodium-forks/`,
+  `-PsodiumJars=`), with the shape gates from `tools/abi/mixin-gates.txt`. It reports the Emberbium crash on the old
+  tree. T0 runs on any JDK with `-PtestJdk=17|21|25`; `tools/jdk-matrix.sh|.ps1` runs all three. `tools/linux-build.sh`
+  builds from a local mirror when the checkout path has a `:` (SMB mounts). clientbench and T5 run on Linux
+  (`platform_impl.py`: psutil, xdotool, wmctrl, Prism Flatpak).
+- **Measured:**
+  - T0: 120 tests pass on JDK 17, 21 and 25.
+  - T2: `mixinTargetCheck`: Embeddium 0.3.31 38 checked, 2 gated, 0 missing; Emberbium 39 checked, 1 gated, 0 missing.
+  - Not measured yet: T1 and T5 s1/s3/s9 with Emberbium (needs Prism and the TestClient instance on this machine).
+
 ## 0.6.0 (2026-12-06) "APIs": the bridge
 The bridge half of the "APIs" capsule (architecture §4.8): extension points for mods that cooperate with shader packs
 instead of drawing with them, such as the Atmosphera family. `visus-api` 0.2.0 (MIT), `VisusApi.REVISION` 2,

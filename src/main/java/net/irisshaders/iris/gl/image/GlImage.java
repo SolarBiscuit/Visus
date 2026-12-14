@@ -25,7 +25,7 @@ public class GlImage extends GlResource {
 	private final boolean clear;
 
 	public GlImage(String name, String samplerName, TextureType target, PixelFormat format, InternalTextureFormat internalFormat, PixelType pixelType, boolean clear, int width, int height, int depth) {
-		super(IrisRenderSystem.createTexture(target.getGlType()));
+		super(IrisRenderSystem.createTexture(requireClearTexture(name, target).getGlType()));
 
 		this.name = name;
 		this.samplerName = samplerName;
@@ -45,6 +45,19 @@ public class GlImage extends GlResource {
 		setup(texture, width, height, depth);
 
 		IrisRenderSystem.bindTextureForSetup(target.getGlType(), 0);
+	}
+
+	/**
+	 * Visus: images are cleared with glClearTexImage (GL 4.4 / ARB_clear_texture), at creation and, for {@code clear}
+	 * images, every frame. Checked before the texture is created, so a driver without it (macOS 4.1, old drivers)
+	 * fails the pack with a message naming the image instead of an LWJGL "function not available" error mid-frame.
+	 * Images also need image load/store (GL 4.2), so no driver that could run such a pack before loses it.
+	 */
+	private static TextureType requireClearTexture(String name, TextureType target) {
+		if (org.lwjgl.opengl.GL.getCapabilities().glClearTexImage == 0L) {
+			throw new IllegalStateException("Shader pack image '" + name + "' needs OpenGL 4.4 or ARB_clear_texture, which this driver does not offer");
+		}
+		return target;
 	}
 
 	protected void setup(int texture, int width, int height, int depth) {

@@ -3,9 +3,9 @@ package net.irisshaders.iris.uniforms;
 import net.irisshaders.iris.gl.uniform.UniformHolder;
 import net.irisshaders.iris.gl.uniform.UniformUpdateFrequency;
 import net.irisshaders.iris.gui.option.IrisVideoSettings;
-import net.irisshaders.iris.helpers.JomlConversions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
@@ -15,7 +15,7 @@ import org.joml.Vector3d;
 import org.joml.Vector4f;
 
 import java.util.Objects;
-import java.util.stream.StreamSupport;
+import java.lang.ref.WeakReference;
 
 public class IrisExclusiveUniforms {
 	private static final Vector3d ZERO = new Vector3d(0);
@@ -37,29 +37,61 @@ public class IrisExclusiveUniforms {
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "maxPlayerAir", IrisExclusiveUniforms::getMaxAir);
 		uniforms.uniform1b(UniformUpdateFrequency.PER_FRAME, "firstPersonCamera", IrisExclusiveUniforms::isFirstPersonCamera);
 		uniforms.uniform1b(UniformUpdateFrequency.PER_TICK, "isSpectator", IrisExclusiveUniforms::isSpectator);
-		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "eyePosition", IrisExclusiveUniforms::getEyePosition);
+		// Visus: the vector suppliers write into one vector each (the uniform copies it) instead of new ones per call.
+		Vector3d eyePositionValue = new Vector3d();
+		Vector3d relativeEyeValue = new Vector3d();
+		Vector3d relativeEyeScratch = new Vector3d();
+		Vector3d lookValue = new Vector3d();
+		Vector3d bodyValue = new Vector3d();
+		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "eyePosition", () -> eyePosition(eyePositionValue));
 		uniforms.uniform1f(UniformUpdateFrequency.PER_TICK, "cloudTime", CapturedRenderingState.INSTANCE::getCloudTime);
-		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "relativeEyePosition", () -> CameraUniforms.getUnshiftedCameraPosition().sub(getEyePosition()));
+		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "relativeEyePosition", () -> CameraUniforms.unshiftedCameraPosition(relativeEyeValue).sub(eyePosition(relativeEyeScratch)));
 		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "playerLookVector", () -> {
 			if (Minecraft.getInstance().cameraEntity instanceof LivingEntity livingEntity) {
-				return JomlConversions.fromVec3(livingEntity.getViewVector(CapturedRenderingState.INSTANCE.getTickDelta()));
+				Vec3 view = livingEntity.getViewVector(CapturedRenderingState.INSTANCE.getTickDelta());
+				return lookValue.set(view.x(), view.y(), view.z());
 			} else {
 				return ZERO;
 			}
 		});
-		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "playerBodyVector", () -> JomlConversions.fromVec3(Minecraft.getInstance().getCameraEntity().getForward()));
-		Vector4f zero = new Vector4f(0, 0, 0, 0);
-		uniforms.uniform4f(UniformUpdateFrequency.PER_TICK, "lightningBoltPosition", () -> {
-			if (Minecraft.getInstance().level != null) {
-				return StreamSupport.stream(Minecraft.getInstance().level.entitiesForRendering().spliterator(), false).filter(bolt -> bolt instanceof LightningBolt).findAny().map(bolt -> {
-					Vector3d unshiftedCameraPosition = CameraUniforms.getUnshiftedCameraPosition();
-					Vec3 vec3 = bolt.getPosition(Minecraft.getInstance().getDeltaFrameTime());
-					return new Vector4f((float) (vec3.x - unshiftedCameraPosition.x), (float) (vec3.y - unshiftedCameraPosition.y), (float) (vec3.z - unshiftedCameraPosition.z), 1);
-				}).orElse(zero);
-			} else {
-				return zero;
-			}
+		uniforms.uniform3d(UniformUpdateFrequency.PER_FRAME, "playerBodyVector", () -> {
+			Vec3 forward = Minecraft.getInstance().getCameraEntity().getForward();
+			return bodyValue.set(forward.x(), forward.y(), forward.z());
 		});
+		uniforms.uniform4f(UniformUpdateFrequency.PER_TICK, "lightningBoltPosition", IrisExclusiveUniforms::lightningBoltPosition);
+	}
+
+	/*
+	 * Visus: the bolt is looked up once per game tick for all programs, with a plain loop. Before, each program
+	 * streamed over every rendered entity at its first bind of the tick. Programs of one tick now share the position
+	 * at the first lookup's partial tick; before, each had the partial tick of its own first bind.
+	 */
+	private static final Vector4f LIGHTNING = new Vector4f();
+	private static final Vector3d LIGHTNING_CAMERA = new Vector3d();
+	private static WeakReference<ClientLevel> lightningLevel = new WeakReference<>(null);
+	private static long lightningTick = Long.MIN_VALUE;
+
+	private static Vector4f lightningBoltPosition() {
+		ClientLevel level = Minecraft.getInstance().level;
+		if (level == null) {
+			return LIGHTNING.set(0, 0, 0, 0);
+		}
+		long tick = level.getGameTime();
+		if (level == lightningLevel.get() && tick == lightningTick) {
+			return LIGHTNING;
+		}
+		if (level != lightningLevel.get()) lightningLevel = new WeakReference<>(level);
+		lightningTick = tick;
+		LIGHTNING.set(0, 0, 0, 0);
+		for (Entity entity : level.entitiesForRendering()) {
+			if (entity instanceof LightningBolt bolt) {
+				Vector3d camera = CameraUniforms.unshiftedCameraPosition(LIGHTNING_CAMERA);
+				Vec3 vec3 = bolt.getPosition(Minecraft.getInstance().getDeltaFrameTime());
+				LIGHTNING.set((float) (vec3.x - camera.x), (float) (vec3.y - camera.y), (float) (vec3.z - camera.z), 1);
+				break;
+			}
+		}
+		return LIGHTNING;
 	}
 
 	private static float getThunderStrength() {
@@ -129,17 +161,20 @@ public class IrisExclusiveUniforms {
 		return Minecraft.getInstance().gameMode.getPlayerMode() == GameType.SPECTATOR;
 	}
 
-	private static Vector3d getEyePosition() {
+	/** The camera entity's eye position at the frame's tick delta, into {@code dst} (Visus: was getEyePosition(), allocating). */
+	private static Vector3d eyePosition(Vector3d dst) {
 		Objects.requireNonNull(Minecraft.getInstance().getCameraEntity());
 		Vec3 pos = Minecraft.getInstance().getCameraEntity().getEyePosition(CapturedRenderingState.INSTANCE.getTickDelta());
-		return new Vector3d(pos.x, pos.y, pos.z);
+		return dst.set(pos.x, pos.y, pos.z);
 	}
 
 	public static class WorldInfoUniforms {
 		public static void addWorldInfoUniforms(UniformHolder uniforms) {
-			ClientLevel level = Minecraft.getInstance().level;
-			// TODO: Use level.dimensionType() coordinates for 1.18!
+			// Visus 0.9.4: each supplier reads the current level. The level was captured when the pipeline was built, which
+			// pinned it in memory and, for the overworld pipeline prepared at the title screen (no level yet), kept the
+			// defaults after joining a world.
 			uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "bedrockLevel", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().minY();
 				} else {
@@ -147,6 +182,7 @@ public class IrisExclusiveUniforms {
 				}
 			});
 			uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "cloudHeight", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.effects().getCloudHeight();
 				} else {
@@ -155,6 +191,7 @@ public class IrisExclusiveUniforms {
 			});
 
 			uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "heightLimit", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().height();
 				} else {
@@ -162,6 +199,7 @@ public class IrisExclusiveUniforms {
 				}
 			});
 			uniforms.uniform1i(UniformUpdateFrequency.PER_FRAME, "logicalHeightLimit", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().logicalHeight();
 				} else {
@@ -169,6 +207,7 @@ public class IrisExclusiveUniforms {
 				}
 			});
 			uniforms.uniform1b(UniformUpdateFrequency.PER_FRAME, "hasCeiling", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().hasCeiling();
 				} else {
@@ -176,6 +215,7 @@ public class IrisExclusiveUniforms {
 				}
 			});
 			uniforms.uniform1b(UniformUpdateFrequency.PER_FRAME, "hasSkylight", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().hasSkyLight();
 				} else {
@@ -183,6 +223,7 @@ public class IrisExclusiveUniforms {
 				}
 			});
 			uniforms.uniform1f(UniformUpdateFrequency.PER_FRAME, "ambientLight", () -> {
+				ClientLevel level = Minecraft.getInstance().level;
 				if (level != null) {
 					return level.dimensionType().ambientLight();
 				} else {

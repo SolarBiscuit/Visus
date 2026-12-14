@@ -123,4 +123,35 @@ public interface LocationalUniformHolder extends UniformHolder {
 
 		return this;
 	}
+
+	/**
+	 * Visus: a float uniform of {@code type} VEC2, VEC3, VEC4, MAT3 or MAT4, written into a reused array. Not on
+	 * {@link UniformHolder}, which other mods implement.
+	 */
+	default LocationalUniformHolder uniformFloats(UniformUpdateFrequency updateFrequency, String name, UniformType type, java.util.function.Consumer<float[]> writer) {
+		int components = switch (type) {
+			case VEC2 -> 2;
+			case VEC3 -> 3;
+			case VEC4 -> 4;
+			case MAT3 -> 9;
+			case MAT4 -> 16;
+			default -> throw new IllegalArgumentException("Not a float vector or matrix type: " + type);
+		};
+		location(name, type).ifPresent(id -> addUniform(updateFrequency, new FloatArrayUniform(id, components, writer)));
+
+		return this;
+	}
+
+	/** Visus: an int vector uniform of {@code type} VEC2I, VEC3I or VEC4I, written into a reused array. */
+	default LocationalUniformHolder uniformInts(UniformUpdateFrequency updateFrequency, String name, UniformType type, java.util.function.Consumer<int[]> writer) {
+		int components = switch (type) {
+			case VEC2I -> 2;
+			case VEC3I -> 3;
+			case VEC4I -> 4;
+			default -> throw new IllegalArgumentException("Not an int vector type: " + type);
+		};
+		location(name, type).ifPresent(id -> addUniform(updateFrequency, new IntArrayUniform(id, components, writer)));
+
+		return this;
+	}
 }

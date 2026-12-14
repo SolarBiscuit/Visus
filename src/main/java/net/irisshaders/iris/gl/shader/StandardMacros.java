@@ -23,11 +23,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class StandardMacros {
-	private static final Pattern SEMVER_PATTERN = Pattern.compile("(?<major>\\d+)\\.(?<minor>\\d+)\\.*(?<bugfix>\\d*)(.*)");
 
 	private static void define(List<StringPair> defines, String key) {
 		defines.add(new StringPair(key, ""));
@@ -49,7 +47,7 @@ public class StandardMacros {
 		define(standardDefines, "IS_IRIS");
 
 
-		// Visus (V-13): Distant Horizons' defines (dev.visus.api.impl.DhDefines, the same names, values and order as
+		// Visus (V-13): Distant Horizons' defines (dev.visus.api.impl.DhLodAdapter, the same names, values and order as
 		// Oculus 1.8.0 wrote here), then the defines of mods registered through the Visus API.
 		dev.visus.api.impl.LodHooks.addContributorDefines(standardDefines);
 
@@ -130,7 +128,7 @@ public class StandardMacros {
 	public static String getGlVersion(int name) {
 		String info = GlStateManager._getString(name);
 
-		Matcher matcher = SEMVER_PATTERN.matcher(Objects.requireNonNull(info));
+		Matcher matcher = dev.visus.util.Patterns.SEMVER.matcher(Objects.requireNonNull(info));
 
 		if (!matcher.matches()) {
 			throw new IllegalStateException("Could not parse GL version from \"" + info + "\"");

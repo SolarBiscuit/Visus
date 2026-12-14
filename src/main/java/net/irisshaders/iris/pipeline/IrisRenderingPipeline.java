@@ -118,6 +118,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private final RenderTargets renderTargets;
 	private final ShaderMap shaderMap;
 	private final CustomUniforms customUniforms;
+	private final dev.visus.api.impl.PipelineViewImpl visusView = dev.visus.api.impl.LodHooks.newView(this);
 	private final ShadowCompositeRenderer shadowCompositeRenderer;
 	private final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> customTextureMap;
 	private final ComputeProgram[] setup;
@@ -546,7 +547,6 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		} else {
 			// TODO: Fix grid appearing on some devices with compute converter
 			//if (IrisRenderSystem.supportsCompute()) {
-			//	colorSpaceConverter = new ColorSpaceComputeConverter(main.width, main.height, IrisVideoSettings.colorSpace);
 			//} else {
 			colorSpaceConverter = new ColorSpaceFragmentConverter(main.width, main.height, IrisVideoSettings.colorSpace);
 			//}
@@ -1382,6 +1382,10 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		return resolver.resolve(ProgramId.DhShadow);
 	}
 
+	public dev.visus.api.impl.PipelineViewImpl getVisusView() {
+		return visusView;
+	}
+
 	public CustomUniforms getCustomUniforms() {
 		return customUniforms;
 	}
@@ -1402,6 +1406,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 	public boolean visus$isDestroyed() {
 		return destroyed;
+	}
+
+	/** The shadow targets, or null until a pass first needs them. */
+	public ShadowRenderTargets visus$shadowRenderTargetsIfCreated() {
+		return shadowRenderTargets;
 	}
 
 	public RenderTargets visus$renderTargets() {

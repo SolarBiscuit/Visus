@@ -10,7 +10,8 @@ public enum TextureType {
 	TEXTURE_1D(GL30C.GL_TEXTURE_1D),
 	TEXTURE_2D(GL30C.GL_TEXTURE_2D),
 	TEXTURE_3D(GL30C.GL_TEXTURE_3D),
-	TEXTURE_RECTANGLE(GL30C.GL_TEXTURE_3D);
+	// Visus 0.9.5: GL_TEXTURE_RECTANGLE (was GL_TEXTURE_3D, so a 2D upload to it failed and rectangle textures never worked).
+	TEXTURE_RECTANGLE(org.lwjgl.opengl.GL31C.GL_TEXTURE_RECTANGLE);
 
 	private final int glType;
 

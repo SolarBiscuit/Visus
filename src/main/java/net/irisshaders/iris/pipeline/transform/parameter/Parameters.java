@@ -37,6 +37,16 @@ public abstract class Parameters implements JobParameters {
 		return AlphaTest.ALWAYS;
 	}
 
+	/** Visus: for the transform disk cache key ({@code TransformDiskCache.parametersKey}). */
+	public boolean visus$separateAo() {
+		return separateAo;
+	}
+
+	/** Visus: for the transform disk cache key. */
+	public boolean visus$debugOptions() {
+		return debugOptions;
+	}
+
 	public abstract TextureStage getTextureStage();
 
 	public Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> getTextureMap() {

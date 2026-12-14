@@ -31,6 +31,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Math;
@@ -73,13 +74,18 @@ public final class CommonUniforms {
 		// Note: on 1.17+ we don't need to reset this when textures are bound, since
 		// the shader will always be setup (and therefore uniforms will be re-uploaded)
 		// after the texture is changed and before rendering starts.
+		// Visus: the vector suppliers here write into one vector each (the uniform copies it) instead of a new one
+		// per call. gtextureSize and blendFunc run on every program bind and every texture or blend change.
+		Vector2i atlasSizeValue = new Vector2i();
+		Vector2i gtextureSizeValue = new Vector2i();
+		Vector4i blendFuncValue = new Vector4i();
 		uniforms.uniform2i("atlasSize", () -> {
 			int glId = RenderSystem.getShaderTexture(0);
 
 			AbstractTexture texture = TextureTracker.INSTANCE.getTexture(glId);
 			if (texture instanceof TextureAtlas atlas) {
 				TextureAtlasAccessor atlasAccessor = (TextureAtlasAccessor) atlas;
-				return new Vector2i(atlasAccessor.callGetWidth(), atlasAccessor.callGetHeight());
+				return atlasSizeValue.set(atlasAccessor.callGetWidth(), atlasAccessor.callGetHeight());
 			}
 
 			return ZERO_VECTOR_2i;
@@ -90,7 +96,7 @@ public final class CommonUniforms {
 			int glId = GlStateManagerAccessor.getTEXTURES()[0].binding;
 
 			TextureInfo info = TextureInfoCache.INSTANCE.getInfo(glId);
-			return new Vector2i(info.getWidth(), info.getHeight());
+			return gtextureSizeValue.set(info.getWidth(), info.getHeight());
 
 		}, StateUpdateNotifiers.bindTextureNotifier);
 
@@ -98,7 +104,7 @@ public final class CommonUniforms {
 			GlStateManager.BlendState blend = GlStateManagerAccessor.getBLEND();
 
 			if (((BooleanStateAccessor) blend.mode).isEnabled()) {
-				return new Vector4i(blend.srcRgb, blend.dstRgb, blend.srcAlpha, blend.dstAlpha);
+				return blendFuncValue.set(blend.srcRgb, blend.dstRgb, blend.srcAlpha, blend.dstAlpha);
 			} else {
 				return ZERO_VECTOR_4i;
 			}
@@ -132,6 +138,7 @@ public final class CommonUniforms {
 		ExternallyManagedUniforms.addExternallyManagedUniforms117(uniforms);
 
 		SmoothedVec2f eyeBrightnessSmooth = new SmoothedVec2f(directives.getEyeBrightnessHalfLife(), directives.getEyeBrightnessHalfLife(), CommonUniforms::getEyeBrightness, updateNotifier);
+		Vector2i eyeBrightnessSmoothValue = new Vector2i();
 
 		uniforms
 			.uniform1b(PER_FRAME, "hideGUI", () -> client.options.hideGui)
@@ -160,14 +167,17 @@ public final class CommonUniforms {
 			.uniform2i(PER_FRAME, "eyeBrightness", CommonUniforms::getEyeBrightness)
 			.uniform2i(PER_FRAME, "eyeBrightnessSmooth", () -> {
 				Vector2f smoothed = eyeBrightnessSmooth.get();
-				return new Vector2i((int) smoothed.x(), (int) smoothed.y());
+				return eyeBrightnessSmoothValue.set((int) smoothed.x(), (int) smoothed.y());
 			})
 			.uniform1f(PER_TICK, "rainStrength", CommonUniforms::getRainStrength)
 			.uniform1f(PER_TICK, "wetness", new SmoothedFloat(directives.getWetnessHalfLife(), directives.getDrynessHalfLife(), CommonUniforms::getRainStrength, updateNotifier))
-			.uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor)
-			.uniform1f(PER_FRAME, "dhFarPlane", DHCompat::getFarPlane)
-			.uniform1f(PER_FRAME, "dhNearPlane", DHCompat::getNearPlane)
-			.uniform1i(PER_FRAME, "dhRenderDistance", DHCompat::getRenderDistance);
+			.uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor);
+
+		// Visus: the dh* defaults step aside for an API contributor that adds them (the Distant Horizons adapter while
+		// DH is installed, otherwise a stand-in such as NeoVoxy), so a name has exactly one value.
+		if (!dev.visus.api.impl.LodHooks.isClaimed("dhFarPlane")) uniforms.uniform1f(PER_FRAME, "dhFarPlane", DHCompat::getFarPlane);
+		if (!dev.visus.api.impl.LodHooks.isClaimed("dhNearPlane")) uniforms.uniform1f(PER_FRAME, "dhNearPlane", DHCompat::getNearPlane);
+		if (!dev.visus.api.impl.LodHooks.isClaimed("dhRenderDistance")) uniforms.uniform1i(PER_FRAME, "dhRenderDistance", DHCompat::getRenderDistance);
 	}
 
 	private static boolean isOnGround() {
@@ -276,19 +286,22 @@ public final class CommonUniforms {
 			client.level.getRainLevel(CapturedRenderingState.INSTANCE.getTickDelta()));
 	}
 
+	private static final BlockPos.MutableBlockPos EYE_BLOCK = new BlockPos.MutableBlockPos();
+	private static final Vector2i EYE_BRIGHTNESS = new Vector2i();
+
 	private static Vector2i getEyeBrightness() {
 		if (client.cameraEntity == null || client.level == null) {
 			return ZERO_VECTOR_2i;
 		}
 
+		// Visus: the same block as BlockPos.containing(new Vec3(...)), without the Vec3, BlockPos and Vector2i
 		Vec3 feet = client.cameraEntity.position();
-		Vec3 eyes = new Vec3(feet.x, client.cameraEntity.getEyeY(), feet.z);
-		BlockPos eyeBlockPos = BlockPos.containing(eyes);
+		BlockPos eyeBlockPos = EYE_BLOCK.set(Mth.floor(feet.x), Mth.floor(client.cameraEntity.getEyeY()), Mth.floor(feet.z));
 
 		int blockLight = client.level.getBrightness(LightLayer.BLOCK, eyeBlockPos);
 		int skyLight = client.level.getBrightness(LightLayer.SKY, eyeBlockPos);
 
-		return new Vector2i(blockLight * 16, skyLight * 16);
+		return EYE_BRIGHTNESS.set(blockLight * 16, skyLight * 16);
 	}
 
 	private static float getNightVision() {

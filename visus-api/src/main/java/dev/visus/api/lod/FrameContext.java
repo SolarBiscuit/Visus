@@ -9,4 +9,13 @@ public interface FrameContext {
 
 	/** The partial tick of this frame. */
 	float partialTick();
+
+	/**
+	 * Writes this frame's {@code gbufferModelView} (16 floats, column-major) into {@code dst[0..15]}: the matrix the
+	 * pack's gbuffer programs get. Revision 3.
+	 */
+	void gbufferModelView(float[] dst);
+
+	/** Writes this frame's {@code gbufferProjection} (16 floats, column-major) into {@code dst[0..15]}. Revision 3. */
+	void gbufferProjection(float[] dst);
 }

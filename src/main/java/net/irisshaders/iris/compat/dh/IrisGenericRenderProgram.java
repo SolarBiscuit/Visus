@@ -136,7 +136,8 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 
 		this.va = GlStateManager._glGenVertexArrays();
 		GlStateManager._glBindVertexArray(va);
-		GL32.glVertexAttribPointer(0, 3, GL32.GL_FLOAT, false, 0, 0);
+		// Visus 0.9.3: no attribute pointer here. With no array buffer bound it is GL_INVALID_OPERATION in the core
+		// profile; bindVertexBuffer sets it with the buffer bound.
 		GL32.glEnableVertexAttribArray(0);
 
 		projectionUniform = tryGetUniformLocation2("iris_ProjectionMatrix");
@@ -237,7 +238,8 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 		setUniform(modelViewUniform, toJOML(renderParam.dhModelViewMatrix));
 		setUniform(modelViewInverseUniform, toJOML(renderParam.dhModelViewMatrix).invert());
 		setUniform(projectionUniform, toJOML(renderParam.dhProjectionMatrix));
-		setUniform(projectionInverseUniform, toJOML(renderParam.dhModelViewMatrix).invert());
+		// Visus 0.9.3: the inverse of the projection (Oculus 1.8.0 inverted the model-view here).
+		setUniform(projectionInverseUniform, toJOML(renderParam.dhProjectionMatrix).invert());
 		setUniform(normalMatrix3fUniform, toJOML(renderParam.dhModelViewMatrix).invert().transpose3x3(new Matrix3f()));
 		Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.LIGHTMAP_TEXTURE_UNIT, RenderSystem.getShaderTexture(2));
@@ -277,6 +279,8 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 
 	public void free() {
 		GL43C.glDeleteProgram(id);
+		// Visus 0.9.3: the vertex array was never deleted.
+		GlStateManager._glDeleteVertexArrays(va);
 	}
 
 	public void fillIndirectUniformData(DhApiRenderParam dhApiRenderParam, DhApiRenderableBoxGroupShading dhApiRenderableBoxGroupShading, IDhApiRenderableBoxGroup boxGroup, DhApiVec3d camPos) {

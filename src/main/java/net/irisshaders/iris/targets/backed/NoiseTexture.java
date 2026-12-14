@@ -9,6 +9,7 @@ import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL13C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL43C;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.Random;
@@ -45,13 +46,20 @@ public class NoiseTexture extends GlResource {
 		this.width = width;
 		this.height = height;
 
+		// Visus 0.9.3: the pixels live in memory freed right after the upload. A direct ByteBuffer stayed until the
+		// GC's cleaner ran (3 bytes per texel, every pack load and resize). Same bytes as before.
 		ByteBuffer pixels = generateNoise();
+		try {
+			TextureUploadHelper.resetTextureUploadState();
 
-		TextureUploadHelper.resetTextureUploadState();
-
-		// Since we're using tightly-packed RGB data, we must use an alignment of 1 byte instead of the usual 4 bytes.
-		GlStateManager._pixelStore(GL20C.GL_UNPACK_ALIGNMENT, 1);
-		IrisRenderSystem.texImage2D(texture, GL11C.GL_TEXTURE_2D, 0, GL11C.GL_RGB, width, height, 0, GL11C.GL_RGB, GL11C.GL_UNSIGNED_BYTE, pixels);
+			// Since we're using tightly-packed RGB data, we must use an alignment of 1 byte instead of the usual 4 bytes.
+			GlStateManager._pixelStore(GL20C.GL_UNPACK_ALIGNMENT, 1);
+			IrisRenderSystem.texImage2D(texture, GL11C.GL_TEXTURE_2D, 0, GL11C.GL_RGB, width, height, 0, GL11C.GL_RGB, GL11C.GL_UNSIGNED_BYTE, pixels);
+			// ...and put the GL default back, so the next upload by anyone else is not read 1-aligned.
+			GlStateManager._pixelStore(GL20C.GL_UNPACK_ALIGNMENT, 4);
+		} finally {
+			MemoryUtil.memFree(pixels);
+		}
 
 		GlStateManager._bindTexture(0);
 	}
@@ -62,7 +70,7 @@ public class NoiseTexture extends GlResource {
 		Random random = new Random(0);
 		random.nextBytes(pixels);
 
-		ByteBuffer buffer = ByteBuffer.allocateDirect(pixels.length);
+		ByteBuffer buffer = MemoryUtil.memAlloc(pixels.length);
 		buffer.put(pixels);
 		buffer.flip();
 

@@ -28,11 +28,9 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.function.Function;
 
 /**
@@ -45,8 +43,7 @@ public final class LodHooks {
 
 	private static volatile int cachedProviderVersion = -1;
 	private static volatile ImmutableList<String> cachedExtraNames = ImmutableList.of();
-	/** Views of the live pipelines; weak so that a pipeline nobody destroyed through the manager can still go away. */
-	private static final Map<IrisRenderingPipeline, PipelineViewImpl> VIEWS = new WeakHashMap<>();
+	private static final org.joml.Matrix4fc IDENTITY = new org.joml.Matrix4f();
 	private static final int[] FRAME_VIEWPORT = new int[4];
 	private static final FrameContext FRAME = new FrameContext() {
 		@Override
@@ -61,8 +58,24 @@ public final class LodHooks {
 		public float partialTick() {
 			return CapturedRenderingState.INSTANCE.getTickDelta();
 		}
+
+		@Override
+		public void gbufferModelView(float[] dst) {
+			org.joml.Matrix4fc m = CapturedRenderingState.INSTANCE.getGbufferModelView();
+			if (m == null) IDENTITY.get(dst);
+			else m.get(dst);
+		}
+
+		@Override
+		public void gbufferProjection(float[] dst) {
+			org.joml.Matrix4fc m = CapturedRenderingState.INSTANCE.getGbufferProjection();
+			if (m == null) IDENTITY.get(dst);
+			else m.get(dst);
+		}
 	};
 	private static boolean checkedUnitLimits;
+	private static volatile Set<String> claimedNames;
+	private static volatile UniformContributor[] claimedFor;
 
 	private LodHooks() {
 	}
@@ -177,19 +190,50 @@ public final class LodHooks {
 		ContributorBridge.defines(registry().contributors(), defines);
 	}
 
-	/** API users' uniforms, at the head of {@code CommonUniforms.addNonDynamicUniforms}. */
+	/** API users' uniforms (the Distant Horizons adapter first), at the head of {@code CommonUniforms.addNonDynamicUniforms}. */
 	public static void addContributorUniforms(UniformHolder holder) {
-		UniformContributor[] contributors = registry().contributors();
-		if (contributors.length > 1) ContributorBridge.uniforms(contributors, holder);
-		else if (contributors.length == 1 && !(contributors[0] instanceof DhDefines)) ContributorBridge.uniforms(contributors, holder);
+		if (claimed().isEmpty()) return;
+		ContributorBridge.uniforms(registry().contributors(), holder);
 	}
 
 	/** API users' samplers, at the end of {@code IrisSamplers.addRenderTargetSamplers}. */
 	public static void addContributorSamplers(SamplerHolder samplers) {
+		if (claimed().isEmpty()) return;
+		ContributorBridge.samplers(registry().contributors(), samplers);
+	}
+
+	/**
+	 * Whether an API contributor adds a uniform or sampler of this name. Visus's built-in registrations of names an
+	 * API user may also provide (the {@code dh*} defaults) are skipped when it does, so the contributor's value is the
+	 * only one: see {@link dev.visus.api.lod.UniformContributor} for the precedence rule.
+	 */
+	public static boolean isClaimed(String name) {
+		return claimed().contains(name);
+	}
+
+	/** {@code names} without the claimed ones; the same array when none is claimed. */
+	public static String[] unclaimed(String... names) {
+		Set<String> claimed = claimed();
+		if (claimed.isEmpty()) return names;
+		int keep = 0;
+		for (String name : names) if (!claimed.contains(name)) keep++;
+		if (keep == names.length) return names;
+		String[] out = new String[keep];
+		int i = 0;
+		for (String name : names) if (!claimed.contains(name)) out[i++] = name;
+		return out;
+	}
+
+	/** The names every contributor adds, computed once per pipeline build (contributors may depend on config). */
+	private static Set<String> claimed() {
+		Set<String> names = claimedNames;
 		UniformContributor[] contributors = registry().contributors();
-		if (contributors.length > 1 || (contributors.length == 1 && !(contributors[0] instanceof DhDefines))) {
-			ContributorBridge.samplers(contributors, samplers);
+		if (names == null || claimedFor != contributors) {
+			names = contributors.length == 0 ? NO_NAMES : Set.copyOf(ContributorBridge.claimedNames(contributors));
+			claimedNames = names;
+			claimedFor = contributors;
 		}
+		return names;
 	}
 
 	/** Pack programs leave the API's texture units free (wraps the reserved set given to {@code ProgramSamplers}). */
@@ -253,10 +297,16 @@ public final class LodHooks {
 
 	// ---- lifecycle ------------------------------------------------------------------------------------------------
 
+	/** Called once from the pipeline's field initialiser: the view lives on the pipeline, no map lookup per frame. */
+	public static PipelineViewImpl newView(IrisRenderingPipeline pipeline) {
+		// A new pipeline is being built: contributors are asked again (their names may depend on config).
+		claimedNames = null;
+		ContributorBridge.resetReports();
+		return new PipelineViewImpl(pipeline, Iris.getCurrentPackName());
+	}
+
 	private static PipelineViewImpl view(IrisRenderingPipeline pipeline) {
-		synchronized (VIEWS) {
-			return VIEWS.computeIfAbsent(pipeline, p -> new PipelineViewImpl(p, Iris.getCurrentPackName()));
-		}
+		return pipeline.getVisusView();
 	}
 
 	/** After {@code PipelineManager} created and installed a pipeline (never inside its constructor). */
@@ -289,16 +339,10 @@ public final class LodHooks {
 	/** In {@code PipelineManager.destroyPipeline}, before each pipeline is destroyed. */
 	public static void onPipelineDestroyed(WorldRenderingPipeline pipeline) {
 		if (!(pipeline instanceof IrisRenderingPipeline iris)) return;
-		PipelineViewImpl view;
-		synchronized (VIEWS) {
-			view = VIEWS.remove(iris);
-		}
-		if (view == null) {
-			if (registry().listeners().length == 0) return;
-			view = new PipelineViewImpl(iris, Iris.getCurrentPackName());
-		}
-		PipelineViewImpl finalView = view;
-		registry().forEachListener(l -> l.onPipelineDestroyed(finalView), LodHooks::listenerFailed);
+		LodRegistry registry = registry();
+		if (registry.listeners().length == 0) return;
+		PipelineViewImpl view = view(iris);
+		registry.forEachListener(l -> l.onPipelineDestroyed(view), LodHooks::listenerFailed);
 	}
 
 	/** At the end of {@code Iris.reloadNow}: the API state is current and the pipeline is prepared. */
