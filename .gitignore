@@ -1,6 +1,7 @@
 # ---------------------------------------------------------------------------
-# Visus is a fork of Oculus 1.8.0. Only source, build scripts and licences are
-# committed. Everything below stays on disk only.
+# Visus is a fork of Oculus 1.8.0. Only source, unit tests, build scripts and
+# build inputs, licences and the README are committed. Everything below stays
+# on disk only.
 # ---------------------------------------------------------------------------
 
 # gradle
@@ -56,10 +57,19 @@ runs/
 *.ods
 *.odp
 
+# ---- Development-only files: local, never pushed (decided 2026-12-15) --------
+# The public repo carries what is needed to build, test (gradlew build/check) and
+# use Visus. Testing material, test scripts, AI review bundles and agent
+# instructions stay on the maintainer's machine. Build inputs Gradle reads
+# (abi/, buildtools/) stay tracked, because CI runs `gradlew build`.
+/tools/
+/golden/
+/visus_audit_bundles/
+/CLAUDE.md
+/.claude/
+
 # ---- Test and bench output ----------------------------------------------------
-# Pack dumps contain third-party shader code and can be hundreds of MB. Only the
-# list of intended differences (golden/CHANGES.md) is committed.
-/golden/*/
+# Pack dumps contain third-party shader code and can be hundreds of MB.
 /patched_shaders/
 patched_shaders/
 /abi/selftest.txt
@@ -80,7 +90,3 @@ crash-reports/
 __pycache__/
 *.pyc
 
-# ---- Local tooling ------------------------------------------------------------
-/.claude/settings.local.json
-/.claude/worktrees/
-/.claude/scratch/
