@@ -6,7 +6,7 @@
 
 Visus is a shader pack loader for Minecraft 1.20.1 on Forge. It loads OptiFine, ShadersMod and Iris-format shader packs and is built as a drop-in replacement for Oculus 1.8.0, with the fixes, add-ons and speed-ups that RatPack-sized modpacks otherwise need five extra jars for.
 
-> **Client-only and unofficial.** Visus is never required on a server. It is an independent project: it is **not** affiliated with, endorsed by, or supported by the Iris Shaders team, the Oculus maintainers, OptiFine, Mojang Studios, Microsoft or Minecraft Forge. It is a modified version of [Oculus](https://github.com/Asek3/Oculus) 1.8.0, itself an unofficial Forge port of [Iris](https://github.com/IrisShaders/Iris). Please do not report Visus problems to either upstream project.
+> **Client-only and unofficial.** Visus is never required on a server. It is an independent project: it is **not** affiliated with, endorsed by, or supported by the Iris Shaders team, the Oculus maintainers, OptiFine, Mojang Studios, or Forge. It is a modified version of [Oculus](https://github.com/Asek3/Oculus) 1.8.0, itself an unofficial Forge port of [Iris](https://github.com/IrisShaders/Iris). Please do not report Visus problems to either upstream project.
 
 ## Features
 
