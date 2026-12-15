@@ -235,15 +235,18 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 			override.apply();
 		}
 
-		setUniform(modelViewUniform, toJOML(renderParam.dhModelViewMatrix));
-		setUniform(modelViewInverseUniform, toJOML(renderParam.dhModelViewMatrix).invert());
-		setUniform(projectionUniform, toJOML(renderParam.dhProjectionMatrix));
+		// Visus 0.10.0: scratch matrices (each line converted and allocated its own). Same JOML operations, same values.
+		Matrix4f modelView = toJOML(renderParam.dhModelViewMatrix, visus$modelView);
+		Matrix4f projection = toJOML(renderParam.dhProjectionMatrix, visus$projection);
+		setUniform(modelViewUniform, modelView);
+		setUniform(modelViewInverseUniform, modelView.invert(visus$scratch));
+		setUniform(projectionUniform, projection);
 		// Visus 0.9.3: the inverse of the projection (Oculus 1.8.0 inverted the model-view here).
-		setUniform(projectionInverseUniform, toJOML(renderParam.dhProjectionMatrix).invert());
-		setUniform(normalMatrix3fUniform, toJOML(renderParam.dhModelViewMatrix).invert().transpose3x3(new Matrix3f()));
+		setUniform(projectionInverseUniform, projection.invert(visus$scratch));
+		setUniform(normalMatrix3fUniform, modelView.invert(visus$scratch).transpose3x3(visus$normal));
 		Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.LIGHTMAP_TEXTURE_UNIT, RenderSystem.getShaderTexture(2));
-		this.setUniform(this.instancedShaderProjectionModelViewMatrixUniform, toJOML(renderParam.dhProjectionMatrix).mul(toJOML(renderParam.dhModelViewMatrix)));
+		this.setUniform(this.instancedShaderProjectionModelViewMatrixUniform, projection.mul(modelView, visus$scratch));
 
 		samplers.update();
 		uniforms.update();
@@ -327,6 +330,15 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	@Override
 	public void fillDirectUniformData(DhApiRenderParam dhApiRenderParam, IDhApiRenderableBoxGroup iDhApiRenderableBoxGroup, DhApiRenderableBox dhApiRenderableBox, DhApiVec3d dhApiVec3d) {
 		throw new IllegalStateException("Only indirect is supported with Iris.");
+	}
+
+	private final Matrix4f visus$modelView = new Matrix4f();
+	private final Matrix4f visus$projection = new Matrix4f();
+	private final Matrix4f visus$scratch = new Matrix4f();
+	private final Matrix3f visus$normal = new Matrix3f();
+
+	private static Matrix4f toJOML(DhApiMat4f mat4f, Matrix4f dest) {
+		return dest.setTransposed(mat4f.getValuesAsArray());
 	}
 
 	private Matrix4f toJOML(DhApiMat4f mat4f) {

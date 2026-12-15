@@ -20,7 +20,7 @@ import org.lwjgl.opengl.GL40C;
  * A raw-GL scope (fixes NeoVoxy #29, GL state drift). On close the real GL state is made equal to what Minecraft's
  * {@code GlStateManager} cache, Iris's sampler cache and Visus's {@link BindTracker} believe it is, whatever raw GL
  * ran inside: blend (enable and function), depth (test, function, mask), colour mask, active texture and the textures
- * of the cached units, sampler objects, the program, the viewport, cull, the framebuffers bound when the scope
+ * of the cached units, sampler objects, the program, the viewport, cull, scissor, the framebuffers bound when the scope
  * opened, and the pack's shader storage buffers (Iris binds those once per pipeline). Per-buffer blend state changed
  * through the scope's own methods is put back exactly as it was. The units and
  * bindings an owner got from {@code SamplerUnits} are its own and are left as they are.
@@ -35,6 +35,9 @@ final class GlScopeImpl implements GlScope {
 	private int drawFramebuffer;
 	private int readFramebuffer;
 	private boolean cull;
+	// Visus 0.9.7: scissor test and box, saved at open (raw GL in the scope could leave scissoring on).
+	private boolean scissor;
+	private final int[] scissorBox = new int[4];
 	private int touchedBuffers;
 	private final int[] srcRgb = new int[MAX_BUFFERS];
 	private final int[] dstRgb = new int[MAX_BUFFERS];
@@ -52,6 +55,8 @@ final class GlScopeImpl implements GlScope {
 		drawFramebuffer = GL11C.glGetInteger(GL30C.GL_DRAW_FRAMEBUFFER_BINDING);
 		readFramebuffer = GL11C.glGetInteger(GL30C.GL_READ_FRAMEBUFFER_BINDING);
 		cull = GL11C.glIsEnabled(GL11C.GL_CULL_FACE);
+		scissor = GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST);
+		GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, scissorBox);
 		return this;
 	}
 
@@ -113,6 +118,8 @@ final class GlScopeImpl implements GlScope {
 		GL11C.glColorMask(mask.red, mask.green, mask.blue, mask.alpha);
 
 		setEnabled(GL11C.GL_CULL_FACE, cull);
+		setEnabled(GL11C.GL_SCISSOR_TEST, scissor);
+		GL11C.glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
 
 		GL30C.glBindFramebuffer(GL30C.GL_DRAW_FRAMEBUFFER, drawFramebuffer);
 		GL30C.glBindFramebuffer(GL30C.GL_READ_FRAMEBUFFER, readFramebuffer);

@@ -488,8 +488,10 @@ public class IrisFunctions {
 												params[i + 1].evaluateTo(context, functionReturn);
 												return;
 											}
-											params[finalLength].evaluateTo(context, functionReturn);
 										}
+										// Visus 0.9.7: the else value once, after every condition failed. It was evaluated after each
+										// failed condition, which advanced a smooth() in it several times per update.
+										params[finalLength].evaluateTo(context, functionReturn);
 									}
 								});
 							}
@@ -1064,9 +1066,12 @@ public class IrisFunctions {
 
 	static <T extends TypedFunction> void addVectorized(String name, T function) {
 		if (function.getReturnType() instanceof Type.Primitive) {
-			add(name, new VectorizedFunction(function, 2));
-			add(name, new VectorizedFunction(function, 3));
-			add(name, new VectorizedFunction(function, 4));
+			// Visus 0.9.7: one instance per call site. VectorizedFunction keeps its operands in fields, so a nested
+			// call of the same function (one shared instance) overwrote the outer call's operands.
+			for (int size = 2; size <= 4; size++) {
+				final int n = size;
+				builder.addDynamicFunction(name, new VectorizedFunction(function, n).getReturnType(), () -> new VectorizedFunction(function, n));
+			}
 		} else {
 			throw new IllegalArgumentException(name + " is not vectorizable");
 		}
@@ -1081,16 +1086,20 @@ public class IrisFunctions {
 		assert function.getReturnType().equals(Type.Boolean);
 		add(name, function);
 		if (function.getReturnType() instanceof Type.Primitive) {
-			add(name, new BooleanVectorizedFunction(function, 2));
-			add(name, new BooleanVectorizedFunction(function, 3));
-			add(name, new BooleanVectorizedFunction(function, 4));
+			// Visus 0.9.7: one instance per call site, as for addVectorized.
+			for (int size = 2; size <= 4; size++) {
+				final int n = size;
+				builder.addDynamicFunction(name, new BooleanVectorizedFunction(function, n).getReturnType(), () -> new BooleanVectorizedFunction(function, n));
+			}
 		} else {
 			throw new IllegalArgumentException(name + " is not vectorizable");
 		}
 	}
 
 	static <T> void addUnaryOpJOML(String name, VectorType.JOMLVector<T> type, BiConsumer<T, T> function) {
-		builder.add(name, new AbstractTypedFunction(
+		// Visus 0.9.7: one instance per call site (dynamic). The shared instance returned the same vector to
+		// both operands of a nested call: add(add(a, b), add(c, d)) gave (c + d) + (c + d).
+		builder.addDynamicFunction(name, type, () -> new AbstractTypedFunction(
 			type,
 			new Type[]{type}
 		) {
@@ -1109,7 +1118,9 @@ public class IrisFunctions {
 	}
 
 	static <T> void addBinaryOpJOML(String name, VectorType.JOMLVector<T> type, TriConsumer<T, T, T> function) {
-		builder.add(name, new AbstractTypedFunction(
+		// Visus 0.9.7: one instance per call site (dynamic). The shared instance returned the same vector to
+		// both operands of a nested call: add(add(a, b), add(c, d)) gave (c + d) + (c + d).
+		builder.addDynamicFunction(name, type, () -> new AbstractTypedFunction(
 			type,
 			new Type[]{type, type}
 		) {
@@ -1131,7 +1142,9 @@ public class IrisFunctions {
 	}
 
 	static <T> void addTernaryOpJOML(String name, VectorType.JOMLVector<T> type, QuadConsumer<T, T, T, T> function) {
-		builder.add(name, new AbstractTypedFunction(
+		// Visus 0.9.7: one instance per call site (dynamic). The shared instance returned the same vector to
+		// both operands of a nested call: add(add(a, b), add(c, d)) gave (c + d) + (c + d).
+		builder.addDynamicFunction(name, type, () -> new AbstractTypedFunction(
 			type,
 			new Type[]{type, type, type}
 		) {

@@ -294,6 +294,30 @@ public class IrisRenderSystem {
 		if (supportsCompute) {
 			GL45C.glMemoryBarrier(barriers);
 		}
+
+		if ((barriers & PASS_BARRIER_BITS) == PASS_BARRIER_BITS) {
+			memoryWritesPending = false;
+		}
+	}
+
+	/** The barrier a full-screen pass needs before it reads what earlier work wrote. */
+	public static final int PASS_BARRIER_BITS = GL43C.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+		| GL43C.GL_TEXTURE_FETCH_BARRIER_BIT | GL43C.GL_SHADER_STORAGE_BARRIER_BIT;
+
+	// Visus 0.10.0: whether something may have written images, storage buffers or atomic counters since the last pass
+	// barrier. Render thread only. True by default and after every pass batch: geometry rendering is not tracked, so
+	// anything outside a batch is assumed to write.
+	private static boolean memoryWritesPending = true;
+
+	public static void markMemoryWritesPending() {
+		memoryWritesPending = true;
+	}
+
+	/** Issues the pass barrier only if something may have written memory since the last one. */
+	public static void passBarrierIfPending() {
+		if (memoryWritesPending) {
+			memoryBarrier(PASS_BARRIER_BITS);
+		}
 	}
 
 	public static boolean supportsBufferBlending() {
@@ -357,6 +381,11 @@ public class IrisRenderSystem {
 
 	public static void bindTextureForSetup(int glType, int glId) {
 		GL30C.glBindTexture(glType, glId);
+		// Visus 0.9.7: keep GlStateManager's 2D binding cache true. The raw bind left it naming the previous texture,
+		// so a later bind of that texture was skipped as redundant and the setup texture stayed bound.
+		if (glType == GL30C.GL_TEXTURE_2D) {
+			net.irisshaders.iris.mixin.GlStateManagerAccessor.getTEXTURES()[net.irisshaders.iris.mixin.GlStateManagerAccessor.getActiveTexture()].binding = glId;
+		}
 	}
 
 	public static boolean supportsCompute() {

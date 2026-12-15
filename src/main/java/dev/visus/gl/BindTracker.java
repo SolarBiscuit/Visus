@@ -48,6 +48,13 @@ public final class BindTracker {
 		program = id;
 	}
 
+	/** Visus 0.9.7: a deleted program is no longer the last one (a GL scope re-bound it on close). */
+	public static void onDeleteProgram(int id) {
+		if (program == id) {
+			program = 0;
+		}
+	}
+
 	/** The draw framebuffer last bound through {@code GlStateManager}. Raw GL binds are not seen. */
 	public static int lastDrawFramebuffer() {
 		return drawFramebuffer;

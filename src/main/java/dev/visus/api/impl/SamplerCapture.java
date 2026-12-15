@@ -40,13 +40,6 @@ final class SamplerCapture implements SamplerHolder, ImageHolder {
 		this.requested = Set.copyOf(requested);
 	}
 
-	private String firstRequested(String... names) {
-		for (String name : names) {
-			if (requested.contains(name)) return name;
-		}
-		return null;
-	}
-
 	@Override
 	public boolean hasSampler(String name) {
 		return requested.contains(name);
@@ -54,11 +47,14 @@ final class SamplerCapture implements SamplerHolder, ImageHolder {
 
 	@Override
 	public void addExternalSampler(int textureUnit, String... names) {
-		String name = firstRequested(names);
-		if (name == null) return;
-		// Vanilla keeps these textures on fixed units (2 is the lightmap); read what it last set there.
-		captured.put(name, new CapturedSampler(name, TextureType.TEXTURE_2D.getGlType(),
-			() -> RenderSystem.getShaderTexture(textureUnit), 0));
+		// Visus 0.9.7: every requested alias (only the first was captured; a caller asking for two names of one sampler
+		// got the second reported missing).
+		for (String name : names) {
+			if (!requested.contains(name)) continue;
+			// Vanilla keeps these textures on fixed units (2 is the lightmap); read what it last set there.
+			captured.put(name, new CapturedSampler(name, TextureType.TEXTURE_2D.getGlType(),
+				() -> RenderSystem.getShaderTexture(textureUnit), 0));
+		}
 	}
 
 	@Override
@@ -73,10 +69,15 @@ final class SamplerCapture implements SamplerHolder, ImageHolder {
 
 	@Override
 	public boolean addDynamicSampler(TextureType type, IntSupplier texture, ValueUpdateNotifier notifier, GlSampler sampler, String... names) {
-		String name = firstRequested(names);
-		if (name == null) return false;
-		captured.put(name, new CapturedSampler(name, type.getGlType(), texture, sampler != null ? sampler.getId() : 0));
-		return true;
+		// Visus 0.9.7: every requested alias, as in addExternalSampler.
+		boolean any = false;
+		for (String name : names) {
+			if (!requested.contains(name)) continue;
+			any = true;
+			// A later registration of a name replaces an earlier one, as before.
+			captured.put(name, new CapturedSampler(name, type.getGlType(), texture, sampler != null ? sampler.getId() : 0));
+		}
+		return any;
 	}
 
 	@Override

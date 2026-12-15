@@ -39,6 +39,21 @@ public class CustomUniforms implements FunctionContext {
 	private final List<CachedUniform> uniforms = new ArrayList<>();
 	private final List<CachedUniform> uniformOrder;
 	private final Map<Object, Object2IntMap<CachedUniform>> locationMap = new Object2ObjectOpenHashMap<>();
+	// Visus 0.10.0: what push(pass) walks: flat arrays in uniformOrder, with the version last pushed to each location.
+	private final Map<Object, PushList> pushLists = new Object2ObjectOpenHashMap<>();
+
+	private static final class PushList {
+		final CachedUniform[] uniforms;
+		final int[] locations;
+		final int[] pushedVersions;
+
+		PushList(CachedUniform[] uniforms, int[] locations) {
+			this.uniforms = uniforms;
+			this.locations = locations;
+			this.pushedVersions = new int[uniforms.length];
+			java.util.Arrays.fill(this.pushedVersions, Integer.MIN_VALUE);
+		}
+	}
 	private final Map<CachedUniform, List<CachedUniform>> dependsOn;
 	private final Map<CachedUniform, List<CachedUniform>> requiredBy;
 
@@ -200,6 +215,18 @@ public class CustomUniforms implements FunctionContext {
 			}
 		}
 		this.locationMap.put(targetHolder, locations);
+
+		CachedUniform[] pushUniforms = new CachedUniform[locations.size()];
+		int[] pushLocations = new int[locations.size()];
+		int n = 0;
+		for (CachedUniform uniform : this.uniformOrder) {
+			if (locations.containsKey(uniform)) {
+				pushUniforms[n] = uniform;
+				pushLocations[n] = locations.getInt(uniform);
+				n++;
+			}
+		}
+		this.pushLists.put(targetHolder, new PushList(pushUniforms, pushLocations));
 	}
 
 	/**
@@ -207,11 +234,16 @@ public class CustomUniforms implements FunctionContext {
 	 * values to it, and returns them.
 	 */
 	public Object2IntMap<CachedUniform> visus$removeHolder(Object holder) {
+		pushLists.remove(holder);
 		return locationMap.remove(holder);
 	}
 
 	public void mapholderToPass(LocationalUniformHolder holder, Object pass) {
 		locationMap.put(pass, locationMap.remove(holder));
+		PushList list = pushLists.remove(holder);
+		if (list != null) {
+			pushLists.put(pass, list);
+		}
 	}
 
 
@@ -222,9 +254,21 @@ public class CustomUniforms implements FunctionContext {
 	}
 
 	public void push(Object pass) {
-		Object2IntMap<CachedUniform> uniforms = this.locationMap.get(pass);
-		if (uniforms != null) {
-			uniforms.forEach(CachedUniform::pushIfChanged);
+		// Visus 0.10.0: flat arrays (the map's forEach boxed every location and made an iterator), and only values
+		// that changed since this pass's program last received them. Changed was always true before.
+		PushList list = this.pushLists.get(pass);
+		if (list == null) {
+			return;
+		}
+		CachedUniform[] uniforms = list.uniforms;
+		int[] locations = list.locations;
+		int[] pushed = list.pushedVersions;
+		for (int i = 0; i < uniforms.length; i++) {
+			int version = uniforms[i].version();
+			if (pushed[i] != version) {
+				uniforms[i].push(locations[i]);
+				pushed[i] = version;
+			}
 		}
 	}
 

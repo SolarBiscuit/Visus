@@ -68,4 +68,13 @@ class SnippetGlslTest {
 		assertThrows(IllegalArgumentException.class, () -> new VertexSnippet("ok", List.of(), "", 32, ""));
 		assertThrows(IllegalArgumentException.class, () -> new VertexSnippet("ok", List.of(), "", 1, "not an identifier"));
 	}
+
+	@Test
+	void aSnippetCanReadAnotherOwnersBlock() {
+		// Gale's snippet reads AtmospheraLib's AtmosFrame; before 0.9.7 only the snippet owner's blocks were declared.
+		VertexSnippet sway = new VertexSnippet("sway", List.of(), "_vert_position.x += atmos_time.x;", 0, "");
+		List<String> d = SnippetGlsl.build(new BridgeRegistry.Snippet[]{entry("gale", sway, Policy.OVERRIDE)},
+			new BridgeRegistry.Ubo[]{FRAME}, name -> false).declarations();
+		assertEquals(FRAME.declaration(), d.get(0));
+	}
 }

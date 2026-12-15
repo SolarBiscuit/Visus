@@ -258,6 +258,44 @@ final class UniformCapture implements DynamicLocationalUniformHolder {
 		return this;
 	}
 
+	// Visus 0.9.7: contributor uniforms (ContributorBridge) come through these two. The defaults treated them as custom
+	// uniforms (location() only), so PipelineView.packUniforms reported every contributor uniform missing.
+	@Override
+	public LocationalUniformHolder uniformFloats(UniformUpdateFrequency f, String name, UniformType type, java.util.function.Consumer<float[]> writer) {
+		UniformKind kind = switch (type) {
+			case VEC2 -> UniformKind.VEC2;
+			case VEC3 -> UniformKind.VEC3;
+			case VEC4 -> UniformKind.VEC4;
+			case MAT3 -> UniformKind.MAT3;
+			case MAT4 -> UniformKind.MAT4;
+			default -> throw new IllegalArgumentException("Not a float vector or matrix type: " + type);
+		};
+		float[] scratch = new float[kind.components()];
+		put(name, kind, a -> {
+			writer.accept(scratch);
+			floats(a, scratch, scratch.length);
+		});
+		return this;
+	}
+
+	@Override
+	public LocationalUniformHolder uniformInts(UniformUpdateFrequency f, String name, UniformType type, java.util.function.Consumer<int[]> writer) {
+		UniformKind kind = switch (type) {
+			case VEC2I -> UniformKind.VEC2I;
+			case VEC3I -> UniformKind.VEC3I;
+			case VEC4I -> UniformKind.VEC4I;
+			default -> throw new IllegalArgumentException("Not an int vector type: " + type);
+		};
+		int[] scratch = new int[kind.components()];
+		put(name, kind, a -> {
+			writer.accept(scratch);
+			for (int i = 0; i < scratch.length; i++) {
+				MemoryUtil.memPutInt(a + 4L * i, scratch[i]);
+			}
+		});
+		return this;
+	}
+
 	// ---- dynamic (notifier) variants ------------------------------------------------------------------------------
 
 	@Override

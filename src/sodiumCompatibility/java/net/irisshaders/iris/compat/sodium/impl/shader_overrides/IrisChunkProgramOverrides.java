@@ -377,6 +377,10 @@ public class IrisChunkProgramOverrides {
 				framebuffer = pipeline.getShadowFramebuffer();
 			} else if (pass.isReverseOrder()) {
 				framebuffer = pipeline.getTranslucentFramebuffer();
+			} else if (pass.supportsFragmentDiscard()) {
+				// Visus 0.9.5: the cutout program writes the draw buffers of gbuffers_terrain_cutout; it was drawn into
+				// the solid framebuffer, so a pack whose cutout program has its own DRAWBUFFERS wrote the wrong targets.
+				framebuffer = pipeline.getTerrainCutoutFramebuffer();
 			} else {
 				framebuffer = pipeline.getTerrainSolidFramebuffer();
 			}

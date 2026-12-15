@@ -63,8 +63,18 @@ public abstract class CachedUniform implements VariableExpression {
 		this.changed = false;
 	}
 
+	// Visus 0.10.0: bumped whenever doUpdate reports a new value. CustomUniforms keeps, per pass, the version it last
+	// pushed, so a value is uploaded to a program only when it changed since that program last got it.
+	private int version;
+
+	public int version() {
+		return version;
+	}
+
 	public void update() {
-		doUpdate();
+		if (doUpdate()) {
+			version++;
+		}
 		// TODO: Works around a logic error / architectural flaw - there's no way to
 		//       know when a uniform has been uploaded to all programs, so we can never
 		//       safely change this to false with the current design.

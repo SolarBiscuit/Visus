@@ -156,7 +156,8 @@ public class GlslTransformerVertPatcher {
 
         if (IrisFlw.isUsingExtendedVertexFormat()) {
             replaceReferenceExpressionsWithCorrectSwizzle(root, transformer, "at_tangent", "_flw_at_tangent", atTangentDim);
-            replaceReferenceExpressionsWithCorrectSwizzle(root, transformer, "mc_Entity", "_flw_v_mc_Entity", atTangentDim);
+            // Visus 0.9.5: mcEntityDim (was atTangentDim, so a pack declaring "in vec2 mc_Entity" got a 4-wide swizzle).
+            replaceReferenceExpressionsWithCorrectSwizzle(root, transformer, "mc_Entity", "_flw_v_mc_Entity", mcEntityDim);
             replaceReferenceExpressionsWithCorrectSwizzle(root, transformer, "mc_midTexCoord", "_flw_mc_midTexCoord", mcMidTexCoordDim);
             replaceReferenceExpressionsWithCorrectSwizzle(root, transformer, "at_midBlock", "_flw_at_midBlock", atMidBlockDim);
         } else {

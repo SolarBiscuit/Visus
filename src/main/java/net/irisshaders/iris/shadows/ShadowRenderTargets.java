@@ -39,6 +39,12 @@ public class ShadowRenderTargets {
 	private boolean fullClearRequired;
 	private boolean translucentDepthDirty;
 
+	/** Visus 0.9.7: whether the pack asked for nearest filtering on shadowcolor{@code index}. */
+	public boolean isColorNearest(int index) {
+		PackShadowDirectives.SamplingSettings settings = shadowDirectives.getColorSamplingSettings().get(index);
+		return settings != null && settings.getNearest();
+	}
+
 	public ShadowRenderTargets(WorldRenderingPipeline pipeline, int resolution, PackShadowDirectives shadowDirectives) {
 		this.pipeline = pipeline;
 		this.shadowDirectives = shadowDirectives;

@@ -39,6 +39,10 @@ public record AlphaTest(AlphaTestFunction function, float reference) {
 		AlphaTest other = (AlphaTest) obj;
 		if (function != other.function)
 			return false;
+		// Visus 0.9.7: VERTEX_ALPHA is (NEVER, 0) and is told apart by identity in toExpression, so a pack's own
+		// "never 0" alpha test was equal to it and could take its cached transform (a different discard test).
+		if ((this == AlphaTests.VERTEX_ALPHA) != (other == AlphaTests.VERTEX_ALPHA))
+			return false;
 		return Float.floatToIntBits(reference) == Float.floatToIntBits(other.reference);
 	}
 }

@@ -5,6 +5,79 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.9.7 (2026-12-14) "Ledger check"
+The rest of the research review's bug ledger (V-23…V-34), checked item by item against the source.
+- **Transformed GLSL changed** (`golden/CHANGES.md`): DH programs written as `#version 150` or later, or as `core`,
+  get the DH transforms. Before, they failed with "Unknown patch type". Nothing that transformed before changes.
+- **Transform cache keys:**
+  - `GeometryInfoParameters` compares `hasTesselation`. A stage of a program without tessellation could take the
+    cached output of the same text in a program with it (different entity-info names), and the reverse.
+  - A pack's own `never 0` alpha test no longer equals the internal vertex-alpha test, in memory or on disk.
+- **Custom uniform expressions:**
+  - Vector functions (`add`, `subtract`, `multiply`, `divide`, `negate`, `abs`, `floor` …) and the int and boolean
+    vectorized functions get one instance per call site. One shared instance gave nested calls the same result
+    object: `add(add(a, b), add(c, d))` computed `(c + d) + (c + d)`.
+  - The variadic `if` evaluates its else value once. It ran after every false condition, so a `smooth()` there
+    advanced several times per update.
+- **Shadow pass:**
+  - Flywheel's shadow flag is not set when the pass returns early (shadow distance 0). It stayed set for every later
+    frame.
+  - After shadowcomp, the main framebuffer and viewport are restored.
+  - Shadowcomp keeps a pack's `shadowcolorNNearest`. It reset every shadow colour target to linear; this only showed
+    once 0.9.5 made the directive work.
+  - The Embeddium/Xenon block-entity callback clears its lights-only flag in `finally`.
+- **GL state:**
+  - Texture setup binds keep `GlStateManager`'s 2D binding cache in step. A stale cache could skip a later bind of
+    the previous texture.
+  - A deleted program is forgotten by the bind tracker, which the API's GL scope re-binds on close.
+  - The GL scope restores scissor test and box.
+- **API:**
+  - `PipelineView.packUniforms` finds contributor uniforms (`uniformFloats`/`uniformInts`).
+  - Sampler capture records every requested alias.
+  - Bridge vertex snippets get every registered uniform block, so a snippet can read another mod's block (Gale
+    reading AtmospheraLib's `AtmosFrame`).
+- **Checked, no change:**
+  - Per-buffer blend restore: per-buffer calls mark the cached blend state unknown.
+  - Texture units 12 and up after a GL scope: each pack program re-binds its samplers on use.
+- Measured: none yet.
+- T0: 173 tests pass. New: `IrisFunctionsTest`, a snippet test, and 2 determinism cases. abiCheck 252/0 missing.
+
+## 0.9.6 (2026-12-13) "Frame cost 2"
+Fifth batch of the 2026-12 research review: per-frame work and allocation on the render thread. No transformed GLSL
+changed (the determinism manifest is identical). The roadmap called this 0.10.0; at about 250 lines it is a patch bump.
+- **Memory barriers** (`Program.use`):
+  - A full-screen pass takes the image, texture-fetch and storage barrier only if something may have written since
+    the last one. Before, it was issued before every composite, deferred, shadowcomp and final pass.
+  - Writes are pending after:
+    - a compute dispatch
+    - a pass whose program has bound images, storage blocks or atomic counters (checked once, at link)
+    - anything outside a pass batch: each batch marks pending on entry and on exit, so geometry before it is covered
+- **Custom uniforms** (`CustomUniforms.push`):
+  - Each pass walks flat arrays in uniform order. The map walk boxed every location and made an iterator.
+  - A value is uploaded only if it changed since that pass's program last received it. Before, the "changed" flag
+    was always true, so every custom uniform was re-sent to every program on every bind.
+  - Float uniforms compare bits, so `0.0` to `-0.0` counts as a change.
+- **PBR texture parameters:** the texture format's sampling setup runs once per PBR texture and format. Before, it ran
+  on every texture bind in the world, with a `glGetTexParameteri` and two parameter calls each time.
+- **Biome uniforms** (`biome`, `biome_category`, `biome_precipitation`, `rainfall`, `temperature`) look the biome up
+  once per position per tick. Before, they did five lookups per program that declares them.
+- **`skyColor`** is computed once per frame into a scratch vector. Before, it was computed in every program, and the
+  vanilla call blends biome colours.
+- **Particles** are frustum-culled in all four render branches. Three of them used Forge's overload without a
+  frustum. Only off-screen particles are affected.
+- **Allocation removed:**
+  - the intensity swizzle array (every intensity draw)
+  - the separate-AO all-ones array (every block quad)
+  - the DH generic program's six matrices per bind and the DH terrain program's four
+  - the regex in the API snippet names
+- **Smaller changes:**
+  - `FullyBufferedMultiBufferSource.getBuffer` resets only after an unfinished `readyUp`.
+  - All mixin configs declare `JAVA_17`. This changes nothing at runtime.
+- Measured: none yet; T4 on MakeUp and Photon is the gate for keeping the barrier change.
+  - Check: alternating runs against 0.9.5.
+  - Fallback: if any pack shows a visual difference, `Program.use` goes back to the unconditional barrier.
+- T0: 169 tests pass. abiCheck 252/0 missing. mixinTargetCheck: Embeddium and Emberbium 0 missing.
+
 ## 0.9.5 (2026-12-13) "Pack semantics"
 Fourth batch of the 2026-12 research review: shader pack behaviour that differs from what the pack asked for.
 - **Transformed GLSL changed** (`golden/CHANGES.md`): entity info through tessellation and geometry stages now uses
@@ -29,11 +102,14 @@ Fourth batch of the 2026-12 research review: shader pack behaviour that differs 
 - **Checked, no change:**
   - one- and two-argument `smooth`
   - the per-buffer blend restore (it marks the cached state unknown)
-- **Still to verify:**
-  - `AdvancedShadowCullingFrustum` plane count
-  - `IrisChunkProgramOverrides` cutout framebuffer
-  - the Flywheel `mc_Entity` swizzle
-  - `ShaderPack` macro duplication
+- **Cutout terrain** (Embeddium/Xenon path) draws into the cutout framebuffer. Before, it used the solid one, so a pack
+  whose `gbuffers_terrain_cutout` has its own `DRAWBUFFERS` wrote the wrong targets.
+- **Flywheel instancing:** `mc_Entity` gets a swizzle of its own declared width. It used `at_tangent`'s width before.
+- **Standard macros** reach the preprocessor once. They were passed twice; the values were identical, so only the
+  load-time cost changes.
+- **Shadow culling frustum:** a plane past the 13-plane limit and an edge plane between parallel planes are skipped
+  instead of overflowing or producing NaN. Neither case can be reached with a well-formed frustum, and skipping a
+  plane only culls less.
 - Measured: none yet.
 - T0: all tests pass; the determinism manifest is updated for the 3 entity cases only. abiCheck 252/0 missing.
 

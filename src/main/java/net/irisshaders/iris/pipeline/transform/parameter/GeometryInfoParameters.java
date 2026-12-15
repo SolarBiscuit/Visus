@@ -23,6 +23,7 @@ public abstract class GeometryInfoParameters extends Parameters {
 		final int prime = 31;
 		int result = super.hashCode();
 		result = prime * result + (hasGeometry ? 1231 : 1237);
+		result = prime * result + (hasTesselation ? 1231 : 1237);
 		return result;
 	}
 
@@ -35,6 +36,8 @@ public abstract class GeometryInfoParameters extends Parameters {
 		if (getClass() != obj.getClass())
 			return false;
 		GeometryInfoParameters other = (GeometryInfoParameters) obj;
-		return hasGeometry == other.hasGeometry;
+		// Visus 0.9.7: hasTesselation too. The transform reads it (EntityPatcher renames), so a stage of a program
+		// without tessellation could take the cached output of the same text in a program with it, and the reverse.
+		return hasGeometry == other.hasGeometry && hasTesselation == other.hasTesselation;
 	}
 }

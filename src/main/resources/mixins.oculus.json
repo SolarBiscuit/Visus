@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "package": "net.irisshaders.iris.mixin",
   "plugin": "net.irisshaders.iris.mixin.OculusMixinPlugin",
-  "compatibilityLevel": "JAVA_8",
+  "compatibilityLevel": "JAVA_17",
   "client": [
     "DimensionTypeAccessor",
     "GameRendererAccessor",

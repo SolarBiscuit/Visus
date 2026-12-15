@@ -58,7 +58,10 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	@Override
 	public VertexConsumer getBuffer(RenderType renderType) {
-		removeReady();
+		// Visus 0.10.0: only if a readyUp did not finish (it resets at its end). This ran on every getBuffer call.
+		if (isReady) {
+			removeReady();
+		}
 
 		if (wrappingFunction != null) {
 			renderType = wrappingFunction.apply(renderType);

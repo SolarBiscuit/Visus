@@ -28,9 +28,9 @@ public class BiomeUniforms {
 	public static void addBiomeUniforms(UniformHolder uniforms) {
 		uniforms
 			.uniform1i(PER_TICK, "biome", playerI(player ->
-				biomeMap.getInt(player.level().getBiome(player.blockPosition()).unwrapKey().orElse(null))))
+				biomeMap.getInt(biomeAt(player).unwrapKey().orElse(null))))
 			.uniform1i(PER_TICK, "biome_category", playerI(player -> {
-				Holder<Biome> holder = player.level().getBiome(player.blockPosition());
+				Holder<Biome> holder = biomeAt(player);
 				ExtendedBiome extendedBiome = ((ExtendedBiome) (Object) holder.value());
 				if (extendedBiome.getBiomeCategory() == -1) {
 					extendedBiome.setBiomeCategory(getBiomeCategory(holder).ordinal());
@@ -40,7 +40,7 @@ public class BiomeUniforms {
 				}
 			}))
 			.uniform1i(PER_TICK, "biome_precipitation", playerI(player -> {
-				Biome.Precipitation precipitation = player.level().getBiome(player.blockPosition()).value().getPrecipitationAt(player.blockPosition());
+				Biome.Precipitation precipitation = biomeAt(player).value().getPrecipitationAt(player.blockPosition());
 				return switch (precipitation) {
 					case NONE -> 0;
 					case RAIN -> 1;
@@ -48,9 +48,9 @@ public class BiomeUniforms {
 				};
 			}))
 			.uniform1f(PER_TICK, "rainfall", playerF(player ->
-				((ExtendedBiome) (Object) player.level().getBiome(player.blockPosition()).value()).getDownfall()))
+				((ExtendedBiome) (Object) biomeAt(player).value()).getDownfall()))
 			.uniform1f(PER_TICK, "temperature", playerF(player ->
-				player.level().getBiome(player.blockPosition()).value().getBaseTemperature()));
+				biomeAt(player).value().getBaseTemperature()));
 	}
 
 	private static BiomeCategories getBiomeCategory(Holder<Biome> holder) {
@@ -92,6 +92,28 @@ public class BiomeUniforms {
 		} else {
 			return BiomeCategories.PLAINS;
 		}
+	}
+
+	// Visus 0.10.0: one biome lookup per player position per tick. The five biome uniforms each looked it up, in every
+	// program that declares them (PER_TICK runs per program). Render thread only; the level is held weakly.
+	private static java.lang.ref.WeakReference<net.minecraft.world.level.Level> memoLevel = new java.lang.ref.WeakReference<>(null);
+	private static long memoPos = Long.MIN_VALUE;
+	private static long memoTime = Long.MIN_VALUE;
+	private static Holder<Biome> memoBiome;
+
+	static Holder<Biome> biomeAt(LocalPlayer player) {
+		net.minecraft.world.level.Level level = player.level();
+		long pos = player.blockPosition().asLong();
+		long time = level.getGameTime();
+		if (memoBiome == null || memoLevel.get() != level || memoPos != pos || memoTime != time) {
+			if (memoLevel.get() != level) {
+				memoLevel = new java.lang.ref.WeakReference<>(level);
+			}
+			memoPos = pos;
+			memoTime = time;
+			memoBiome = level.getBiome(player.blockPosition());
+		}
+		return memoBiome;
 	}
 
 	static IntSupplier playerI(ToIntFunction<LocalPlayer> function) {

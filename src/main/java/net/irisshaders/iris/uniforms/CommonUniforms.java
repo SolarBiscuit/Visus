@@ -224,13 +224,27 @@ public final class CommonUniforms {
 		}
 	}
 
+	// Visus 0.10.0: computed once per frame into a scratch vector. skyColor is PER_FRAME in every program that declares
+	// it, and the vanilla call blends the biome colours around the camera. Vector3Uniform copies the value at once.
+	private static final Vector3d SKY_COLOR = new Vector3d();
+	private static int skyColorFrame = -1;
+	private static boolean skyColorValid;
+
 	private static Vector3d getSkyColor() {
 		if (client.level == null || client.cameraEntity == null) {
+			skyColorValid = false;
 			return ZERO_VECTOR_3d;
 		}
 
-		return JomlConversions.fromVec3(client.level.getSkyColor(client.cameraEntity.position(),
-			CapturedRenderingState.INSTANCE.getTickDelta()));
+		int frame = SystemTimeUniforms.COUNTER.getAsInt();
+		if (!skyColorValid || frame != skyColorFrame) {
+			net.minecraft.world.phys.Vec3 sky = client.level.getSkyColor(client.cameraEntity.position(),
+				CapturedRenderingState.INSTANCE.getTickDelta());
+			SKY_COLOR.set(sky.x, sky.y, sky.z);
+			skyColorFrame = frame;
+			skyColorValid = true;
+		}
+		return SKY_COLOR;
 	}
 
 	static float getBlindness() {

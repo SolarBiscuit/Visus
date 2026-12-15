@@ -3,7 +3,7 @@
   "package": "net.irisshaders.iris.compat.sodium.mixin",
   "plugin": "net.irisshaders.iris.compat.sodium.mixin.IrisSodiumCompatMixinPlugin",
   "required": true,
-  "compatibilityLevel": "JAVA_8",
+  "compatibilityLevel": "JAVA_17",
   "injectors": {
     "defaultRequire": 1
   },

@@ -39,6 +39,18 @@ public class MixinLevelRenderer {
 	@Shadow
 	private RenderBuffers renderBuffers;
 
+	@Shadow
+	private Frustum cullingFrustum;
+
+	@Shadow
+	private Frustum capturedFrustum;
+
+	// Visus 0.10.0: the frustum renderLevel uses (a captured one wins, as in vanilla). Particles were drawn through the
+	// overload without a frustum, which culls nothing, in three of the four branches.
+	private Frustum visus$frustum() {
+		return capturedFrustum != null ? capturedFrustum : cullingFrustum;
+	}
+
 	@Inject(method = "renderLevel", at = @At("HEAD"))
 	private void iris$resetParticleManagerPhase(PoseStack poseStack, float f, long l, boolean bl, Camera camera, GameRenderer gameRenderer, LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
 		((PhasedParticleEngine) minecraft.particleEngine).setParticleRenderingPhase(ParticleRenderingPhase.EVERYTHING);
@@ -53,10 +65,10 @@ public class MixinLevelRenderer {
 		ParticleRenderingSettings settings = getRenderingSettings();
 
 		if (settings == ParticleRenderingSettings.BEFORE) {
-			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f);
+			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f, visus$frustum());
 		} else if (settings == ParticleRenderingSettings.MIXED) {
 			((PhasedParticleEngine) minecraft.particleEngine).setParticleRenderingPhase(ParticleRenderingPhase.OPAQUE);
-			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f);
+			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f, visus$frustum());
 		}
 	}
 
@@ -68,7 +80,7 @@ public class MixinLevelRenderer {
 			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f, frustum);
 		} else if (settings == ParticleRenderingSettings.MIXED) {
 			((PhasedParticleEngine) minecraft.particleEngine).setParticleRenderingPhase(ParticleRenderingPhase.TRANSLUCENT);
-			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f);
+			minecraft.particleEngine.render(poseStack, bufferSource, lightTexture, camera, f, frustum);
 		}
 	}
 

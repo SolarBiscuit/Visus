@@ -83,6 +83,9 @@ public final class ComputeProgram extends GlResource {
 		} else {
 			IrisRenderSystem.dispatchCompute(getWorkGroups(width, height));
 		}
+
+		// Visus 0.10.0: a dispatch writes; the next full-screen pass takes the barrier.
+		IrisRenderSystem.markMemoryWritesPending();
 	}
 
 	public void destroyInternal() {

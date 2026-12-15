@@ -27,6 +27,11 @@ public class MixinGlStateManager_FramebufferBinding {
 		BindTracker.onUseProgram(program);
 	}
 
+	@Inject(method = "glDeleteProgram(I)V", at = @At("HEAD"), remap = false)
+	private static void visus$trackProgramDelete(int program, CallbackInfo ci) {
+		BindTracker.onDeleteProgram(program);
+	}
+
 	@Inject(method = "_glDeleteFramebuffers(I)V", at = @At("HEAD"), remap = false)
 	private static void iris$trackFramebufferDelete(int framebuffer, CallbackInfo ci) {
 		BindTracker.onDeleteFramebuffer(framebuffer);

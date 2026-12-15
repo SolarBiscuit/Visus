@@ -102,7 +102,13 @@ public class ShaderPack {
 		Objects.requireNonNull(root);
 
 		ArrayList<StringPair> envDefines1 = new ArrayList<>(environmentDefines);
-		envDefines1.addAll(IrisDefines.createIrisReplacements());
+		// Visus 0.9.5: the Iris replacements start with the standard defines the caller already passed, so every standard
+		// macro reached JCPP twice. Pairs already present are skipped (same key and value: no change to the result).
+		for (StringPair replacement : IrisDefines.createIrisReplacements()) {
+			if (!envDefines1.contains(replacement)) {
+				envDefines1.add(replacement);
+			}
+		}
 		environmentDefines = ImmutableList.copyOf(envDefines1);
 		ImmutableList.Builder<AbsolutePackPath> starts = ImmutableList.builder();
 		ImmutableList<String> potentialFileNames = ShaderPackSourceNames.POTENTIAL_STARTS;

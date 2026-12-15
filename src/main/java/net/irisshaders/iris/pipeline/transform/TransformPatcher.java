@@ -159,6 +159,14 @@ public class TransformPatcher {
 								case VANILLA:
 									VanillaCoreTransformer.transform(transformer, tree, root, (VanillaParameters) parameters);
 									break;
+								// Visus 0.9.7: DH programs declared #version 150+ or core reached the default case and
+								// failed ("Unknown patch type"). They take the same DH transforms as the other branch.
+								case DH_TERRAIN:
+									DHTerrainTransformer.transform(transformer, tree, root, parameters);
+									break;
+								case DH_GENERIC:
+									DHGenericTransformer.transform(transformer, tree, root, parameters);
+									break;
 								default:
 									throw new UnsupportedOperationException("Unknown patch type: " + parameters.patch);
 							}

@@ -28,6 +28,10 @@ public abstract class MixinBufferBuilder_SeparateAo extends DefaultedVertexConsu
 
 	private int brightnessIndex;
 
+	// Visus 0.10.0: the all-ones brightness array, kept per builder (it was allocated for every quad). Vanilla only reads it.
+	@org.spongepowered.asm.mixin.Unique
+	private float[] visus$ones;
+
 	@Override
 	public void putBulkData(PoseStack.Pose matrixEntry, BakedQuad quad, float[] brightnesses, float red, float green,
 							float blue, int[] lights, int overlay, boolean useQuadColorData) {
@@ -35,8 +39,13 @@ public abstract class MixinBufferBuilder_SeparateAo extends DefaultedVertexConsu
 			this.brightnesses = brightnesses;
 			this.brightnessIndex = 0;
 
-			brightnesses = new float[brightnesses.length];
-			Arrays.fill(brightnesses, 1.0f);
+			float[] ones = this.visus$ones;
+			if (ones == null || ones.length != brightnesses.length) {
+				ones = new float[brightnesses.length];
+				Arrays.fill(ones, 1.0f);
+				this.visus$ones = ones;
+			}
+			brightnesses = ones;
 		}
 
 		super.putBulkData(matrixEntry, quad, brightnesses, red, green, blue, lights, overlay, useQuadColorData);

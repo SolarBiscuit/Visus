@@ -600,6 +600,10 @@ public class ShadowRenderer {
 			}
 
 			compositeRenderer.renderAll();
+			// Visus 0.9.7: shadowcomp leaves its own framebuffer and shadow-resolution viewport; put back the main target
+			// state set just above, which the rest of renderLevel expects.
+			client.getMainRenderTarget().bindWrite(false);
+			RenderSystem.viewport(0, 0, client.getMainRenderTarget().width, client.getMainRenderTarget().height);
 
 			levelRenderer.setRenderBuffers(playerBuffers);
 

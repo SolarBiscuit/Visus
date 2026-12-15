@@ -169,7 +169,7 @@ dependencies {
 
 // T0 on the other supported JDKs (docs/VISUS-ARCHITECTURE.md A§6): gradlew test -PtestJdk=21 (or 25). The classes are
 // still compiled with --release 17; only the test JVM changes. 21 and 25 run with the flags RatPack runs with (ZGC;
-// on 25 also compact object headers and the native-access/Unsafe flags). tools/jdk-matrix.sh runs all three.
+// on 25 also compact object headers and the native-access/Unsafe flags). docs/Testing/Scripts/jdk-matrix.sh (local) runs all three.
 def testJdk = (project.findProperty('testJdk') ?: '17').toString().toInteger()
 test {
 	useJUnitPlatform()
@@ -257,7 +257,7 @@ publishing {
 
 def visusJavaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
 
-// T2: every member that RatPack dependents link against must still exist (abi/abi-freeze.txt, from tools/abi).
+// T2: every member that RatPack dependents link against must still exist (abi/abi-freeze.txt, from buildtools/abi).
 tasks.register('abiCheck', Exec) {
 	group = 'verification'
 	description = 'Checks the remapped jar against abi/abi-freeze.txt'
@@ -267,7 +267,7 @@ tasks.register('abiCheck', Exec) {
 	outputs.file(layout.buildDirectory.file('reports/abi-check.txt'))
 	doFirst { layout.buildDirectory.dir('reports').get().asFile.mkdirs() }
 	executable = visusJavaLauncher.get().executablePath.asFile
-	args 'tools/abi/AbiCensus.java', 'check', 'abi/abi-freeze.txt', remapJar.archiveFile.get().asFile.absolutePath,
+	args 'buildtools/abi/AbiCensus.java', 'check', 'abi/abi-freeze.txt', remapJar.archiveFile.get().asFile.absolutePath,
 			layout.buildDirectory.file('reports/abi-check.txt').get().asFile.absolutePath
 }
 
@@ -322,7 +322,7 @@ tasks.register('checkApiBoundary') {
 // T2 for the other direction (0.6.1): every compat mixin that targets Embeddium-family internals must still match each
 // fork Visus supports. Always checks the Embeddium build Visus compiles against; also every jar in
 // referencemods/sodium-forks/ (Xenon, Emberbium, ...) and any listed in -PsodiumJars=a.jar,b.jar (comma separated,
-// since ':' and ';' can be part of a path). Mixins applied to one fork shape only are listed in tools/abi/mixin-gates.txt.
+// since ':' and ';' can be part of a path). Mixins applied to one fork shape only are listed in buildtools/abi/mixin-gates.txt.
 tasks.register('mixinTargetCheck', Exec) {
 	group = 'verification'
 	description = 'Checks the Sodium-compat mixins against each supported Embeddium-family jar'
@@ -333,12 +333,15 @@ tasks.register('mixinTargetCheck', Exec) {
 	def extra = (project.findProperty('sodiumJars') ?: '').toString().split(',').findAll { !it.isBlank() }.collect { file(it.trim()) }
 	def report = layout.buildDirectory.file('reports/mixin-target-check.txt')
 	inputs.dir(classesDir)
-	inputs.file('tools/abi/mixin-gates.txt')
+	inputs.file('buildtools/abi/mixin-gates.txt')
+	// Visus 0.9.7: the fork jars are inputs, so adding one re-runs the check.
+	if (forkDir.isDirectory()) inputs.dir(forkDir)
+	inputs.files(extra)
 	outputs.file(report)
 	doFirst {
 		layout.buildDirectory.dir('reports').get().asFile.mkdirs()
 		def jars = devJar.files.findAll { it.name.startsWith('embeddium') } + (forkDir.isDirectory() ? (forkDir.listFiles().findAll { it.name.endsWith('.jar') }.sort()) : []) + extra
-		args(['tools/abi/AbiCensus.java', 'mixins', classesDir.get().asFile.absolutePath, file('tools/abi/mixin-gates.txt').absolutePath,
+		args(['buildtools/abi/AbiCensus.java', 'mixins', classesDir.get().asFile.absolutePath, file('buildtools/abi/mixin-gates.txt').absolutePath,
 			report.get().asFile.absolutePath] + jars.collect { it.absolutePath })
 	}
 	executable = visusJavaLauncher.get().executablePath.asFile

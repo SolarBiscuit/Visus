@@ -3,7 +3,7 @@
 The rule: transformed GLSL must be identical to Oculus 1.8.0 unless the difference is listed here.
 
 **Format:** one line per program file, with its name taken from `patched_shaders/` and the leading counter
-removed. Read by `tools/golden/diff_dumps.py --allow golden/CHANGES.md`.
+removed. Read by `docs/Testing/Scripts/golden/diff_dumps.py --allow golden/CHANGES.md`.
 
 ```
 ALLOW <program-file-name> <release> <reason>
@@ -41,3 +41,9 @@ These are Visus's own internal programs. They are not pack programs, so `patched
     `iris_EntityInfoGS`, which did not link).
   These programs failed to compile or link before; programs without those stages are unchanged. Determinism manifest:
   `vanilla_entity_geometry`, `vanilla_entity_tessellation` and `vanilla_entity_tess_geometry` changed, nothing else.
+
+## 0.9.7 (unreleased, 2026-12-14): core-profile Distant Horizons programs
+- `TransformPatcher`: DH terrain and generic programs written as `#version 150` or later, or with the `core` profile,
+  take the DH transforms in the core branch too. They failed with "Unknown patch type" before, so there was no output
+  to compare. Programs that transformed before are unchanged.
+- Determinism manifest: `dh_terrain_core` and `dh_generic_core` added; every existing line is identical.

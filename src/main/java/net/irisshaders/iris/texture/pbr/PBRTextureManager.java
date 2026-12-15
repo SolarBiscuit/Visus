@@ -128,7 +128,24 @@ public class PBRTextureManager {
 		PBRTextureHolder holder = holders.remove(id);
 		if (holder != null) {
 			closeHolder(holder);
+			// The holder's GL ids are free for reuse now.
+			parametersConfigured.clear();
 		}
+	}
+
+	// Visus 0.10.0: PBR textures whose sampling parameters the current texture format has already set. The setup asked
+	// GL for the filter and set two parameters on every texture bind in the world; it is now done once per texture.
+	// Render thread only. Cleared when holders close (ids can be reused) and when the format changes.
+	private final it.unimi.dsi.fastutil.ints.IntOpenHashSet parametersConfigured = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
+	private Object parametersConfiguredFor;
+
+	/** True the first time a texture id is seen for this texture format (then the caller sets it up). */
+	public boolean visus$needsParameterSetup(Object textureFormat, int textureId) {
+		if (parametersConfiguredFor != textureFormat) {
+			parametersConfigured.clear();
+			parametersConfiguredFor = textureFormat;
+		}
+		return parametersConfigured.add(textureId);
 	}
 
 	public void dumpTextures(Path path) {
@@ -157,6 +174,7 @@ public class PBRTextureManager {
 			}
 		}
 		holders.clear();
+		parametersConfigured.clear();
 	}
 
 	public void close() {

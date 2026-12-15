@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * Visus T0: the GLSL transform is a pure function of its input. Every patch family runs over a fixed corpus; each
  * output is transformed twice (memory cache cleared in between) and must not change, and its SHA-256 must match the
- * checked-in manifest {@code determinism/manifest.sha256}. tools/jdk-matrix.sh runs this on JDK 17, 21 and 25, so the
+ * checked-in manifest {@code determinism/manifest.sha256}. docs/Testing/Scripts/jdk-matrix.sh runs this on JDK 17, 21 and 25, so the
  * manifest also proves the output is the same on every supported JDK.
  * <p>
  * An intended change to transformed GLSL is listed in golden/CHANGES.md, and the new manifest (written to
@@ -104,6 +104,12 @@ class TransformDeterminismTest {
 		cases.add(new Case("dh_terrain", () -> TransformPatcher.patchDHTerrain("d", tv, null, null, null, tf,
 			textureMap())));
 		cases.add(new Case("dh_generic", () -> TransformPatcher.patchDHGeneric("g", gv, null, null, null, gf,
+			textureMap())));
+		// Visus 0.9.7: a core-profile DH program (it failed with "Unknown patch type" before).
+		String dv = corpus("dh_core.vsh"), df = corpus("dh_core.fsh");
+		cases.add(new Case("dh_terrain_core", () -> TransformPatcher.patchDHTerrain("dc", dv, null, null, null, df,
+			textureMap())));
+		cases.add(new Case("dh_generic_core", () -> TransformPatcher.patchDHGeneric("gc", dv, null, null, null, df,
 			textureMap())));
 		cases.add(new Case("compute", () -> Map.of(PatchShaderType.COMPUTE,
 			TransformPatcher.patchCompute("x", cs, TextureStage.COMPOSITE_AND_FINAL, textureMap()))));

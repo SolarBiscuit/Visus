@@ -20,7 +20,8 @@ public class FloatCachedUniform extends CachedUniform {
 	protected boolean doUpdate() {
 		float prev = this.cached;
 		this.cached = this.supplier.getAsFloat();
-		return prev != cached;
+		// Visus 0.10.0: compare bits, so 0.0 -> -0.0 counts as a change and a steady NaN does not.
+		return Float.floatToRawIntBits(prev) != Float.floatToRawIntBits(cached);
 	}
 
 	@Override

@@ -146,6 +146,8 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
 	}
 
+	private static final int[] VISUS_INTENSITY_SWIZZLE = {GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED};
+
 	@Override
 	public void apply() {
 		CapturedRenderingState.INSTANCE.setCurrentAlphaTest(alphaTest);
@@ -157,8 +159,9 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		ProgramManager.glUseProgram(this.getId());
 
 		if (intensitySwizzle) {
+			// Visus 0.10.0: a constant array (it was allocated on every draw). LWJGL copies it to the stack for the call.
 			IrisRenderSystem.texParameteriv(RenderSystem.getShaderTexture(0), TextureType.TEXTURE_2D.getGlType(), ARBTextureSwizzle.GL_TEXTURE_SWIZZLE_RGBA,
-				new int[]{GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED, GL30C.GL_RED});
+				VISUS_INTENSITY_SWIZZLE);
 		}
 
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.ALBEDO_TEXTURE_UNIT, RenderSystem.getShaderTexture(0));

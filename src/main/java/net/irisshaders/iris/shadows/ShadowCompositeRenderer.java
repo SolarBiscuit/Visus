@@ -163,12 +163,14 @@ public class ShadowCompositeRenderer {
 		IrisRenderSystem.texParameteri(texture, GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, target.getInternalFormat().getPixelFormat().isInteger() ? GL20C.GL_NEAREST_MIPMAP_NEAREST : GL20C.GL_LINEAR_MIPMAP_LINEAR);
 	}
 
-	private static void resetRenderTarget(RenderTarget target) {
+	private static void resetRenderTarget(RenderTarget target, boolean nearest) {
 		// Resets the sampling mode of the given render target and then unbinds it to prevent accidental sampling of it
 		// elsewhere.
 
 		int filter = GL20C.GL_LINEAR;
-		if (target.getInternalFormat().getPixelFormat().isInteger()) {
+		// Visus 0.9.7: keep a pack's shadowcolorNNearest. The reset set every target back to linear after the first
+		// shadowcomp frame (unnoticed while the nearest directives were never read, before 0.9.5).
+		if (nearest || target.getInternalFormat().getPixelFormat().isInteger()) {
 			filter = GL20C.GL_NEAREST;
 		}
 
@@ -181,6 +183,9 @@ public class ShadowCompositeRenderer {
 	}
 
 	public void renderAll() {
+		// Visus 0.10.0: geometry before this batch is not tracked, so its first pass takes the barrier; after it, assume
+		// writes again for whatever runs next.
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 		RenderSystem.disableBlend();
 
 		FullScreenQuadRenderer.INSTANCE.begin();
@@ -238,11 +243,13 @@ public class ShadowCompositeRenderer {
 		for (int i = 0; i < renderTargets.getRenderTargetCount(); i++) {
 			// Reset mipmapping states at the end of the frame.
 			if (renderTargets.get(i) != null) {
-				resetRenderTarget(renderTargets.get(i));
+				resetRenderTarget(renderTargets.get(i), renderTargets.isColorNearest(i));
 			}
 		}
 
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
+
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 	}
 
 	// TODO: Don't just copy this from DeferredWorldRenderingPipeline

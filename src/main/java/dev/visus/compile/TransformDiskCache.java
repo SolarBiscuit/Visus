@@ -109,7 +109,8 @@ public final class TransformDiskCache {
 		StringBuilder sb = new StringBuilder(256);
 		sb.append(p.getClass().getSimpleName()).append('|').append(p.patch)
 			.append("|ao=").append(p.visus$separateAo()).append("|debug=").append(p.visus$debugOptions())
-			.append("|stage=").append(p.getTextureStage()).append("|alpha=").append(p.getAlphaTest());
+			.append("|stage=").append(p.getTextureStage()).append("|alpha=").append(p.getAlphaTest())
+			.append(p.getAlphaTest() == net.irisshaders.iris.gl.blending.AlphaTests.VERTEX_ALPHA ? "|vertexAlpha" : "");
 		if (p instanceof GeometryInfoParameters g) {
 			sb.append("|geom=").append(g.hasGeometry).append("|tess=").append(g.hasTesselation);
 		}

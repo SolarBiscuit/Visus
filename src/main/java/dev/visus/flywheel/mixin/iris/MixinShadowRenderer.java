@@ -50,7 +50,10 @@ public abstract class MixinShadowRenderer {
 
     @Inject(method = "renderShadows",at = @At("HEAD"), remap = false)
     private void injectRenderShadow(LevelRendererAccessor levelRendererAccessor, Camera camera, CallbackInfo ci){
-        if (shouldRenderBlockEntities){
+        // Visus 0.9.7: not when renderShadows returns early (shadow distance 0). TAIL does not run on that return, so
+        // the flag stayed set and every later main-pass frame rendered as if in the shadow pass.
+        if (shouldRenderBlockEntities
+            && net.irisshaders.iris.gui.option.IrisVideoSettings.getOverriddenShadowDistance(net.irisshaders.iris.gui.option.IrisVideoSettings.shadowDistance) != 0){
             RenderLayerEventStateManager.setRenderingShadow(true);
         }
     }

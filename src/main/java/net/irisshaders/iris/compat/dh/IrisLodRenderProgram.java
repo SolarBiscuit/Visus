@@ -216,16 +216,20 @@ public class IrisLodRenderProgram {
 		GL43C.glDeleteProgram(id);
 	}
 
+	private final Matrix4f visus$scratch = new Matrix4f();
+	private final Matrix3f visus$normal = new Matrix3f();
+
 	public void fillUniformData(Matrix4fc projection, Matrix4fc modelView, int worldYOffset, float partialTicks) {
 		GL43C.glUseProgram(id);
 
 		Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.LIGHTMAP_TEXTURE_UNIT, RenderSystem.getShaderTexture(2));
 		setUniform(modelViewUniform, modelView);
-		setUniform(modelViewInverseUniform, modelView.invert(new Matrix4f()));
+		// Visus 0.10.0: scratch matrices instead of four allocations per call. Same JOML operations, same values.
+		setUniform(modelViewInverseUniform, modelView.invert(visus$scratch));
 		setUniform(projectionUniform, projection);
-		setUniform(projectionInverseUniform, projection.invert(new Matrix4f()));
-		setUniform(normalMatrix3fUniform, new Matrix4f(modelView).invert().transpose3x3(new Matrix3f()));
+		setUniform(projectionInverseUniform, projection.invert(visus$scratch));
+		setUniform(normalMatrix3fUniform, modelView.invert(visus$scratch).transpose3x3(visus$normal));
 
 		setUniform(mircoOffsetUniform, 0.01f); // 0.01 block offset
 

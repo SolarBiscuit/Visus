@@ -3,7 +3,7 @@
   "minVersion": "0.8",
   "plugin": "net.irisshaders.iris.compat.pixelmon.mixin.OculusPixelmonCompatMixinPlugin",
   "package": "net.irisshaders.iris.compat.pixelmon.mixin",
-  "compatibilityLevel": "JAVA_8",
+  "compatibilityLevel": "JAVA_17",
   "client": [
     "MixinNormalizedFace"
   ],

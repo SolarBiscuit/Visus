@@ -84,6 +84,11 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 	}
 
 	private void addPlane(Vector4f plane) {
+		// Visus 0.9.5: guard. A frustum with cube adjacency reaches at most 12 planes; a plane past the limit is dropped,
+		// which only culls less (each plane can only remove geometry).
+		if (planeCount >= MAX_CLIPPING_PLANES) {
+			return;
+		}
 		planes[planeCount] = plane;
 		planeCount += 1;
 	}
@@ -188,6 +193,12 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 
 		// vector along the intersection of the two planes
 		Vector3f intersection = cross(backPlaneNormal, frontPlaneNormal);
+
+		// Visus 0.9.5: parallel planes have no line of intersection (the point below would be NaN). Skipping the edge
+		// plane only culls less.
+		if (lengthSquared(intersection) < 1.0e-12F) {
+			return;
+		}
 
 		// compute edge plane normal, we want the normal vector of the edge plane
 		// to always be perpendicular to the shadow light vector (since that's

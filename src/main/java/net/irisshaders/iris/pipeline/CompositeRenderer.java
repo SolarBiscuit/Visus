@@ -226,6 +226,9 @@ public class CompositeRenderer {
 	}
 
 	public void renderAll() {
+		// Visus 0.10.0: geometry before this batch is not tracked, so its first pass takes the barrier; after it, assume
+		// writes again for whatever runs next.
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 		RenderSystem.disableBlend();
 
 		FullScreenQuadRenderer.INSTANCE.begin();
@@ -302,6 +305,8 @@ public class CompositeRenderer {
 		}
 
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
+
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 	}
 
 	// TODO: Don't just copy this from DeferredWorldRenderingPipeline

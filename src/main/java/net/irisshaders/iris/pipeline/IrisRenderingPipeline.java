@@ -923,10 +923,15 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 			TextureFormat textureFormat = TextureFormatLoader.getFormat();
 			if (textureFormat != null) {
-				int previousBinding = GlStateManagerAccessor.getTEXTURES()[GlStateManagerAccessor.getActiveTexture()].binding;
-				textureFormat.setupTextureParameters(PBRType.NORMAL, pbrHolder.normalTexture());
-				textureFormat.setupTextureParameters(PBRType.SPECULAR, pbrHolder.specularTexture());
-				GlStateManager._bindTexture(previousBinding);
+				// Visus 0.10.0: once per texture and format (it ran, with a glGetTexParameteri, on every bind).
+				boolean normal = PBRTextureManager.INSTANCE.visus$needsParameterSetup(textureFormat, currentNormalTexture);
+				boolean specular = PBRTextureManager.INSTANCE.visus$needsParameterSetup(textureFormat, currentSpecularTexture);
+				if (normal || specular) {
+					int previousBinding = GlStateManagerAccessor.getTEXTURES()[GlStateManagerAccessor.getActiveTexture()].binding;
+					if (normal) textureFormat.setupTextureParameters(PBRType.NORMAL, pbrHolder.normalTexture());
+					if (specular) textureFormat.setupTextureParameters(PBRType.SPECULAR, pbrHolder.specularTexture());
+					GlStateManager._bindTexture(previousBinding);
+				}
 			}
 
 			PBRTextureManager.notifyPBRTexturesChanged();

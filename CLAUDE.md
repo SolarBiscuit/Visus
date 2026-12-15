@@ -3,7 +3,9 @@
 Start here, then read only what your task needs:
 - `docs/VISUS-ROADMAP.md`: the "Standing context" block, then the capsule for your release
 - `docs/VISUS-ARCHITECTURE.md`: only the sections (A§n) your capsule lists
-- `OculusRewriteDocs/`: raw AI research. Its verdicts are already in Architecture Appendix A; do not re-read it.
+- `docs/MOD-INCOMPATIBILITY.md`: blocked, superseded and conditional mods, with workarounds. Update it with any `mods.toml` guard.
+- `docs/Testing/TESTING.md`: how to test; then the runbook for your tier in `docs/Testing/Runbooks/` and the `LESSONS.md` entries it lists.
+- `docs/Research/README.md`: index of all research. Verdicts are in Architecture Appendix A, A.2 and A.3; do not re-read the research files.
 - `referencemods/`: the Oculus 1.8.0 jar and the add-on jars, used only for comparison and golden references
 
 ## Decisions (2026-11-06)
@@ -25,9 +27,12 @@ Start here, then read only what your task needs:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when the user asks.
 - Record every bump in `CHANGELOG.md` (`## x.y.z (date)`, with "Measured:" lines for performance work).
+- Then refresh the roadmap header: `python -I docs/Testing/Scripts/stats/update_stats.py`.
 
 ## Testing
-- Tiers T0–T5 and the runbook template are in the roadmap ("Test tiers").
+- Tiers T0–T5 are in the roadmap ("Test tiers") and A§9; the workflow, runbooks, scripts and lessons are in `docs/Testing/`.
+- Reuse a runbook before writing a new test; record any mistake that cost time in `docs/Testing/LESSONS.md` the same session.
+- Scripts: test, bench and doc scripts live in `docs/Testing/Scripts/` (local only); build inputs Gradle reads live in the tracked `buildtools/`.
 - Haiku 5.5: T0, T1, T2 and log triage.
 - Sonnet 5.5: T3, T4, T5 and fixes that come with a failing test.
 - Opus: transformer, IR, GL lifecycle, API design.

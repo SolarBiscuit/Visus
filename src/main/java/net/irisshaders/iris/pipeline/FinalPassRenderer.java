@@ -192,6 +192,9 @@ public class FinalPassRenderer {
 	}
 
 	public void renderFinalPass() {
+		// Visus 0.10.0: geometry before this batch is not tracked, so its first pass takes the barrier; after it, assume
+		// writes again for whatever runs next.
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 		RenderSystem.disableBlend();
 		RenderSystem.depthMask(false);
 
@@ -307,6 +310,8 @@ public class FinalPassRenderer {
 		}
 
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
+
+		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 	}
 
 	public void recalculateSwapPassSize() {

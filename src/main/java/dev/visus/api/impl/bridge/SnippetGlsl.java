@@ -14,6 +14,9 @@ import java.util.function.Predicate;
  * transformer injects the declarations and calls {@link #CALL} at the end of {@code _vert_init()}.
  */
 public final class SnippetGlsl {
+	// Visus 0.10.0: compiled once (String.replaceAll compiled it on every call).
+	private static final java.util.regex.Pattern NON_IDENTIFIER = java.util.regex.Pattern.compile("[^A-Za-z0-9_]");
+
 	/** The statement appended to {@code _vert_init()} when {@link Result#declarations()} is not empty. */
 	public static final String CALL = "visus_vertex_snippets();";
 
@@ -46,14 +49,12 @@ public final class SnippetGlsl {
 			return NONE;
 		}
 
-		Set<String> owners = new LinkedHashSet<>();
-		active.forEach(entry -> owners.add(entry.owner()));
-
+		// Visus 0.9.7: every registered block, in registration order. Only the snippet owners' blocks were declared,
+		// so a snippet reading another mod's block (Gale, Lumis or Torrente reading AtmospheraLib's AtmosFrame) did not
+		// compile. An unused block costs nothing in the linked program.
 		List<String> declarations = new ArrayList<>();
 		for (BridgeRegistry.Ubo ubo : ubos) {
-			if (owners.contains(ubo.owner())) {
-				declarations.add(ubo.declaration());
-			}
+			declarations.add(ubo.declaration());
 		}
 
 		StringBuilder dispatch = new StringBuilder("void visus_vertex_snippets() { uint visus_mesh = (a_PosId.w >> 3u) & 31u;");
@@ -73,6 +74,6 @@ public final class SnippetGlsl {
 	}
 
 	static String functionName(String owner, String id) {
-		return "visus_snippet_" + owner.replaceAll("[^A-Za-z0-9_]", "_") + "_" + id;
+		return "visus_snippet_" + NON_IDENTIFIER.matcher(owner).replaceAll("_") + "_" + id;
 	}
 }
