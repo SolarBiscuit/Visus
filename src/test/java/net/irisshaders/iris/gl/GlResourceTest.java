@@ -68,4 +68,46 @@ class GlResourceTest {
 		b.destroy();
 		assertEquals(before, GlResource.liveCount());
 	}
+
+	/**
+	 * V-41 (0.9.8): every real destroyInternal() deletes getGlId(). From 0.5.0 destroy() marked the resource released
+	 * first, so getGlId() threw inside destroyInternal(): no GL object was ever deleted, and ProgramBuilder.begin threw
+	 * on its first shader cleanup, so no shader pack could build a pipeline.
+	 */
+	static final class IdDeletingResource extends GlResource {
+		int deletedId = -1;
+
+		IdDeletingResource() {
+			super(42);
+		}
+
+		@Override
+		protected void destroyInternal() {
+			deletedId = getGlId();
+		}
+
+		int id() {
+			return getGlId();
+		}
+	}
+
+	@Test
+	void destroyInternalCanReadTheIdItDeletes() {
+		IdDeletingResource resource = new IdDeletingResource();
+
+		resource.destroy();
+
+		assertEquals(42, resource.deletedId);
+		assertThrows(IllegalStateException.class, resource::id);
+	}
+
+	@Test
+	void idStaysUnreadableAfterAFailedDelete() {
+		CountingResource resource = new CountingResource();
+		resource.failNextDelete = true;
+
+		assertThrows(IllegalStateException.class, resource::destroy);
+
+		assertThrows(IllegalStateException.class, resource::id);
+	}
 }

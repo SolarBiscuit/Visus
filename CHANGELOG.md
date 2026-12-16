@@ -5,6 +5,25 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.9.8 (2026-12-15) "Proof"
+The first in-game test of a shader pack since 0.5.0 found that no pack could build a pipeline.
+- **Shader packs load again (V-41).** Since 0.5.0, `GlResource.destroy()` marked a resource released before calling
+  `destroyInternal()`. Every `destroyInternal()` deletes `getGlId()`, which throws on a released resource.
+  - The first shader cleanup in `ProgramBuilder.begin` (`CenterDepthSampler`, the first program a pipeline builds)
+    threw. The failed-build cleanup then threw the same way, and Visus disabled shaders: "Failed to create shader
+    rendering pipeline". This happened on every pack.
+  - No GL object was ever deleted through `destroy()`, so with shaders off, every resource release also leaked its GL name.
+  - Fix: `getGlId()` is readable while `destroy()` runs. `destroy()` stays idempotent, and a failed delete is still not
+    retried, so the 0.5.0 protection against deleting a recycled GL name is unchanged.
+  - Why it was missed: `GlResourceTest`'s stub never read its id in `destroyInternal()`, and the TestClient sessions
+    since 0.5.0 ran with `enableShaders=false`.
+- **Repository:** test scripts moved from `tools/` to `docs/Testing/Scripts/` (local only). The two Gradle inputs are
+  now in `buildtools/abi/`. `golden/`, the AI review bundles and `CLAUDE.md` are no longer published.
+- **Tests:** 2 new T0 tests in `GlResourceTest`; `destroyInternalCanReadTheIdItDeletes` fails without the fix.
+- **Measured** (Windows host, RX 7900 XTX, clientbench; Oculus 1.8.0 dumps from 2026-11-06):
+  - 0.9.7, T1 on CU, Glimmer, MakeUp and Solas: FAIL. The pipeline was never built; only the 3 `.properties` files
+    were dumped.
+
 ## 0.9.7 (2026-12-14) "Ledger check"
 The rest of the research review's bug ledger (V-23…V-34), checked item by item against the source.
 - **Transformed GLSL changed** (`golden/CHANGES.md`): DH programs written as `#version 150` or later, or as `core`,

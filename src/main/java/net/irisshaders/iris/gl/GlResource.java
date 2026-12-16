@@ -6,6 +6,8 @@ public abstract class GlResource {
 
 	private final int id;
 	private boolean isValid;
+	// Visus 0.9.8 (V-41): true only while destroy() runs destroyInternal(), which reads the id through getGlId().
+	private boolean destroying;
 
 	protected GlResource(int id) {
 		this.id = id;
@@ -25,7 +27,12 @@ public abstract class GlResource {
 
 		isValid = false;
 		live--;
-		destroyInternal();
+		destroying = true;
+		try {
+			destroyInternal();
+		} finally {
+			destroying = false;
+		}
 	}
 
 	/** Visus (V-19): how many GlResource objects have been created and not yet destroyed. */
@@ -41,8 +48,14 @@ public abstract class GlResource {
 		}
 	}
 
+	/**
+	 * The GL name. Throws once the resource is destroyed, except inside {@link #destroyInternal()}: every
+	 * implementation deletes {@code getGlId()}, and the resource is already marked released at that point (V-41).
+	 */
 	protected int getGlId() {
-		assertValid();
+		if (!destroying) {
+			assertValid();
+		}
 
 		return id;
 	}
