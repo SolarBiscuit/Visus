@@ -5,6 +5,36 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.9.9 (2026-12-15) "Proof"
+- **NeoVoxy reaches shader packs under Visus again (V-42).** The Visus API was installed in the Visus mod constructor.
+  NeoVoxy looks for it earlier, on the render thread during client start-up, found nothing, logged "Visus is installed
+  but has not installed its API; NeoVoxy cannot reach shader packs" and left its LOD defines, uniforms and samplers
+  out of every pack. `Iris.onEarlyInitialize` now installs the API first; the mod constructor call stays as a fallback
+  and logs nothing the second time. The API itself is unchanged, so NeoVoxy needs no matching release.
+- **Testing time:** T1 runs are dump-only (clientbench `bench.py run --dump-only`: the game closes once the dump
+  settles, 3.3–4.4 min instead of ~6.5, and at once on a pipeline failure). References are reused while the new
+  `Scripts/golden/ref_check.py` finds the mod list unchanged. `docs/Testing/TESTING.md` gains a time budget per tier.
+  Measured: a 5-pack T1 costs ~36 min instead of ~50 (~72 instead of ~100 with fresh references); 3 of every ~7 min
+  per run is the GPU cooldown.
+- **Tests:** 1 new T0 test (`VisusApiImplInitTest`: `init()` twice, API reachable). The start-up order is checked in
+  game: NeoVoxy's error line is gone.
+- **Measured** (Windows host, RX 7900 XTX):
+  - 0.9.9, T1 against fresh Oculus 1.8.0 + irisflw 2.0.3 dumps on today's mod list (`oculus-<pack>-amd-dump-2`):
+    **PASS on all 5 packs** (Photon 458 files, CU 434, Glimmer 473, MakeUp 387, Solas 457). Only allowed
+    `*_sodium*` and `*_flw_pipeline_*` differences. NeoVoxy's "has not installed its API" line is gone in every run.
+  - 0.9.8, T1 against the 2026-11-06 Oculus dumps: every pack builds its pipeline (V-41 fixed). The remaining
+    differences on all 5 packs are LOD code (`vx*`, `combined*` projection and far plane, `renderDistance`, LOD fog),
+    which the packs only compile with NeoVoxy's defines, so V-42, not the transform.
+  - 0.9.9, T4 against Oculus 1.8.0 + irisflw 2.0.3, 3 alternating pairs per pack, Visus first, 2560x1440, render
+    thread busy 92–96 % in every run (CPU-bound). Visus is ahead in every pair. Runs with more than 30 % outside CPU are
+    left out (Oculus MakeUp pair 1 both times; its rerun's base scene was clean).
+    - MakeUp base: 106.5 vs 90.0 fps (**+18 %**), p50 8.40 vs 10.08 ms (−17 %), p99 17.97 vs 20.54 ms (−13 %).
+    - MakeUp overview: 95.9 vs 88.0 fps (**+9 %**, Oculus n=2), p50 9.39 vs 10.22 ms (−8 %), p99 17.72 vs 20.57 ms (−14 %).
+    - Photon base: 113.0 vs 104.0 fps (+9 %), p50 7.91 vs 8.73 ms, p99 17.37 vs 18.89 ms. Oculus pair 3 (89 fps) sets
+      most of this; without it, +2.5 %, inside the noise.
+    - Photon overview: 99.4 vs 90.4 fps (+10 %; +6 % without pair 3), p50 9.11 vs 9.99 ms, p99 16.96 vs 19.13 ms.
+    - This meets the T4 half of the 0.9.6 gate (MakeUp p50 ≥ 8 % or p99 ≥ 10 %); the T3 half is still open.
+
 ## 0.9.8 (2026-12-15) "Proof"
 The first in-game test of a shader pack since 0.5.0 found that no pack could build a pipeline.
 - **Shader packs load again (V-41).** Since 0.5.0, `GlResource.destroy()` marked a resource released before calling

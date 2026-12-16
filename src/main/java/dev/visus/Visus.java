@@ -38,8 +38,8 @@ public final class Visus {
 
 		LOGGER.info("Visus {} loaded (Oculus-compatible alias {})", version(MODID), version("oculus"));
 
-		// The public API (dev.visus:visus-api): installed now, so mods ordered after "visus" find it in their
-		// constructors. Oculus's own code reaches it on first use either way.
+		// The public API (dev.visus:visus-api): normally already installed by Iris.onEarlyInitialize (V-42); this call
+		// covers a start-up where that hook did not run.
 		dev.visus.api.impl.VisusApiImpl.init();
 
 		// /visus cache clear

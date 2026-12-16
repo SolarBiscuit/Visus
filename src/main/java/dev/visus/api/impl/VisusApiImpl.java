@@ -47,9 +47,18 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 		registry.register(new DhLodAdapter(new DhSource()));
 	}
 
-	/** Forces installation; called from the Visus mod constructor, before other mods are constructed after it. */
-	public static void init() {
-		Visus.LOGGER.info("Visus API revision {} installed", REVISION);
+	private static boolean announced;
+
+	/**
+	 * Forces installation. Called from {@code Iris.onEarlyInitialize} (Visus 0.9.9, V-42), which runs on the render
+	 * thread before mods are constructed and before mods such as NeoVoxy look for the API during client start-up, and
+	 * again from the Visus mod constructor. Installing happens once, in the static initialiser; only the first call logs.
+	 */
+	public static synchronized void init() {
+		if (!announced) {
+			announced = true;
+			Visus.LOGGER.info("Visus API revision {} installed", REVISION);
+		}
 	}
 
 	LodRegistry registry() {
