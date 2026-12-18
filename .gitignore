@@ -51,6 +51,8 @@ runs/
 # raw research all live in docs/ on the maintainer's machine. The README images
 # are in .github/readme/.
 /docs/
+# commit messages are drafted locally before each commit; never published, wherever the file sits
+COMMIT-LOG.md
 
 # ---- Office documents (research notes) -----------------------------------------
 *.odt

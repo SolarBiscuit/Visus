@@ -34,6 +34,28 @@ Versioning:
       most of this; without it, +2.5 %, inside the noise.
     - Photon overview: 99.4 vs 90.4 fps (+10 %; +6 % without pair 3), p50 9.11 vs 9.99 ms, p99 16.96 vs 19.13 ms.
     - This meets the T4 half of the 0.9.6 gate (MakeUp p50 ≥ 8 % or p99 ≥ 10 %); the T3 half is still open.
+  - 0.9.9, T3 + T5 (`t5.py --plan release`, one launch per side) against a fresh Oculus 1.8.0 + irisflw 2.0.3
+    reference on today's mod list (`oculus-t5-release-amd-1`):
+    - **T5 PASS** (s1, s3, s4, s5, s6, s9): 45 error kinds on both sides, none new.
+    - **T3 PASS** on 30 shot pairs: the static subjects (s3; sign text, banner, chest and bell in sun shadow under
+      Photon and under CU) differ by 0.16–0.97 % of the subject cells, against a 1 % limit. Rain, clouds, the nest
+      phases and s6 differ only by particles, enchantment glint and armor-swap timing (checked by eye).
+    - With T4 above, this meets the 0.9.6 gate for Photon and CU, so the barrier stays. Shadow colour filtering and
+      shadowcomp packs are still owed.
+  - 0.9.9, reload storm (`t5.py --plan storm`, `visus099-t5-storm-amd-1`): 48 reloads (20 at 2 s during a flight
+    over unloaded terrain, 2 with the shader screen open, 20 at 10 s, 6 MakeUp/Photon switches) built 48 pipelines
+    with no crash, no LWJGL leak lines and no `Unsafe` warning from Visus. The NMT snapshots were not written (a
+    harness bug, now fixed), so the native-memory half is still to run.
+  - 0.9.9, storm rerun (2026-12-17): reloads 48/48 and no leak lines again. NMT, baseline to end: committed memory
+    outside the heap −35 MB, but the **Other** category (direct ByteBuffers, `Unsafe`) **+19 MB** (~740 KB per
+    reload), hidden in the total by GC, compiler and code-cache shrinkage. No GC was forced before the snapshots, so
+    uncollected direct buffers are not ruled out. Verdict **CHECK**; the next storm forces a GC and takes a middle
+    snapshot.
+  - 0.9.9, storm with a forced GC before each snapshot (2026-12-17, `visus099-t5-storm-gc-amd-1`): **native
+    lifecycle PASS**. Other −179 KB after the 20 slow reloads and −136 KB after the 6 switches, so the +19 MB above
+    was direct buffers waiting for a collection, not a leak. Committed memory outside the heap −34 MB (mid) and
+    −13 MB (end). Metaspace +0.9 / +1.6 MB, from classes loaded on the first switch to MakeUp. 48 pipelines for 48
+    reloads, no LWJGL leak lines, no `Unsafe` warning from Visus.
 
 ## 0.9.8 (2026-12-15) "Proof"
 The first in-game test of a shader pack since 0.5.0 found that no pack could build a pipeline.
