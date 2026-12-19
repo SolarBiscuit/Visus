@@ -6,10 +6,13 @@ import kroppeb.stareval.function.FunctionReturn;
 import kroppeb.stareval.function.Type;
 import kroppeb.stareval.parser.Parser;
 import kroppeb.stareval.resolver.ExpressionResolver;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * Custom-uniform expression functions (Visus 0.9.5 and 0.9.7): variadic min/max read every argument, the variadic if
@@ -62,5 +65,25 @@ class IrisFunctionsTest {
 		Vector3f n = (Vector3f) eval(VectorType.VEC3,
 			"subtract(negate(vec3(1.0, 2.0, 3.0)), negate(vec3(10.0, 20.0, 30.0)))").objectReturn;
 		assertEquals(new Vector3f(9.0f, 18.0f, 27.0f), n);
+	}
+
+	@Test
+	void vectorConstructorsReuseOneResultPerCallSite() throws Exception {
+		// Visus 0.10.0: vec2/vec3/vec4 write into a vector owned by their call site instead of a new one per evaluation.
+		ExpressionResolver resolver = new ExpressionResolver(IrisFunctions.functions, name -> null);
+		Expression expression = resolver.resolveExpression(VectorType.VEC4, Parser.parse("vec4(1.0, 2.0, 3.0, 4.0)", IrisOptions.options));
+		FunctionReturn first = new FunctionReturn();
+		expression.evaluateTo(NO_VARIABLES, first);
+		Object firstVector = first.objectReturn;
+		FunctionReturn second = new FunctionReturn();
+		expression.evaluateTo(NO_VARIABLES, second);
+		assertSame(firstVector, second.objectReturn);
+		assertEquals(new Vector4f(1.0f, 2.0f, 3.0f, 4.0f), second.objectReturn);
+
+		// Two call sites in one expression still get two vectors.
+		Vector2f sum = (Vector2f) eval(VectorType.VEC2, "add(vec2(1.0, 2.0), vec2(10.0, 20.0))").objectReturn;
+		assertEquals(new Vector2f(11.0f, 22.0f), sum);
+		Vector4f sum4 = (Vector4f) eval(VectorType.VEC4, "add(vec4(1.0, 2.0, 3.0, 4.0), vec4(1.0, 1.0, 1.0, 1.0))").objectReturn;
+		assertEquals(new Vector4f(2.0f, 3.0f, 4.0f, 5.0f), sum4);
 	}
 }

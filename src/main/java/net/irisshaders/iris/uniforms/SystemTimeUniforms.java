@@ -74,9 +74,9 @@ public final class SystemTimeUniforms {
 		private float frameTimeCounter;
 		private float lastFrameTime;
 
-		// Disabling this because OptionalLong provides a nice wrapper around (boolean valid, long value)
-		@SuppressWarnings("OptionalUsedAsFieldOrParameterType")
-		private OptionalLong lastStartTime;
+		// Visus 0.10.0: a primitive and a flag instead of an OptionalLong rebuilt every frame.
+		private long lastStartTime;
+		private boolean hasLastStartTime;
 
 		public Timer() {
 			reset();
@@ -85,7 +85,7 @@ public final class SystemTimeUniforms {
 		public void beginFrame(long frameStartTime) {
 			// Track how much time passed since the last time we began rendering a frame.
 			// If this is the first frame, then use a value of 0.
-			long diffNs = frameStartTime - lastStartTime.orElse(frameStartTime);
+			long diffNs = hasLastStartTime ? frameStartTime - lastStartTime : 0L;
 			// Convert to milliseconds
 			long diffMs = (diffNs / 1000) / 1000;
 
@@ -102,7 +102,8 @@ public final class SystemTimeUniforms {
 			}
 
 			// Finally, update the "last start time" value.
-			lastStartTime = OptionalLong.of(frameStartTime);
+			lastStartTime = frameStartTime;
+			hasLastStartTime = true;
 		}
 
 		public float getFrameTimeCounter() {
@@ -116,7 +117,8 @@ public final class SystemTimeUniforms {
 		public void reset() {
 			frameTimeCounter = 0.0F;
 			lastFrameTime = 0.0F;
-			lastStartTime = OptionalLong.empty();
+			lastStartTime = 0L;
+			hasLastStartTime = false;
 		}
 	}
 }

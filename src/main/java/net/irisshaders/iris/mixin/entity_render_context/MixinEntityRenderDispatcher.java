@@ -10,8 +10,6 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.ZombieVillager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +25,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(EntityRenderDispatcher.class)
 public class MixinEntityRenderDispatcher {
+	@org.spongepowered.asm.mixin.Unique
+	private static final NamespacedId VISUS$ZOMBIE_VILLAGER_CONVERTING = new NamespacedId("minecraft", "zombie_villager_converting");
+
 	// Inject after MatrixStack#push since at this point we know that most cancellation checks have already passed.
 	@ModifyVariable(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER),
 		allow = 1, require = 1)
@@ -44,11 +45,11 @@ public class MixinEntityRenderDispatcher {
 
 		int intId;
 
+		// Visus 0.10.0 (V-35): a constant id and a per-type cache instead of a NamespacedId per render.
 		if (entity instanceof ZombieVillager zombie && zombie.isConverting() && WorldRenderingSettings.INSTANCE.hasVillagerConversionId()) {
-			intId = entityIds.applyAsInt(new NamespacedId("minecraft", "zombie_villager_converting"));
+			intId = entityIds.applyAsInt(VISUS$ZOMBIE_VILLAGER_CONVERTING);
 		} else {
-			ResourceLocation entityId = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
-			intId = entityIds.applyAsInt(new NamespacedId(entityId.getNamespace(), entityId.getPath()));
+			intId = dev.visus.render.RenderIds.entity(entityIds, entity.getType());
 		}
 
 		CapturedRenderingState.INSTANCE.setCurrentEntity(intId);

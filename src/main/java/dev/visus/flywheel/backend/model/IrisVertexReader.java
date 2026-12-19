@@ -7,7 +7,6 @@ import dev.engine_room.flywheel.api.vertex.VertexList;
 import dev.engine_room.flywheel.lib.math.DataPacker;
 import net.irisshaders.iris.vertices.IrisVertexFormats;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import org.joml.Vector2i;
 import org.lwjgl.system.MemoryUtil;
 import dev.visus.flywheel.IrisFlw;
 
@@ -91,10 +90,13 @@ public class IrisVertexReader implements VertexList {
         return DataPacker.unpackNormI8(MemoryUtil.memGetByte(this.ptr + (long)index * STRIDE + 30L));
     }
 
-    public Vector2i mcEntity(int index) {
-        var renderEntity = MemoryUtil.memGetShort(this.ptr + (long)index * STRIDE + 32L);
-        var renderedBlockEntity = MemoryUtil.memGetShort(this.ptr + (long)index * STRIDE + 34L);
-        return new Vector2i(renderEntity, renderedBlockEntity);
+    // Visus 0.10.0 (V-40): two primitive reads instead of a Vector2i per vertex (a burst at every mesh bake).
+    public short mcEntityX(int index) {
+        return MemoryUtil.memGetShort(this.ptr + (long)index * STRIDE + 32L);
+    }
+
+    public short mcEntityY(int index) {
+        return MemoryUtil.memGetShort(this.ptr + (long)index * STRIDE + 34L);
     }
 
     public float midU(int index) {

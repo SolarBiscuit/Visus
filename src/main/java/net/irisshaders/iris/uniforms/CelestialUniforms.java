@@ -94,6 +94,8 @@ public final class CelestialUniforms {
 	 */
 	private static final Quaternionfc Y_MINUS_90 = Axis.YP.rotationDegrees(-90.0F);
 	private static final Frame FRAME = new Frame();
+	private static final Matrix4fc IDENTITY = new Matrix4f();
+	private final Frame worldSpaceScratch = new Frame();
 
 	static final class Frame {
 		final Vector4f sun = new Vector4f();
@@ -150,6 +152,14 @@ public final class CelestialUniforms {
 
 	public Vector4f getShadowLightPositionInWorldSpace() {
 		return isDay() ? getCelestialPositionInWorldSpace(100.0F) : getCelestialPositionInWorldSpace(-100.0F);
+	}
+
+	/**
+	 * Visus 0.10.0: {@link #getShadowLightPositionInWorldSpace()} written into {@code dst}, for the shadow frustum
+	 * built every frame. The same rotations from the identity, so the result is bit-identical. Render thread only.
+	 */
+	public Vector4f getShadowLightPositionInWorldSpace(Vector4f dst) {
+		return celestialPosition(IDENTITY, sunPathRotation, getSkyAngle(), isDay() ? 100.0F : -100.0F, worldSpaceScratch, dst);
 	}
 
 	private Vector4f getCelestialPositionInWorldSpace(float y) {

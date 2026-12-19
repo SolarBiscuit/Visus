@@ -174,6 +174,9 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private WorldRenderingPhase overridePhase = null;
 	private WorldRenderingPhase phase = WorldRenderingPhase.NONE;
 	private ImmutableList<ClearPass> clearPassesFull;
+	// Visus 0.10.0: clear colours, reused every frame instead of a new Vector4f per beginLevelRendering.
+	private static final Vector4f EMPTY_CLEAR_COLOR = new Vector4f(1.0F);
+	private final Vector4f clearFogColor = new Vector4f();
 	private ImmutableList<ClearPass> clearPasses;
 	private ImmutableList<ClearPass> shadowClearPasses;
 	private ImmutableList<ClearPass> shadowClearPassesFull;
@@ -519,9 +522,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 					// NB: The alpha value must be 1.0 here, or else you will get a bunch of bugs. Sildur's Vibrant Shaders
 					//     will give you pink reflections and other weirdness if this is zero.
-					Vector4f fogColor = new Vector4f((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
+					Vector4f fogColor = clearFogColor.set((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
 
-					clearPassesFull.forEach(clearPass -> clearPass.execute(fogColor));
+					for (int i = 0, n = clearPassesFull.size(); i < n; i++) {
+						clearPassesFull.get(i).execute(fogColor);
+					}
 				}
 				program.use();
 				program.dispatch(1, 1);
@@ -946,7 +951,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		// Make sure we're using texture unit 0 for this.
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
-		Vector4f emptyClearColor = new Vector4f(1.0F);
+		// Visus 0.10.0: constant, read only by ClearPass.execute.
+		Vector4f emptyClearColor = EMPTY_CLEAR_COLOR;
 
 
 		for (GlImage image : clearImages) {
@@ -1048,10 +1054,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		// NB: The alpha value must be 1.0 here, or else you will get a bunch of bugs. Sildur's Vibrant Shaders
 		//     will give you pink reflections and other weirdness if this is zero.
-		Vector4f fogColor = new Vector4f((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
+		// Visus 0.10.0: one reused vector; ClearPass.execute only reads it.
+		Vector4f fogColor = clearFogColor.set((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
 
-		for (ClearPass clearPass : passes) {
-			clearPass.execute(fogColor);
+		for (int i = 0, n = passes.size(); i < n; i++) {
+			passes.get(i).execute(fogColor);
 		}
 
 		// Make sure to switch back to the main framebuffer. If we forget to do this then our alt buffers might be

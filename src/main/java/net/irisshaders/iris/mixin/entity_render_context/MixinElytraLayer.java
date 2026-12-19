@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.ElytraLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.PlayerModelPart;
@@ -42,9 +41,8 @@ public abstract class MixinElytraLayer<T extends LivingEntity, M extends EntityM
 			return;
 		}
 
-		ResourceLocation location = BuiltInRegistries.ITEM.getKey(Items.ELYTRA);
-
-		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(WorldRenderingSettings.INSTANCE.getItemIds().applyAsInt(new NamespacedId(location.getNamespace(), location.getPath())));
+		// Visus 0.10.0 (V-35): cached instead of a NamespacedId per render.
+		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(dev.visus.render.RenderIds.item(WorldRenderingSettings.INSTANCE.getItemIds(), Items.ELYTRA));
 	}
 
 	@Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V", at = @At(value = "RETURN"))

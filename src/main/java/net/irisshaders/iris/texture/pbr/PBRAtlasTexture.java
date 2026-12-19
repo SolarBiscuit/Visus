@@ -178,8 +178,9 @@ public class PBRAtlasTexture extends AbstractTexture implements PBRDumpable {
 
 	public void cycleAnimationFrames() {
 		bind();
-		for (TextureAtlasSprite.Ticker ticker : animatedTextures) {
-			ticker.tickAndUpload();
+		// Visus 0.10.0: indexed, so no iterator per tick. The upload count (vanilla bottleneck #12) is left to 0.13.0.
+		for (int i = 0, n = animatedTextures.size(); i < n; i++) {
+			animatedTextures.get(i).tickAndUpload();
 		}
 	}
 

@@ -229,12 +229,17 @@ public class CompositeRenderer {
 		// Visus 0.10.0: geometry before this batch is not tracked, so its first pass takes the barrier; after it, assume
 		// writes again for whatever runs next.
 		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
+
+		// Visus 0.10.0: no early return for a stage without passes. Even empty, this method leaves blend off, depth test
+		// on, BufferUploader reset, the main target bound and every texture unit cleared, and the code after the
+		// shadow pass (prepare) and before the sky (begin) depends on that; skipping it would save two VAO binds.
 		RenderSystem.disableBlend();
 
 		FullScreenQuadRenderer.INSTANCE.begin();
 		com.mojang.blaze3d.pipeline.RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
 
-		for (Pass renderPass : passes) {
+		for (int p = 0, passCount = passes.size(); p < passCount; p++) {
+			Pass renderPass = passes.get(p);
 			boolean ranCompute = false;
 			for (ComputeProgram computeProgram : renderPass.computes) {
 				if (computeProgram != null) {

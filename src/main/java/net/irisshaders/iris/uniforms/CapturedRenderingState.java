@@ -52,7 +52,14 @@ public class CapturedRenderingState {
 	}
 
 	public void setFogColor(float red, float green, float blue) {
-		fogColor = new Vector3d(red, green, blue);
+		// Visus 0.10.0: written in place (FogRenderer.setupColor runs every frame). Its only reader, the clear passes in
+		// IrisRenderingPipeline, copies the value at once. The matrices above stay copied into new objects: the hand
+		// renderer hands the projection to RenderSystem, which keeps the reference, and the LOD API exposes both.
+		if (fogColor == null) {
+			fogColor = new Vector3d(red, green, blue);
+		} else {
+			fogColor.set(red, green, blue);
+		}
 	}
 
 	public float getFogDensity() {

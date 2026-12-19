@@ -57,6 +57,10 @@ public class IrisChunkShaderInterface extends ChunkShaderInterface {
 	private final boolean hasOverrides;
 	private final boolean isTess;
 	private final CustomUniforms customUniforms;
+	// Visus 0.10.0 (V-39): scratch matrices for the inverses, reused on every bind. The uniforms upload immediately,
+	// so nothing keeps a reference to them. Render thread only.
+	private final Matrix4f scratchInverse = new Matrix4f();
+	private final Matrix3f scratchNormal = new Matrix3f();
 
 	public IrisChunkShaderInterface(int handle, ShaderBindingContextExt contextExt, SodiumTerrainPipeline pipeline, ChunkShaderOptions options,
 									boolean isTess, boolean isShadowPass, BlendModeOverride blendModeOverride, List<BufferBlendOverride> bufferOverrides, float alpha, CustomUniforms customUniforms) {
@@ -143,9 +147,7 @@ public class IrisChunkShaderInterface extends ChunkShaderInterface {
 		}
 
 		if (this.uniformProjectionMatrixInverse != null) {
-			Matrix4f inverted = new Matrix4f(matrix);
-			inverted.invert();
-			this.uniformProjectionMatrixInverse.set(inverted);
+			this.uniformProjectionMatrixInverse.set(scratchInverse.set(matrix).invert());
 		}
 	}
 
@@ -156,18 +158,14 @@ public class IrisChunkShaderInterface extends ChunkShaderInterface {
 		}
 
 		if (this.uniformModelViewMatrixInverse != null) {
-			Matrix4f invertedMatrix = new Matrix4f(modelView);
-			invertedMatrix.invert();
+			Matrix4f invertedMatrix = scratchInverse.set(modelView).invert();
 			this.uniformModelViewMatrixInverse.set(invertedMatrix);
 			if (this.uniformNormalMatrix != null) {
 				invertedMatrix.transpose();
-				this.uniformNormalMatrix.set(new Matrix3f(invertedMatrix));
+				this.uniformNormalMatrix.set(scratchNormal.set(invertedMatrix));
 			}
 		} else if (this.uniformNormalMatrix != null) {
-			Matrix3f normalMatrix = new Matrix3f(modelView);
-			normalMatrix.invert();
-			normalMatrix.transpose();
-			this.uniformNormalMatrix.set(normalMatrix);
+			this.uniformNormalMatrix.set(scratchNormal.set(modelView).invert().transpose());
 		}
 	}
 

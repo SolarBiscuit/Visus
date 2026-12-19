@@ -348,3 +348,81 @@ tasks.register('mixinTargetCheck', Exec) {
 }
 
 tasks.named('check') { dependsOn 'checkForbiddenResources', 'abiCheck', 'checkApiBoundary', 'mixinTargetCheck' }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// T1 without the game (2026-12-18, docs/Testing/Runbooks/T1-golden.md "Offline dump"). buildtools/offline-dump loads
+// each shader pack with Visus's own pack loader and transform, with no GL context and no Minecraft client, and writes
+// build/offline-dump/<pack>/patched_shaders: the tree the in-game debug dump writes, for diff_dumps.py.
+//   gradlew offlineShaderDump [-PdumpPacks=glimmer,makeup] [-PshaderPacks=<folder or zip>,...] [-PdumpHost=amd]
+// Packs: -PshaderPacks, else the Bench instance's shaderpacks/, else the TestClient's (each pack's <zip>.txt options too).
+sourceSets {
+	offlineDump {
+		java {
+			srcDir 'buildtools/offline-dump/java'
+		}
+		compileClasspath += main.compileClasspath + main.output + vendored.output + sodiumCompatibility.output
+		runtimeClasspath += main.runtimeClasspath + main.output + vendored.output + sodiumCompatibility.output
+	}
+}
+
+tasks.register('offlineShaderDump') {
+	group = 'verification'
+	description = 'Writes each shader pack\'s patched_shaders/ dump without the game (build/offline-dump/<pack>)'
+	dependsOn tasks.named('offlineDumpClasses'), tasks.named('classes'), tasks.named('vendoredClasses'), tasks.named('sodiumCompatibilityClasses')
+	def host = (project.findProperty('dumpHost') ?: 'amd').toString()
+	def caps = file("buildtools/offline-dump/caps-${host}.properties")
+	def contributors = file('buildtools/offline-dump/contributors-ratpack.properties')
+	def filter = (project.findProperty('dumpPacks') ?: '').toString().toLowerCase().split(',').findAll { !it.isBlank() }.collect { it.trim() }
+	def given = (project.findProperty('shaderPacks') ?: '').toString().split(',').findAll { !it.isBlank() }.collect { file(it.trim()) }
+	def appData = System.getenv('APPDATA') ?: ''
+	def instances = ['RatPack 2.9 - Bench', 'RatPack 2.9 - TestClient'].collect { new File(appData, "PrismLauncher/instances/${it}/minecraft/shaderpacks") }
+	def outRoot = layout.buildDirectory.dir('offline-dump')
+	def runtime = sourceSets.offlineDump.runtimeClasspath
+	def java = visusJavaLauncher
+	// Never up to date: the packs and their .txt options live outside the project.
+	outputs.upToDateWhen { false }
+	doLast {
+		if (!caps.isFile()) {
+			throw new GradleException("No caps profile for host '${host}': ${caps}")
+		}
+		def sources = given ?: [instances.find { it.isDirectory() }].findAll { it != null }
+		if (sources.isEmpty()) {
+			throw new GradleException('No shader packs: pass -PshaderPacks=<folder or zip>')
+		}
+		def packs = sources.collectMany { File f -> f.isDirectory() ? (f.listFiles().findAll { it.name.endsWith('.zip') }.sort { it.name }) : [f] }
+		if (!filter.isEmpty()) {
+			packs = packs.findAll { p -> filter.any { p.name.toLowerCase().contains(it) } }
+		}
+		if (packs.isEmpty()) {
+			throw new GradleException("No pack matches -PdumpPacks=${filter.join(',')} in ${sources}")
+		}
+		// The Visus mixins the dump path needs, as edited class copies ahead of Minecraft (buildtools/offline-dump/java/OfflineMixins.java).
+		def mixins = outRoot.get().dir('_mixins').asFile
+		project.delete(mixins)
+		project.javaexec {
+			classpath = runtime
+			mainClass = 'OfflineMixins'
+			executable = java.get().executablePath.asFile
+			args mixins.absolutePath
+		}
+		def failed = []
+		packs.each { File pack ->
+			def name = pack.name.replaceFirst(/\.zip$/, '').replaceAll(/[^A-Za-z0-9._-]+/, '_')
+			def out = outRoot.get().dir(name).asFile
+			project.delete(out)
+			def result = project.javaexec {
+				classpath = project.files(mixins) + runtime
+				mainClass = 'OfflineShaderDump'
+				executable = java.get().executablePath.asFile
+				args pack.absolutePath, out.absolutePath, caps.absolutePath, contributors.absolutePath
+				ignoreExitValue = true
+			}
+			if (result.exitValue != 0) {
+				failed << pack.name
+			}
+		}
+		if (!failed.isEmpty()) {
+			throw new GradleException("Offline dump failed for ${failed} (see build/offline-dump/<pack>/summary.json)")
+		}
+	}
+}

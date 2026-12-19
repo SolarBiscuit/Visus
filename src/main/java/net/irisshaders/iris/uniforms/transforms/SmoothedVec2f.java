@@ -15,8 +15,12 @@ public class SmoothedVec2f implements Supplier<Vector2f> {
 		y = new SmoothedFloat(halfLifeUp, halfLifeDown, () -> unsmoothed.get().y, updateNotifier);
 	}
 
+	// Visus 0.10.0: one result vector, overwritten by every get(). Callers read it at once (CommonUniforms
+	// eyeBrightnessSmooth; the uniform classes copy what they keep), so none may hold on to it.
+	private final Vector2f result = new Vector2f();
+
 	@Override
 	public Vector2f get() {
-		return new Vector2f(x.getAsFloat(), y.getAsFloat());
+		return result.set(x.getAsFloat(), y.getAsFloat());
 	}
 }

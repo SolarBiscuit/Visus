@@ -12,6 +12,9 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
+ *
+ * Modified for Visus 0.10.0 (2026-12-17): added clear() with a pool of edge maps, getInt() and putInt(), so a graph
+ * can be reused every frame without allocating. Existing methods are unchanged.
  */
 package de.odysseus.ithaka.digraph;
 
@@ -41,6 +44,8 @@ public class MapDigraph<V> implements Digraph<V> {
 	private final EdgeMapFactory<V> edgeMapFactory;
 	private final Map<V, Object2IntMap<V>> vertexMap;
 	private int edgeCount;
+	// Visus 0.10.0: edge maps emptied by clear(), handed out again by the next put() of a source without edges.
+	private final java.util.ArrayDeque<Object2IntMap<V>> edgeMapPool = new java.util.ArrayDeque<>();
 
 	/**
 	 * Create de.odysseus.ithaka.digraph.
@@ -178,6 +183,53 @@ public class MapDigraph<V> implements Digraph<V> {
 		}
 
 		return previous;
+	}
+
+	/**
+	 * Visus 0.10.0: removes every vertex and edge, keeping the edge maps for reuse. The graph then behaves like a new
+	 * one: vertices and edge targets iterate in the order they are added again.
+	 */
+	public void clear() {
+		for (Object2IntMap<V> edgeMap : vertexMap.values()) {
+			if (edgeMap != Object2IntMaps.EMPTY_MAP) {
+				edgeMap.clear();
+				edgeMapPool.push(edgeMap);
+			}
+		}
+		vertexMap.clear();
+		edgeCount = 0;
+	}
+
+	/** Visus 0.10.0: {@link #get} without an {@link OptionalInt}: the weight, or {@code missing} if there is no edge. */
+	public int getInt(V source, V target, int missing) {
+		Object2IntMap<V> edgeMap = vertexMap.get(source);
+
+		if (edgeMap == null || edgeMap.isEmpty()) {
+			return missing;
+		}
+
+		int result = edgeMap.getInt(target);
+
+		return result == INVALID_WEIGHT ? missing : result;
+	}
+
+	/** Visus 0.10.0: {@link #put} without building the {@link OptionalInt} of the previous weight. */
+	public void putInt(V source, V target, int weight) {
+		if (weight == INVALID_WEIGHT) {
+			throw new IllegalArgumentException("Invalid weight " + weight);
+		}
+
+		Object2IntMap<V> edgeMap = vertexMap.get(source);
+
+		if (edgeMap == null || edgeMap.isEmpty()) {
+			edgeMap = edgeMapPool.isEmpty() ? edgeMapFactory.create(source) : edgeMapPool.pop();
+			vertexMap.put(source, edgeMap);
+		}
+
+		if (edgeMap.put(target, weight) == INVALID_WEIGHT) {
+			add(target);
+			edgeCount++;
+		}
 	}
 
 	@Override

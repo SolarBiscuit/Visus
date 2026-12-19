@@ -5,6 +5,85 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.10.0 (2026-12-17) "Zero-alloc frame"
+- **Steady-state frames allocate far less on the render thread.** Every change keeps the old output: the same ids,
+  render order, matrices and uniform values. Pending the allocation gate in game (below).
+  - **Ids and wrappers (V-35):** entity, item, armor, elytra, horse-armor and held-item ids come from an identity
+    cache (`dev.visus.render.RenderIds`) instead of a `ResourceLocation` + `NamespacedId` (and a string concat for
+    trims) per render. The cache is emptied when the pack's id map changes, and capped at 4096 keys.
+    `OuterWrappedRenderType.wrapExactlyOnce` returns one shared wrapper per (name, type, shard) on the render thread
+    (capped at 4096). The class, `unwrap` and the constructor are unchanged for ETF, whose mixin keeps no per-wrapper
+    state. The block outline wrapper uses the same cache (`wrapCached`, without the unwrap).
+  - **Entity batching (V-36):** the entity-type grouping reuses one `HashOrderGrouper`, which drains in the exact
+    order the old per-frame `HashMap.computeIfAbsent` gave. A cleared HashMap would keep its biggest table and reorder
+    the types. The translucency graphs are cleared, not rebuilt (`MapDigraph.clear`, which keeps the edge maps for
+    reuse), and their weights are read and written as ints instead of through `OptionalInt`. Segment lists come from a
+    pool. The buffer affinity LRU is an `Object2IntLinkedOpenHashMap`, without a node and an `Integer` per type.
+    ETF's `getBuffer` injections (HEAD and RETURN) are unaffected.
+  - **Terrain and Flywheel:** `IrisChunkShaderInterface` inverts into scratch matrices (V-39). `IrisVertexReader`
+    reads `mc_Entity` as two shorts instead of a `Vector2i` per vertex (V-40).
+  - **Uniforms:**
+    - `SmoothedVec2f` returns one vector.
+    - `SystemTimeUniforms` keeps a `long` and a flag instead of an `OptionalLong`.
+    - stareval `vec2/3/4` and matrix column access write into one result per call site. Two call sites in one
+      expression still get two results.
+    - The fog colour, the clear colours and the eye-brightness position are reused.
+  - **Shadow pass:** `ShadowRenderer` keeps its celestial uniforms, model-view `PoseStack`, block-entity culler and
+    visible-entity lists. The culling-info text is built only when F3 shows it (`FrustumHolder`), and the light
+    position is computed into a scratch vector, bit-identical to before.
+  - `CompositeRenderer.renderAll` and the clear passes loop by index. PBR animation ticks loop by index.
+- **Kept, with the reason** (the 0.10.0 audit of every `new` left on a per-frame path):
+  - The shadow frustums (`BoxCuller`, `*CullingFrustum`, the light `Vector3f`): one set per frame. Sodium's culling
+    may keep a reference to the frustum. Left for the JFR ranking.
+  - `ShadowRenderer.MODELVIEW` and the `CapturedRenderingState` model-view and projection copies: one per frame each.
+    The hand renderer passes the projection to `RenderSystem`, which keeps it, and Flywheel, DH and the LOD API read
+    them. Updating them in place could alias them across frames.
+  - The entity list returned by the sort (one `ArrayList` per frame): a nested `renderLevel` from a portal mod can
+    run while it is iterated.
+  - The capturing lambda per entity render in `MixinEntityRenderDispatcher`: a shared wrapper could be overwritten
+    by a nested entity render.
+  - `NonCullingFrustum` per frame for packs that turn off frustum culling (vanilla builds its own frustum per frame
+    anyway).
+  - **No early return in `CompositeRenderer.renderAll` for an empty stage.** Even with no passes it leaves blend off,
+    depth test on, `BufferUploader` reset, the main target bound and every texture unit cleared, and the prepare stage
+    right after the shadow pass relies on that. RatOpt's frame timing wraps the call sites, not the body, so it would
+    have been safe for RatOpt, but it would have saved only two VAO binds.
+  - The `GlScopeImpl` `glGet`s (decided in 0.8.0; the scope itself allocates nothing) and the PBR sprite upload count (vanilla bottleneck #12) are not
+    allocation; the upload count is left to 0.13.0.
+- **Tests:** 6 new T0 test groups:
+  - `RenderIdsCacheTest`: same id, one lookup, emptied on a new map, the missing marker, the bound.
+  - `HashOrderGrouperTest`: against a real `HashMap` over 300 frames whose type count rises and falls.
+  - `MapDigraphReuseTest`: a cleared graph orders 400 random frames like a new one, including the feedback arc set
+    and the toposort.
+  - `AffinityLruTest`: the old `LinkedHashMap` LRU and the new map hand out the same builder for every call.
+  - `IrisFunctionsTest`: one vector per call site, reused across evaluations.
+- **Measured** (Windows host, RX 7900 XTX, Temurin 25, 2560×1440):
+  - T0: 184 tests pass. `abiCheck`: 252 entries, 0 missing. `mixinTargetCheck`: 0 missing on Embeddium, Emberbium
+    and Xenon.
+  - T4 **PASS**, 0.10.0 against 0.9.9, 3 alternating pairs per pack (2026-12-17/18), pooled; "pairs" gives the
+    direction of each pair's p50 (`+` = 0.10.0 faster):
+    - MakeUp: base fps +0.3 %, p50 −3.8 %, p99 +0.4 % (pairs −++); overview fps +2.8 %, p50 −3.0 %, p99 −2.1 % (+++).
+    - Photon: base fps +4.4 %, p50 −3.1 %, p99 −4.5 % (−+−); overview fps +8.4 %, p50 −7.7 %, p99 −8.6 % (+++).
+    - No regression ≥ 3 %. Photon overview is the only change at the 8 % confidence level, and its pairs all agree.
+      Two 0.9.9 runs over the L-10 outside-CPU limit were rerun automatically. The first 0.10.0 MakeUp run crossed
+      midnight and was repaired from the rotated log (`docs/Testing/LESSONS.md` L-24).
+  - Allocation gate **not met** (2026-12-18; `docs/Research/profiles/0.10.0-amd.md`). Render-thread allocation by
+    Visus code, against 0.9.9, needs to fall ≥ 90 % in every window. It fell 82 % on MakeUp (base −68 %, overview −90 %)
+    and 84 % on Photon (base −79 %, overview −87 %). Left:
+    - `GraphTranslucencyRenderOrderManager.getRenderOrder`;
+    - `BlendModeStorage.overrideBlend`;
+    - `SegmentedBufferBuilder.drainSegmentsInto` (`BufferSegment`);
+    - `IrisPipelineCompiler.get` (the lookup key);
+    - `BaseClippingPlanes.init`;
+    - `ShadowRenderer`'s `PoseStack`.
+    ETF's `getBuffer` handler, which Mixin merges into `FullyBufferedMultiBufferSource`, counts as ETF's code on both sides.
+  - T1 **PASS** on all 5 packs against fresh Oculus 1.8.0 dumps: the only differences are the already-allowed Flywheel
+    programs. The old references were stale after the 2026-12-17 Atmosphera/Lumis/Solix update.
+  - T5 `release`: one new error kind compared with the fresh Oculus reference. It is ModernFix failing to bake a
+    Deep Aether wall model on demand, which is not Visus code. Wait caps 0, keys lost 0, the Void pipeline was built.
+  - T3: strict shot `s3#1` over the limit (1.83 %). The enchantment glint on the diamond sword is weaker than
+    Oculus's in both 0.9.9 and 0.10.0 (ISSUES 2026-12-18). The other front-view "check" shots differ in the same spot.
+
 ## 0.9.9 (2026-12-15) "Proof"
 - **NeoVoxy reaches shader packs under Visus again (V-42).** The Visus API was installed in the Visus mod constructor.
   NeoVoxy looks for it earlier, on the render thread during client start-up, found nothing, logged "Visus is installed

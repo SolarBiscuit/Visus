@@ -118,14 +118,16 @@ public class HardcodedCustomUniforms {
 		return getEyeSkyBrightness() / 240F;
 	}
 
+	private static final BlockPos.MutableBlockPos EYE_POS = new BlockPos.MutableBlockPos(); // render thread only
+
 	private static float getEyeSkyBrightness() {
 		if (client.cameraEntity == null || client.level == null) {
 			return 0;
 		}
 
 		Vec3 feet = client.cameraEntity.position();
-		Vec3 eyes = new Vec3(feet.x, client.cameraEntity.getEyeY(), feet.z);
-		BlockPos eyeBlockPos = BlockPos.containing(eyes);
+		// Visus 0.10.0: BlockPos.containing(new Vec3(...)) without the Vec3 and BlockPos; same flooring.
+		BlockPos eyeBlockPos = EYE_POS.set(net.minecraft.util.Mth.floor(feet.x), net.minecraft.util.Mth.floor(client.cameraEntity.getEyeY()), net.minecraft.util.Mth.floor(feet.z));
 
 		int skyLight = client.level.getBrightness(LightLayer.SKY, eyeBlockPos);
 

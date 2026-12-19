@@ -11,10 +11,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Slice;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Sorts the entity list to allow entities of the same type to be properly batched. Without sorting, entities are
@@ -40,6 +38,9 @@ public class MixinLevelRenderer_EntityListSorting {
 	@Shadow
 	private ClientLevel level;
 
+	@org.spongepowered.asm.mixin.Unique
+	private final dev.visus.render.HashOrderGrouper<EntityType<?>, Entity> visus$entityGrouper = new dev.visus.render.HashOrderGrouper<>();
+
 	@ModifyVariable(method = "renderLevel", at = @At(value = "INVOKE_ASSIGN", target = "Ljava/lang/Iterable;iterator()Ljava/util/Iterator;"),
 		slice = @Slice(from = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderBuffers;bufferSource()Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;"),
 			to = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z")), allow = 1)
@@ -47,14 +48,20 @@ public class MixinLevelRenderer_EntityListSorting {
 		// Sort the entity list first in order to allow vanilla's entity batching code to work better.
 		this.level.getProfiler().push("sortEntityList");
 
-		Map<EntityType<?>, List<Entity>> sortedEntities = new HashMap<>();
+		// Visus 0.10.0 (V-36): one grouper per renderer instead of a HashMap and a list per entity type per frame. It
+		// drains in the order the fresh HashMap iterated, so the grouping and the order of types stay the same. The
+		// returned list is still new each call: a nested renderLevel (portal mods) may run while it is iterated.
+		dev.visus.render.HashOrderGrouper<EntityType<?>, Entity> grouper = this.visus$entityGrouper;
+		if (!grouper.isEmpty()) {
+			grouper.forgetKeys(); // a previous frame threw mid-sort: drop its entities
+		}
+		while (iterator.hasNext()) {
+			Entity entity = iterator.next();
+			grouper.add(entity.getType(), entity);
+		}
 
-		List<Entity> entities = new ArrayList<>();
-		iterator.forEachRemaining(entity -> {
-			sortedEntities.computeIfAbsent(entity.getType(), entityType -> new ArrayList<>(32)).add(entity);
-		});
-
-		sortedEntities.values().forEach(entities::addAll);
+		List<Entity> entities = new ArrayList<>(grouper.size());
+		grouper.drainInto(entities);
 
 		this.level.getProfiler().pop();
 

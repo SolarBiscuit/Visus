@@ -10,13 +10,12 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.profiling.ProfilerFiller;
 
+import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSource implements MemoryTrackingBuffer, Groupable, WrappingMultiBufferSource {
@@ -27,11 +26,26 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	/**
 	 * An LRU cache mapping RenderType objects to a relevant buffer.
 	 */
-	private final LinkedHashMap<RenderType, Integer> affinities;
+	// Visus 0.10.0 (V-36): an int-valued linked map used as the same access-order LRU, without a node per put.
+	private final Object2IntLinkedOpenHashMap<RenderType> affinities;
 	private final BufferSegmentRenderer segmentRenderer;
 	private final UnflushableWrapper unflushableWrapper;
 	private final List<Function<RenderType, RenderType>> wrappingFunctionStack;
-	private final Map<RenderType, List<BufferSegment>> typeToSegment = new HashMap<>();
+	// Visus 0.10.0 (V-36): open-addressing map (only looked up, never iterated for order) and per-type lists reused
+	// from a pool, instead of a HashMap node and an ArrayList per render type per frame.
+	private final Object2ObjectOpenHashMap<RenderType, ArrayList<BufferSegment>> typeToSegment = new Object2ObjectOpenHashMap<>();
+	private final ArrayDeque<ArrayList<BufferSegment>> segmentListPool = new ArrayDeque<>();
+	private final ArrayList<BufferSegment> segmentScratch = new ArrayList<>();
+	private final ArrayList<RenderType> typesScratch = new ArrayList<>();
+	private static final String[] RESET_TYPE_SECTIONS;
+
+	static {
+		TransparencyType[] types = TransparencyType.values();
+		RESET_TYPE_SECTIONS = new String[types.length];
+		for (TransparencyType type : types) {
+			RESET_TYPE_SECTIONS[type.ordinal()] = "reset type " + type;
+		}
+	}
 	private int drawCalls;
 	private int renderTypes;
 	private Function<RenderType, RenderType> wrappingFunction = null;
@@ -47,8 +61,9 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		// Visus 0.9.3: builders are created on first use (affinities are handed out from 0 up). Each holds 512 KB of
 		// native memory, and the hand renderer's source, which sees a few render types, held all 32 (16 MB).
 
-		// use accessOrder=true so our LinkedHashMap works as an LRU cache.
-		this.affinities = new LinkedHashMap<>(32, 0.75F, true);
+		// Used as an LRU cache: a hit moves the type to the end (getAndMoveToLast), the first entry is evicted.
+		this.affinities = new Object2IntLinkedOpenHashMap<>(32, 0.75F);
+		this.affinities.defaultReturnValue(-1);
 
 		this.drawCalls = 0;
 		this.segmentRenderer = new BufferSegmentRenderer();
@@ -68,23 +83,15 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		}
 
 		renderOrderManager.begin(renderType);
-		Integer affinity = affinities.get(renderType);
+		int affinity = affinities.getAndMoveToLast(renderType);
 
-		if (affinity == null) {
+		if (affinity == -1) {
 			if (affinities.size() < builders.length) {
 				affinity = affinities.size();
 			} else {
-				// We remove the element from the map that is used least-frequently.
-				// With how we've configured our LinkedHashMap, that is the first element.
-				Iterator<Map.Entry<RenderType, Integer>> iterator = affinities.entrySet().iterator();
-				Map.Entry<RenderType, Integer> evicted = iterator.next();
-				iterator.remove();
-
-				// The previous type is no longer associated with this buffer ...
-				affinities.remove(evicted.getKey());
-
-				// ... since our new type is now associated with it.
-				affinity = evicted.getValue();
+				// We remove the element from the map that is used least-recently: the first one. The previous type is
+				// no longer associated with its buffer, since our new type is now associated with it.
+				affinity = affinities.removeFirstInt();
 			}
 
 			affinities.put(renderType, affinity);
@@ -100,8 +107,16 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	private void removeReady() {
 		isReady = false;
+		for (ArrayList<BufferSegment> segments : typeToSegment.values()) {
+			recycle(segments);
+		}
 		typeToSegment.clear();
 		renderOrder.clear();
+	}
+
+	private void recycle(ArrayList<BufferSegment> segments) {
+		segments.clear();
+		segmentListPool.push(segments);
 	}
 
 	public void readyUp() {
@@ -113,11 +128,19 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		for (SegmentedBufferBuilder builder : builders) {
 			if (builder == null) continue;
-			List<BufferSegment> segments = builder.getSegments();
+			builder.drainSegmentsInto(segmentScratch);
 
-			for (BufferSegment segment : segments) {
-				typeToSegment.computeIfAbsent(segment.type(), (type) -> new ArrayList<>()).add(segment);
+			for (int i = 0, n = segmentScratch.size(); i < n; i++) {
+				BufferSegment segment = segmentScratch.get(i);
+				ArrayList<BufferSegment> segments = typeToSegment.get(segment.type());
+				if (segments == null) {
+					segments = segmentListPool.isEmpty() ? new ArrayList<>() : segmentListPool.pop();
+					typeToSegment.put(segment.type(), segments);
+				}
+				segments.add(segment);
 			}
+
+			segmentScratch.clear();
 		}
 
 		profiler.popPush("resolve ordering");
@@ -138,14 +161,18 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		profiler.push("draw buffers");
 
-		for (RenderType type : renderOrder) {
+		for (int t = 0, types = renderOrder.size(); t < types; t++) {
+			RenderType type = renderOrder.get(t);
 			type.setupRenderState();
 
 			renderTypes += 1;
 
-			for (BufferSegment segment : typeToSegment.getOrDefault(type, Collections.emptyList())) {
-				segmentRenderer.drawInner(segment);
-				drawCalls += 1;
+			List<BufferSegment> segments = typeToSegment.get(type);
+			if (segments != null) {
+				for (int i = 0, n = segments.size(); i < n; i++) {
+					segmentRenderer.drawInner(segments.get(i));
+					drawCalls += 1;
+				}
 			}
 
 			type.clearRenderState();
@@ -165,9 +192,11 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		profiler.push("draw buffers");
 
-		List<RenderType> types = new ArrayList<>();
+		List<RenderType> types = typesScratch;
+		types.clear();
 
-		for (RenderType type : renderOrder) {
+		for (int t = 0, count = renderOrder.size(); t < count; t++) {
+			RenderType type = renderOrder.get(t);
 			if (((BlendingStateHolder) type).getTransparencyType() != transparencyType) {
 				continue;
 			}
@@ -178,19 +207,22 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 			renderTypes += 1;
 
-			for (BufferSegment segment : typeToSegment.getOrDefault(type, Collections.emptyList())) {
-				segmentRenderer.drawInner(segment);
-				drawCalls += 1;
+			ArrayList<BufferSegment> segments = typeToSegment.remove(type);
+			if (segments != null) {
+				for (int i = 0, n = segments.size(); i < n; i++) {
+					segmentRenderer.drawInner(segments.get(i));
+					drawCalls += 1;
+				}
+				recycle(segments);
 			}
-
-			typeToSegment.remove(type);
 
 			type.clearRenderState();
 		}
 
-		profiler.popPush("reset type " + transparencyType);
+		profiler.popPush(RESET_TYPE_SECTIONS[transparencyType.ordinal()]);
 
 		renderOrder.removeAll(types);
+		types.clear();
 
 		profiler.pop();
 	}

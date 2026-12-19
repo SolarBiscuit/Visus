@@ -8,8 +8,6 @@ import net.irisshaders.iris.shaderpack.IdMap;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -85,8 +83,8 @@ public final class IdMapUniforms {
 				return;
 			}
 
-			ResourceLocation heldItemId = BuiltInRegistries.ITEM.getKey(heldItem);
-			intID = itemIdMap.applyAsInt(new NamespacedId(heldItemId.getNamespace(), heldItemId.getPath()));
+			// Visus 0.10.0 (V-35): cached per item instead of a NamespacedId per hand per frame.
+			intID = dev.visus.render.RenderIds.item(itemIdMap, heldItem);
 
 			IrisItemLightProvider lightProvider = (IrisItemLightProvider) heldItem;
 			lightValue = lightProvider.getLightEmission(Minecraft.getInstance().player, heldStack);

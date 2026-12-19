@@ -75,6 +75,30 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 		return finalSegments;
 	}
 
+	/**
+	 * Visus 0.10.0 (V-36): {@link #getSegments()} into the caller's list, without the copy it returns. Same segments,
+	 * same order, and the same "nothing if no type was started" rule.
+	 */
+	public void drainSegmentsInto(List<BufferSegment> out) {
+		if (currentType == null) {
+			return;
+		}
+
+		if (shouldSortOnUpload(currentType)) {
+			buffer.setQuadSorting(RenderSystem.getVertexSorting());
+		}
+
+		buffers.add(new BufferSegment(Objects.requireNonNull(buffer.end()), currentType));
+
+		currentType = null;
+
+		for (int i = 0, n = buffers.size(); i < n; i++) {
+			out.add(buffers.get(i));
+		}
+
+		buffers.clear();
+	}
+
 	public List<BufferSegment> getSegmentsForType(TransparencyType transparencyType) {
 		if (currentType == null) {
 			return Collections.emptyList();

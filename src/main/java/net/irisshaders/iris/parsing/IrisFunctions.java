@@ -752,10 +752,14 @@ public class IrisFunctions {
 				}
 			}
 
-			add("vec2", new AbstractTypedFunction(
+			// Visus 0.10.0: one instance per call site (dynamic), so each call site reuses its own result vector instead of
+			// allocating one per evaluation. Shared instances would alias the operands of a nested call (see addBinaryOpJOML).
+			builder.addDynamicFunction("vec2", VectorType.VEC2, () -> new AbstractTypedFunction(
 				VectorType.VEC2,
 				new Type[]{Type.Float, Type.Float}
 			) {
+				private final Vector2f result = new Vector2f();
+
 				@Override
 				public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 					params[0].evaluateTo(context, functionReturn);
@@ -764,15 +768,18 @@ public class IrisFunctions {
 					params[1].evaluateTo(context, functionReturn);
 					float y = functionReturn.floatReturn;
 
-					// TODO: this can't be cached atm. If we swap this to a function provider we could
-					functionReturn.objectReturn = new Vector2f(x, y);
+					functionReturn.objectReturn = result.set(x, y);
 				}
 			});
 
-			add("vec3", new AbstractTypedFunction(
+			// Visus 0.10.0: one instance per call site (dynamic), so each call site reuses its own result vector instead of
+			// allocating one per evaluation. Shared instances would alias the operands of a nested call (see addBinaryOpJOML).
+			builder.addDynamicFunction("vec3", VectorType.VEC3, () -> new AbstractTypedFunction(
 				VectorType.VEC3,
 				new Type[]{Type.Float, Type.Float, Type.Float}
 			) {
+				private final Vector3f result = new Vector3f();
+
 				@Override
 				public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 					params[0].evaluateTo(context, functionReturn);
@@ -784,15 +791,18 @@ public class IrisFunctions {
 					params[2].evaluateTo(context, functionReturn);
 					float z = functionReturn.floatReturn;
 
-					// TODO: this can't be cached atm. If we swap this to a function provider we could
-					functionReturn.objectReturn = new Vector3f(x, y, z);
+					functionReturn.objectReturn = result.set(x, y, z);
 				}
 			});
 
-			add("vec4", new AbstractTypedFunction(
+			// Visus 0.10.0: one instance per call site (dynamic), so each call site reuses its own result vector instead of
+			// allocating one per evaluation. Shared instances would alias the operands of a nested call (see addBinaryOpJOML).
+			builder.addDynamicFunction("vec4", VectorType.VEC4, () -> new AbstractTypedFunction(
 				VectorType.VEC4,
 				new Type[]{Type.Float, Type.Float, Type.Float, Type.Float}
 			) {
+				private final Vector4f result = new Vector4f();
+
 				@Override
 				public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 					params[0].evaluateTo(context, functionReturn);
@@ -807,8 +817,7 @@ public class IrisFunctions {
 					params[3].evaluateTo(context, functionReturn);
 					float w = functionReturn.floatReturn;
 
-					// TODO: this can't be cached atm. If we swap this to a function provider we could
-					functionReturn.objectReturn = new Vector4f(x, y, z, w);
+					functionReturn.objectReturn = result.set(x, y, z, w);
 				}
 			});
 		}
@@ -1046,14 +1055,17 @@ public class IrisFunctions {
 				for (int i = 0; i < 4; i++) {
 					for (String access : accessNames[i]) {
 						int finalI = i;
-						IrisFunctions.add("<access$" + access + ">", new AbstractTypedFunction(
+						// Visus 0.10.0: per call site, one column vector reused instead of a new one per evaluation.
+						builder.addDynamicFunction("<access$" + access + ">", VectorType.VEC4, () -> new AbstractTypedFunction(
 							VectorType.VEC4,
 							new Type[]{MatrixType.MAT4}
 						) {
+							private final Vector4f column = new Vector4f();
+
 							@Override
 							public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 								params[0].evaluateTo(context, functionReturn);
-								functionReturn.objectReturn = ((Matrix4f) functionReturn.objectReturn).getColumn(finalI, new Vector4f());
+								functionReturn.objectReturn = ((Matrix4f) functionReturn.objectReturn).getColumn(finalI, column);
 							}
 						});
 					}

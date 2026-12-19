@@ -93,6 +93,13 @@ public class ShadowRenderer {
 	private String debugStringTerrain = "(unavailable)";
 	private int renderedShadowEntities = 0;
 	private int renderedShadowBlockEntities = 0;
+	// Visus 0.10.0 (A§5 L9): holders reused across frames instead of allocated in every shadow pass. Render thread only.
+	private final CelestialUniforms celestial;
+	private final Vector4f scratchLightPosition = new Vector4f();
+	private final List<BlockEntity> visibleBlockEntitiesScratch = new ArrayList<>();
+	private final List<Entity> renderedEntitiesScratch = new ArrayList<>(32);
+	private PoseStack shadowModelView = new PoseStack();
+	private BoxCuller blockEntityCuller;
 
 	public ShadowRenderer(ProgramSource shadow, PackDirectives directives,
 						  ShadowRenderTargets shadowRenderTargets, ShadowCompositeRenderer compositeRenderer, CustomUniforms customUniforms, boolean separateHardwareSamplers) {
@@ -139,6 +146,7 @@ public class ShadowRenderer {
 		}
 
 		this.sunPathRotation = directives.getSunPathRotation();
+		this.celestial = new CelestialUniforms(this.sunPathRotation);
 
 		this.buffers = new RenderBuffers();
 
@@ -276,30 +284,21 @@ public class ShadowRenderer {
 
 	private FrustumHolder createShadowFrustum(float renderMultiplier, FrustumHolder holder) {
 		// TODO: Cull entities / block entities with Advanced Frustum Culling even if voxelization is detected.
-		String distanceInfo;
-		String cullingInfo;
+		// Visus 0.10.0: the F3 text is kept as constants and parts (FrustumHolder formats it on demand), the light
+		// direction comes from one CelestialUniforms and a scratch vector. The frustum objects themselves are still
+		// built per frame (see VISUS-ARCHITECTURE.md A§5 L9 for why).
+		int renderDistanceBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16;
 		if ((packCullingState == ShadowCullState.DEFAULT && packHasVoxelization) || packCullingState == ShadowCullState.DISTANCE) {
 			double distance = halfPlaneLength * renderMultiplier;
+			boolean setByPack = packCullingState == ShadowCullState.DISTANCE; // otherwise voxelization was detected
 
-			String reason;
-
-			if (packCullingState == ShadowCullState.DISTANCE) {
-				reason = "(set by shader pack)";
-			} else /*if (packHasVoxelization)*/ {
-				reason = "(voxelization detected)";
-			}
-
-			if (distance <= 0 || distance > Minecraft.getInstance().options.getEffectiveRenderDistance() * 16) {
-				distanceInfo = "render distance = " + Minecraft.getInstance().options.getEffectiveRenderDistance() * 16
-					+ " blocks ";
-				distanceInfo += Minecraft.getInstance().isLocalServer() ? "(capped by normal render distance)" : "(capped by normal/server render distance)";
-				cullingInfo = "disabled " + reason;
-				return holder.setInfo(new NonCullingFrustum(), distanceInfo, cullingInfo);
+			if (distance <= 0 || distance > renderDistanceBlocks) {
+				return holder.setCapped(new NonCullingFrustum(), renderDistanceBlocks, Minecraft.getInstance().isLocalServer(),
+					setByPack ? "disabled (set by shader pack)" : "disabled (voxelization detected)");
 			} else {
-				distanceInfo = distance + " blocks (set by shader pack)";
-				cullingInfo = "distance only " + reason;
 				BoxCuller boxCuller = new BoxCuller(distance);
-				holder.setInfo(new BoxCullingFrustum(boxCuller), distanceInfo, cullingInfo);
+				holder.setDistance(new BoxCullingFrustum(boxCuller), distance, "(set by shader pack)",
+					setByPack ? "distance only (set by shader pack)" : "distance only (voxelization detected)");
 			}
 		} else {
 			BoxCuller boxCuller;
@@ -317,38 +316,37 @@ public class ShadowRenderer {
 				setter = "(set by user)";
 			}
 
-			if (distance >= Minecraft.getInstance().options.getEffectiveRenderDistance() * 16 && !isReversed) {
-				distanceInfo = "render distance = " + Minecraft.getInstance().options.getEffectiveRenderDistance() * 16
-					+ " blocks ";
-				distanceInfo += Minecraft.getInstance().isLocalServer() ? "(capped by normal render distance)" : "(capped by normal/server render distance)";
+			String cullingInfo = isReversed ? "Reversed Frustum Culling enabled" : "Advanced Frustum Culling enabled";
+			boolean capped = distance >= renderDistanceBlocks && !isReversed;
+
+			if (capped) {
 				boxCuller = null;
 			} else {
-				distanceInfo = distance + " blocks " + setter;
-
 				if (distance == 0.0 && !isReversed) {
-					cullingInfo = "no shadows rendered";
-					return holder.setInfo(new CullEverythingFrustum(), distanceInfo, cullingInfo);
+					return holder.setDistance(new CullEverythingFrustum(), distance, setter, "no shadows rendered");
 				}
 
 				boxCuller = new BoxCuller(distance);
 			}
 
-			cullingInfo = (isReversed ? "Reversed" : "Advanced") + " Frustum Culling enabled";
-
-			Vector4f shadowLightPosition = new CelestialUniforms(sunPathRotation).getShadowLightPositionInWorldSpace();
+			Vector4f shadowLightPosition = celestial.getShadowLightPositionInWorldSpace(scratchLightPosition);
 
 			Vector3f shadowLightVectorFromOrigin =
 				new Vector3f(shadowLightPosition.x(), shadowLightPosition.y(), shadowLightPosition.z());
 
 			shadowLightVectorFromOrigin.normalize();
 
+			Frustum frustum;
 			if (isReversed) {
-				return holder.setInfo(new ReversedAdvancedShadowCullingFrustum(CapturedRenderingState.INSTANCE.getGbufferModelView(),
-					(shouldRenderDH && DHCompat.hasRenderingEnabled()) ? DHCompat.getProjection() : CapturedRenderingState.INSTANCE.getGbufferProjection(), shadowLightVectorFromOrigin, boxCuller, new BoxCuller(halfPlaneLength * renderMultiplier)), distanceInfo, cullingInfo);
+				frustum = new ReversedAdvancedShadowCullingFrustum(CapturedRenderingState.INSTANCE.getGbufferModelView(),
+					(shouldRenderDH && DHCompat.hasRenderingEnabled()) ? DHCompat.getProjection() : CapturedRenderingState.INSTANCE.getGbufferProjection(), shadowLightVectorFromOrigin, boxCuller, new BoxCuller(halfPlaneLength * renderMultiplier));
 			} else {
-				return holder.setInfo(new AdvancedShadowCullingFrustum(CapturedRenderingState.INSTANCE.getGbufferModelView(),
-					(shouldRenderDH && DHCompat.hasRenderingEnabled()) ? DHCompat.getProjection() : CapturedRenderingState.INSTANCE.getGbufferProjection(), shadowLightVectorFromOrigin, boxCuller), distanceInfo, cullingInfo);
+				frustum = new AdvancedShadowCullingFrustum(CapturedRenderingState.INSTANCE.getGbufferModelView(),
+					(shouldRenderDH && DHCompat.hasRenderingEnabled()) ? DHCompat.getProjection() : CapturedRenderingState.INSTANCE.getGbufferProjection(), shadowLightVectorFromOrigin, boxCuller);
 			}
+			return capped
+				? holder.setCapped(frustum, renderDistanceBlocks, Minecraft.getInstance().isLocalServer(), cullingInfo)
+				: holder.setDistance(frustum, distance, setter, cullingInfo);
 		}
 
 		return holder;
@@ -403,17 +401,21 @@ public class ShadowRenderer {
 			}
 
 
-			visibleBlockEntities = new ArrayList<>();
+			visibleBlockEntitiesScratch.clear();
+			visibleBlockEntities = visibleBlockEntitiesScratch;
 
 			// NB: We store the previous player buffers in order to be able to allow mods rendering entities in the shadow pass (Flywheel) to use the shadow buffers instead.
 			playerBuffers = levelRenderer.getRenderBuffers();
 			levelRenderer.setRenderBuffers(buffers);
 
-			visibleBlockEntities = new ArrayList<>();
 			setupShadowViewport();
 
-			// Create our camera
-			PoseStack modelView = createShadowModelView(this.sunPathRotation, this.intervalSize);
+			// Create our camera. Visus 0.10.0: one PoseStack reused; a pass that threw may have left poses pushed, and
+			// then the stack is replaced.
+			if (!shadowModelView.clear()) {
+				shadowModelView = new PoseStack();
+			}
+			PoseStack modelView = createShadowModelView(this.sunPathRotation, this.intervalSize, shadowModelView);
 			MODELVIEW = new Matrix4f(modelView.last().pose());
 
 			levelRenderer.getLevel().getProfiler().push("terrain_setup");
@@ -511,7 +513,7 @@ public class ShadowRenderer {
 			boolean hasEntityFrustum = false;
 
 			if (entityShadowDistanceMultiplier == 1.0F || entityShadowDistanceMultiplier < 0.0F) {
-				entityFrustumHolder.setInfo(terrainFrustumHolder.getFrustum(), terrainFrustumHolder.getDistanceInfo(), terrainFrustumHolder.getCullingInfo());
+				entityFrustumHolder.copyFrom(terrainFrustumHolder);
 			} else {
 				hasEntityFrustum = true;
 				entityFrustumHolder = createShadowFrustum(renderDistanceMultiplier * entityShadowDistanceMultiplier, entityFrustumHolder);
@@ -608,6 +610,7 @@ public class ShadowRenderer {
 			levelRenderer.setRenderBuffers(playerBuffers);
 
 			visibleBlockEntities = null;
+			visibleBlockEntitiesScratch.clear(); // drop the references until the next pass
 			ACTIVE = false;
 			completed = true;
 		} finally {
@@ -626,11 +629,17 @@ public class ShadowRenderer {
 		int shadowBlockEntities = 0;
 		BoxCuller culler = null;
 		if (hasEntityFrustum) {
-			culler = new BoxCuller(halfPlaneLength * (renderDistanceMultiplier * entityShadowDistanceMultiplier));
+			// Visus 0.10.0: the distance is fixed for the pack, so one culler serves every frame.
+			if (blockEntityCuller == null) {
+				blockEntityCuller = new BoxCuller(halfPlaneLength * (renderDistanceMultiplier * entityShadowDistanceMultiplier));
+			}
+			culler = blockEntityCuller;
 			culler.setPosition(cameraX, cameraY, cameraZ);
 		}
 
-		for (BlockEntity entity : visibleBlockEntities) {
+		List<BlockEntity> blockEntities = visibleBlockEntities;
+		for (int i = 0, n = blockEntities.size(); i < n; i++) {
+			BlockEntity entity = blockEntities.get(i);
 			if (lightsOnly && entity.getBlockState().getLightEmission() == 0) {
 				continue;
 			}
@@ -657,7 +666,8 @@ public class ShadowRenderer {
 	private int renderEntities(LevelRendererAccessor levelRenderer, EntityRenderDispatcher dispatcher, MultiBufferSource.BufferSource bufferSource, PoseStack modelView, float tickDelta, Frustum frustum, double cameraX, double cameraY, double cameraZ) {
 		levelRenderer.getLevel().getProfiler().push("cull");
 
-		List<Entity> renderedEntities = new ArrayList<>(32);
+		List<Entity> renderedEntities = renderedEntitiesScratch;
+		renderedEntities.clear();
 
 		// TODO: I'm sure that this can be improved / optimized.
 		for (Entity entity : getLevel().entitiesForRendering()) {
@@ -675,14 +685,16 @@ public class ShadowRenderer {
 
 		levelRenderer.getLevel().getProfiler().popPush("build entity geometry");
 
-		for (Entity entity : renderedEntities) {
+		for (int i = 0, n = renderedEntities.size(); i < n; i++) {
 			float realTickDelta = CapturedRenderingState.INSTANCE.getRealTickDelta();
-			levelRenderer.invokeRenderEntity(entity, cameraX, cameraY, cameraZ, realTickDelta, modelView, bufferSource);
+			levelRenderer.invokeRenderEntity(renderedEntities.get(i), cameraX, cameraY, cameraZ, realTickDelta, modelView, bufferSource);
 		}
 
 		levelRenderer.getLevel().getProfiler().pop();
 
-		return renderedEntities.size();
+		int rendered = renderedEntities.size();
+		renderedEntities.clear(); // drop the references until the next pass
+		return rendered;
 	}
 
 	private int renderPlayerEntity(LevelRendererAccessor levelRenderer, EntityRenderDispatcher dispatcher, MultiBufferSource.BufferSource bufferSource, PoseStack modelView, float tickDelta, Frustum frustum, double cameraX, double cameraY, double cameraZ) {

@@ -22,7 +22,9 @@ import org.slf4j.LoggerFactory;
 
 public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 	private final FeedbackArcSetProvider feedbackArcSetProvider;
-	private final EnumMap<TransparencyType, Digraph<RenderType>> types;
+	private final EnumMap<TransparencyType, MapDigraph<RenderType>> types;
+	// Visus 0.10.0: TransparencyType.values() copies its array on every call.
+	private static final TransparencyType[] TRANSPARENCY_TYPES = TransparencyType.values();
 	private final EnumMap<TransparencyType, RenderType> currentTypes;
 	private static final Logger LOGGER = LoggerFactory.getLogger("Visus");
 	// Visus V-01: a re-entrant depth counter instead of Oculus's boolean, which threw "Already in a group".
@@ -55,7 +57,7 @@ public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 
 	public void begin(RenderType renderType) {
 		TransparencyType transparencyType = getTransparencyType(renderType);
-		Digraph<RenderType> graph = types.get(transparencyType);
+		MapDigraph<RenderType> graph = types.get(transparencyType);
 		graph.add(renderType);
 
 		if (groupDepth.isInGroup()) {
@@ -65,9 +67,10 @@ public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 				return;
 			}
 
-			int weight = graph.get(previous, renderType).orElse(0);
+			// Visus 0.10.0 (V-36): the weight read and written as an int, not through an OptionalInt.
+			int weight = graph.getInt(previous, renderType, 0);
 			weight += 1;
-			graph.put(previous, renderType, weight);
+			graph.putInt(previous, renderType, weight);
 		}
 	}
 
@@ -125,18 +128,16 @@ public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 
 	@Override
 	public void reset() {
-		// TODO: Is reallocation efficient?
-		types.clear();
-
-		for (TransparencyType type : TransparencyType.values()) {
-			types.put(type, new MapDigraph<>());
+		// Visus 0.10.0 (V-36): the graphs are cleared, not rebuilt every frame. A cleared graph orders its vertices
+		// and edges by insertion again, exactly like a new one.
+		for (TransparencyType type : TRANSPARENCY_TYPES) {
+			types.get(type).clear();
 		}
 	}
 
 	@Override
 	public void resetType(TransparencyType type) {
-		// TODO: Is reallocation efficient?
-		types.put(type, new MapDigraph<>());
+		types.get(type).clear();
 	}
 
 	public List<RenderType> getRenderOrder() {
