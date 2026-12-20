@@ -32,7 +32,19 @@ public class IrisCompilationHarness<K> extends CompilationHarness<K> {
     }
 
     public GlProgram get(K key) {
-        return this.programs.computeIfAbsent(key, this::compile);
+        GlProgram program = this.programs.get(key);
+        if (program == null) {
+            program = compile(key);
+            if (program != null) {
+                this.programs.put(key, program);
+            }
+        }
+        return program;
+    }
+
+    /** Visus 0.11.0: the program for a key equal to {@code probe} (see IrisPipelineCompiler.KeyProbe), or null. */
+    GlProgram getIfCompiled(Object probe) {
+        return this.programs.get(probe);
     }
 
     private GlProgram compile(K key) {

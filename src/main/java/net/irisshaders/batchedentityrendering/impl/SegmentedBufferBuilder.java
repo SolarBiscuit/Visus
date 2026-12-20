@@ -3,6 +3,7 @@ package net.irisshaders.batchedentityrendering.impl;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.mixin.RenderTypeAccessor;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -14,13 +15,14 @@ import java.util.Objects;
 
 public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTrackingBuffer {
 	private final BufferBuilder buffer;
-	private final List<BufferSegment> buffers;
+	// Visus 0.11.0: the finished segments as two parallel lists.
+	private final List<BufferBuilder.RenderedBuffer> segmentBuffers = new ArrayList<>();
+	private final List<RenderType> segmentTypes = new ArrayList<>();
 	private RenderType currentType;
 
 	public SegmentedBufferBuilder() {
 		// 2 MB initial allocation
 		this.buffer = new BufferBuilder(512 * 1024);
-		this.buffers = new ArrayList<>();
 		this.currentType = null;
 	}
 
@@ -32,11 +34,7 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 	public VertexConsumer getBuffer(RenderType renderType) {
 		if (!Objects.equals(currentType, renderType)) {
 			if (currentType != null) {
-				if (shouldSortOnUpload(currentType)) {
-					buffer.setQuadSorting(RenderSystem.getVertexSorting());
-				}
-
-				buffers.add(new BufferSegment(Objects.requireNonNull(buffer.end()), currentType));
+				finishCurrent();
 			}
 
 			buffer.begin(renderType.mode(), renderType.format());
@@ -55,70 +53,53 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 		return buffer;
 	}
 
+	/** Ends the current type's buffer and adds it to the finished segments. */
+	private void finishCurrent() {
+		if (shouldSortOnUpload(currentType)) {
+			buffer.setQuadSorting(RenderSystem.getVertexSorting());
+		}
+
+		segmentBuffers.add(Objects.requireNonNull(buffer.end()));
+		segmentTypes.add(currentType);
+		currentType = null;
+	}
+
 	public List<BufferSegment> getSegments() {
 		if (currentType == null) {
 			return Collections.emptyList();
 		}
 
-		if (shouldSortOnUpload(currentType)) {
-			buffer.setQuadSorting(RenderSystem.getVertexSorting());
+		finishCurrent();
+
+		List<BufferSegment> finalSegments = new ArrayList<>(segmentTypes.size());
+
+		for (int i = 0; i < segmentTypes.size(); i++) {
+			finalSegments.add(new BufferSegment(segmentBuffers.get(i), segmentTypes.get(i)));
 		}
 
-		buffers.add(new BufferSegment(Objects.requireNonNull(buffer.end()), currentType));
-
-		currentType = null;
-
-		List<BufferSegment> finalSegments = new ArrayList<>(buffers);
-
-		buffers.clear();
+		segmentBuffers.clear();
+		segmentTypes.clear();
 
 		return finalSegments;
 	}
 
 	/**
-	 * Visus 0.10.0 (V-36): {@link #getSegments()} into the caller's list, without the copy it returns. Same segments,
-	 * same order, and the same "nothing if no type was started" rule.
+	 * Visus 0.11.0 (V-36): {@link #getSegments()} into one list per type, without a {@link BufferSegment} each. Same
+	 * segments, same order, and the same "nothing if no type was started" rule.
 	 */
-	public void drainSegmentsInto(List<BufferSegment> out) {
+	public void drainSegmentsInto(PooledLists<RenderType, BufferBuilder.RenderedBuffer> out) {
 		if (currentType == null) {
 			return;
 		}
 
-		if (shouldSortOnUpload(currentType)) {
-			buffer.setQuadSorting(RenderSystem.getVertexSorting());
+		finishCurrent();
+
+		for (int i = 0, n = segmentTypes.size(); i < n; i++) {
+			out.add(segmentTypes.get(i), segmentBuffers.get(i));
 		}
 
-		buffers.add(new BufferSegment(Objects.requireNonNull(buffer.end()), currentType));
-
-		currentType = null;
-
-		for (int i = 0, n = buffers.size(); i < n; i++) {
-			out.add(buffers.get(i));
-		}
-
-		buffers.clear();
-	}
-
-	public List<BufferSegment> getSegmentsForType(TransparencyType transparencyType) {
-		if (currentType == null) {
-			return Collections.emptyList();
-		}
-
-		if (((BlendingStateHolder) currentType).getTransparencyType() == transparencyType) {
-			if (shouldSortOnUpload(currentType)) {
-				buffer.setQuadSorting(RenderSystem.getVertexSorting());
-			}
-
-			buffers.add(new BufferSegment(Objects.requireNonNull(buffer.end()), currentType));
-
-			currentType = null;
-		}
-
-		List<BufferSegment> finalSegments = buffers.stream().filter(segment -> ((BlendingStateHolder) segment.type()).getTransparencyType() == transparencyType).toList();
-
-		buffers.removeAll(finalSegments);
-
-		return finalSegments;
+		segmentBuffers.clear();
+		segmentTypes.clear();
 	}
 
 	@Override

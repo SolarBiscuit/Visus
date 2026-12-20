@@ -1,5 +1,6 @@
 package net.irisshaders.batchedentityrendering.impl;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
 
 public class BufferSegmentRenderer {
@@ -21,6 +22,10 @@ public class BufferSegmentRenderer {
 	 * Like draw(), but it doesn't setup / tear down the render type.
 	 */
 	public void drawInner(BufferSegment segment) {
-		BufferUploader.drawWithShader(segment.renderedBuffer());
+		drawInner(segment.renderedBuffer());
+	}
+
+	public void drawInner(BufferBuilder.RenderedBuffer buffer) {
+		BufferUploader.drawWithShader(buffer);
 	}
 }

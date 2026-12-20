@@ -15,7 +15,6 @@ import dev.engine_room.flywheel.backend.compile.ContextShader;
 import dev.engine_room.flywheel.backend.compile.Pipeline;
 import dev.engine_room.flywheel.backend.compile.PipelineCompiler;
 import dev.engine_room.flywheel.backend.compile.component.InstanceStructComponent;
-import dev.engine_room.flywheel.backend.compile.core.CompilationHarness;
 import dev.engine_room.flywheel.backend.compile.core.Compile;
 import dev.engine_room.flywheel.backend.engine.uniform.FrameUniforms;
 import dev.engine_room.flywheel.backend.engine.uniform.Uniforms;
@@ -42,9 +41,11 @@ public class IrisPipelineCompiler {
     private static final ResourceLocation API_IMPL_VERT = ResourceUtil.rl("internal/api_impl.vert");
     private static final ResourceLocation API_IMPL_FRAG = ResourceUtil.rl("internal/api_impl.frag");
 
-    private final CompilationHarness<PipelineProgramKey> harness;
+    private final IrisCompilationHarness<PipelineProgramKey> harness;
+    // Visus 0.11.0: reused for the lookup of every draw; a PipelineProgramKey is built only to compile. Render thread only.
+    private final KeyProbe probe = new KeyProbe();
 
-    public IrisPipelineCompiler(CompilationHarness<PipelineProgramKey> harness) {
+    public IrisPipelineCompiler(IrisCompilationHarness<PipelineProgramKey> harness) {
         this.harness = harness;
         ALL.add(this);
     }
@@ -65,7 +66,11 @@ public class IrisPipelineCompiler {
         MaterialShaderIndices.cutoutSources()
                 .index(cutout.source());
 
-        return harness.get(new PipelineProgramKey(instanceType, contextShader, light, shaders, cutout != CutoutShaders.OFF, FrameUniforms.debugOn(), oit, isShadow));
+        boolean useCutout = cutout != CutoutShaders.OFF;
+        boolean debug = FrameUniforms.debugOn();
+        GlProgram program = harness.getIfCompiled(probe.set(instanceType, contextShader, light, shaders, useCutout, debug, oit, isShadow));
+        return program != null ? program
+                : harness.get(new PipelineProgramKey(instanceType, contextShader, light, shaders, useCutout, debug, oit, isShadow));
     }
 
     public void delete() {
@@ -209,7 +214,60 @@ public class IrisPipelineCompiler {
         return new IrisPipelineCompiler(harness);
     }
 
+    /** Visus 0.11.0: a reusable stand-in for {@link PipelineProgramKey} in map lookups: same hash, equal to the same keys. */
+    static final class KeyProbe {
+        private InstanceType<?> instanceType;
+        private ContextShader contextShader;
+        private LightShader light;
+        private MaterialShaders materialShaders;
+        private boolean useCutout;
+        private boolean debugEnabled;
+        private PipelineCompiler.OitMode oit;
+        private boolean isShadow;
+
+        KeyProbe set(InstanceType<?> instanceType, ContextShader contextShader, LightShader light, MaterialShaders materialShaders,
+                     boolean useCutout, boolean debugEnabled, PipelineCompiler.OitMode oit, boolean isShadow) {
+            this.instanceType = instanceType;
+            this.contextShader = contextShader;
+            this.light = light;
+            this.materialShaders = materialShaders;
+            this.useCutout = useCutout;
+            this.debugEnabled = debugEnabled;
+            this.oit = oit;
+            this.isShadow = isShadow;
+            return this;
+        }
+
+        // HashMap.get(probe) calls probe.equals(key), so only this direction is needed.
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof PipelineProgramKey k && useCutout == k.useCutout && debugEnabled == k.debugEnabled
+                    && isShadow == k.isShadow && oit == k.oit && contextShader == k.contextShader
+                    && Objects.equals(instanceType, k.instanceType) && Objects.equals(light, k.light)
+                    && Objects.equals(materialShaders, k.materialShaders);
+        }
+
+        @Override
+        public int hashCode() {
+            return PipelineProgramKey.hash(instanceType, contextShader, light, materialShaders, useCutout, debugEnabled, oit, isShadow);
+        }
+    }
+
     public record PipelineProgramKey(InstanceType<?> instanceType, ContextShader contextShader, LightShader light, MaterialShaders materialShaders, boolean useCutout, boolean debugEnabled, PipelineCompiler.OitMode oit, boolean isShadow) {
+        static int hash(InstanceType<?> instanceType, ContextShader contextShader, LightShader light, MaterialShaders materialShaders,
+                        boolean useCutout, boolean debugEnabled, PipelineCompiler.OitMode oit, boolean isShadow) {
+            int h = Objects.hashCode(instanceType);
+            h = 31 * h + Objects.hashCode(contextShader);
+            h = 31 * h + Objects.hashCode(light);
+            h = 31 * h + Objects.hashCode(materialShaders);
+            h = 31 * h + Objects.hashCode(oit);
+            return 31 * h + (useCutout ? 1 : 0) + (debugEnabled ? 2 : 0) + (isShadow ? 4 : 0);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash(instanceType, contextShader, light, materialShaders, useCutout, debugEnabled, oit, isShadow);
+        }
 
         public InstanceType<?> instanceType() {
             return this.instanceType;

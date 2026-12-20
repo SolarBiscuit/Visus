@@ -25,4 +25,14 @@ public interface RenderOrderManager {
 	void resetType(TransparencyType type);
 
 	List<RenderType> getRenderOrder();
+
+	/** Visus 0.11.0: {@link #getRenderOrder()} into {@code out}, which is cleared first. */
+	default void getRenderOrderInto(List<RenderType> out) {
+		out.clear();
+		out.addAll(getRenderOrder());
+	}
+
+	/** Visus 0.11.0 (V-43): drops anything remembered from earlier frames. */
+	default void forgetRenderOrder() {
+	}
 }

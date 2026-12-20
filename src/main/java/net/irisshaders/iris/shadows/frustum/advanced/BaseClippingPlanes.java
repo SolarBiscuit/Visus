@@ -18,37 +18,46 @@ public class BaseClippingPlanes {
 	private final Vector4f[] planes = new Vector4f[6];
 	private final boolean[] degenerate = new boolean[6];
 
+	private final Matrix4f transform = new Matrix4f();
+
+	/** Visus 0.11.0: an empty set of planes to reuse; call {@link #set} before reading it. */
+	BaseClippingPlanes() {
+		for (int i = 0; i < planes.length; i++) {
+			planes[i] = new Vector4f();
+		}
+	}
+
 	public BaseClippingPlanes(Matrix4f playerView, Matrix4f playerProjection) {
-		this.init(playerView, playerProjection);
+		this();
+		this.set(playerView, playerProjection);
 	}
 
-	private static Vector4f transform(Matrix4f transform, float x, float y, float z) {
-		Vector4f vector4f = new Vector4f(x, y, z, 1.0F);
-		vector4f.mul(transform);
-		vector4f.normalize();
-
-		return vector4f;
+	private void transform(int index, float x, float y, float z) {
+		planes[index].set(x, y, z, 1.0F).mul(transform).normalize();
 	}
 
-	private void init(Matrix4f view, Matrix4f projection) {
+	/** Recomputes the planes in place. Vectors from an earlier {@link #getPlanes()} change too, so callers copy them. */
+	BaseClippingPlanes set(Matrix4f view, Matrix4f projection) {
 		// Transform = Transpose(Projection x View)
 
-		Matrix4f transform = new Matrix4f(projection);
+		transform.set(projection);
 		transform.mul(view);
 		transform.transpose();
 
-		planes[0] = transform(transform, -1, 0, 0);
-		planes[1] = transform(transform, 1, 0, 0);
-		planes[2] = transform(transform, 0, -1, 0);
-		planes[3] = transform(transform, 0, 1, 0);
+		transform(0, -1, 0, 0);
+		transform(1, 1, 0, 0);
+		transform(2, 0, -1, 0);
+		transform(3, 0, 1, 0);
 		// FAR clipping plane
-		planes[4] = transform(transform, 0, 0, -1);
+		transform(4, 0, 0, -1);
 		// NEAR clipping plane
-		planes[5] = transform(transform, 0, 0, 1);
+		transform(5, 0, 0, 1);
 
 		for (int i = 0; i < planes.length; i++) {
 			degenerate[i] = isDegenerate(planes[i]);
 		}
+
+		return this;
 	}
 
 	public static boolean isDegenerate(Vector4f plane) {

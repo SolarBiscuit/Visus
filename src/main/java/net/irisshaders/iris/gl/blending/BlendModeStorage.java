@@ -7,21 +7,29 @@ import net.irisshaders.iris.mixin.statelisteners.BooleanStateAccessor;
 
 public class BlendModeStorage {
 	private static boolean originalBlendEnable;
-	private static BlendMode originalBlend;
+	// Visus 0.11.0: the saved blend function as four ints, not a BlendMode per override.
+	private static int originalSrcRgb;
+	private static int originalDstRgb;
+	private static int originalSrcAlpha;
+	private static int originalDstAlpha;
 	private static boolean blendLocked;
 
 	public static boolean isBlendLocked() {
 		return blendLocked;
 	}
 
-	public static void overrideBlend(BlendMode override) {
+	/** Saves the current blend state, unless the blend mode is already locked. */
+	private static void saveOriginal() {
 		if (!blendLocked) {
-			// Only save the previous state if the blend mode wasn't already locked
 			GlStateManager.BlendState blendState = GlStateManagerAccessor.getBLEND();
 
 			originalBlendEnable = ((BooleanStateAccessor) blendState.mode).isEnabled();
-			originalBlend = new BlendMode(blendState.srcRgb, blendState.dstRgb, blendState.srcAlpha, blendState.dstAlpha);
+			deferBlendFunc(blendState.srcRgb, blendState.dstRgb, blendState.srcAlpha, blendState.dstAlpha);
 		}
+	}
+
+	public static void overrideBlend(BlendMode override) {
+		saveOriginal();
 
 		blendLocked = false;
 
@@ -36,13 +44,7 @@ public class BlendModeStorage {
 	}
 
 	public static void overrideBufferBlend(int index, BlendMode override) {
-		if (!blendLocked) {
-			// Only save the previous state if the blend mode wasn't already locked
-			GlStateManager.BlendState blendState = GlStateManagerAccessor.getBLEND();
-
-			originalBlendEnable = ((BooleanStateAccessor) blendState.mode).isEnabled();
-			originalBlend = new BlendMode(blendState.srcRgb, blendState.dstRgb, blendState.srcAlpha, blendState.dstAlpha);
-		}
+		saveOriginal();
 
 		if (override == null) {
 			IrisRenderSystem.disableBufferBlend(index);
@@ -59,7 +61,15 @@ public class BlendModeStorage {
 	}
 
 	public static void deferBlendFunc(int srcRgb, int dstRgb, int srcAlpha, int dstAlpha) {
-		originalBlend = new BlendMode(srcRgb, dstRgb, srcAlpha, dstAlpha);
+		originalSrcRgb = srcRgb;
+		originalDstRgb = dstRgb;
+		originalSrcAlpha = srcAlpha;
+		originalDstAlpha = dstAlpha;
+	}
+
+	/** For tests: the blend function {@link #restoreBlend()} would set. */
+	static BlendMode savedBlendFunc() {
+		return new BlendMode(originalSrcRgb, originalDstRgb, originalSrcAlpha, originalDstAlpha);
 	}
 
 	public static void restoreBlend() {
@@ -75,7 +85,6 @@ public class BlendModeStorage {
 			GlStateManager._disableBlend();
 		}
 
-		GlStateManager._blendFuncSeparate(originalBlend.srcRgb(), originalBlend.dstRgb(),
-			originalBlend.srcAlpha(), originalBlend.dstAlpha());
+		GlStateManager._blendFuncSeparate(originalSrcRgb, originalDstRgb, originalSrcAlpha, originalDstAlpha);
 	}
 }

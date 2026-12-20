@@ -167,6 +167,9 @@ dependencies {
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// KeyProbeTest reads Flywheel's types, which are compile-only for the mod itself.
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath.filter { it.name.contains('flywheel') }
+
 // T0 on the other supported JDKs (docs/VISUS-ARCHITECTURE.md A§6): gradlew test -PtestJdk=21 (or 25). The classes are
 // still compiled with --release 17; only the test JVM changes. 21 and 25 run with the flags RatPack runs with (ZGC;
 // on 25 also compact object headers and the native-access/Unsafe flags). docs/Testing/Scripts/jdk-matrix.sh (local) runs all three.
@@ -374,10 +377,11 @@ tasks.register('offlineShaderDump') {
 	def contributors = file('buildtools/offline-dump/contributors-ratpack.properties')
 	def filter = (project.findProperty('dumpPacks') ?: '').toString().toLowerCase().split(',').findAll { !it.isBlank() }.collect { it.trim() }
 	def given = (project.findProperty('shaderPacks') ?: '').toString().split(',').findAll { !it.isBlank() }.collect { file(it.trim()) }
-	def appData = System.getenv('APPDATA') ?: ''
-	def instances = ['RatPack 2.9 - Bench', 'RatPack 2.9 - TestClient'].collect { new File(appData, "PrismLauncher/instances/${it}/minecraft/shaderpacks") }
+	def prismData = System.getenv('APPDATA') ?: "${System.getProperty('user.home')}/.local/share"
+	def instances = ['RatPack 2.9 - Bench', 'RatPack 2.9 - TestClient', 'RatPack 2.9 - TestClientLINUX'].collect { new File(prismData, "PrismLauncher/instances/${it}/minecraft/shaderpacks") }
 	def outRoot = layout.buildDirectory.dir('offline-dump')
 	def runtime = sourceSets.offlineDump.runtimeClasspath
+	dependsOn runtime // the visus-api jar: a clean checkout has none, and the dump then fails to load its classes
 	def java = visusJavaLauncher
 	// Never up to date: the packs and their .txt options live outside the project.
 	outputs.upToDateWhen { false }

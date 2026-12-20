@@ -1,6 +1,6 @@
 package net.irisshaders.batchedentityrendering.impl.ordering;
 
-import de.odysseus.ithaka.digraph.Digraph;
+import dev.visus.render.GraphOrderMemo;
 import dev.visus.render.GroupDepth;
 import de.odysseus.ithaka.digraph.Digraphs;
 import de.odysseus.ithaka.digraph.MapDigraph;
@@ -14,8 +14,11 @@ import net.irisshaders.batchedentityrendering.impl.WrappableRenderType;
 import net.minecraft.client.renderer.RenderType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,13 +29,19 @@ public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 	// Visus 0.10.0: TransparencyType.values() copies its array on every call.
 	private static final TransparencyType[] TRANSPARENCY_TYPES = TransparencyType.values();
 	private final EnumMap<TransparencyType, RenderType> currentTypes;
+	private final GraphOrderMemo<RenderType>[] memos;
+	private final Set<RenderType> discoveredScratch = new HashSet<>();
+	private final List<RenderType> orderScratch = new ArrayList<>();
 	private static final Logger LOGGER = LoggerFactory.getLogger("Visus");
 	// Visus V-01: a re-entrant depth counter instead of Oculus's boolean, which threw "Already in a group".
 	private final GroupDepth groupDepth = new GroupDepth();
 	private boolean warnedUnmatchedEnd;
 	private boolean warnedLeakedGroup;
 
+	@SuppressWarnings("unchecked")
 	public GraphTranslucencyRenderOrderManager() {
+		memos = new GraphOrderMemo[TRANSPARENCY_TYPES.length];
+		Arrays.setAll(memos, i -> new GraphOrderMemo<>());
 		feedbackArcSetProvider = new SimpleFeedbackArcSetProvider();
 		types = new EnumMap<>(TransparencyType.class);
 		currentTypes = new EnumMap<>(TransparencyType.class);
@@ -141,38 +150,68 @@ public class GraphTranslucencyRenderOrderManager implements RenderOrderManager {
 	}
 
 	public List<RenderType> getRenderOrder() {
-		int layerCount = 0;
+		List<RenderType> allLayers = new ArrayList<>();
+		getRenderOrderInto(allLayers);
+		return allLayers;
+	}
 
-		for (Digraph<RenderType> graph : types.values()) {
-			layerCount += graph.getVertexCount();
-		}
+	@Override
+	public void getRenderOrderInto(List<RenderType> out) {
+		out.clear();
 
-		List<RenderType> allLayers = new ArrayList<>(layerCount);
-
-		for (Digraph<RenderType> graph : types.values()) {
-			// TODO: Make sure that FAS can't become a bottleneck!
-			// Running NP-hard algorithms in a real time rendering loop might not be an amazing idea.
-			// This shouldn't be necessary in sane scenes, though, and if there aren't cycles,
-			// then this *should* be relatively inexpensive, since it'll bail out and return an empty set.
-			FeedbackArcSet<RenderType> arcSet =
-				feedbackArcSetProvider.getFeedbackArcSet(graph, graph, FeedbackArcSetPolicy.MIN_WEIGHT);
-
-			if (arcSet.getEdgeCount() > 0) {
-				// This means that our dependency graph had cycles!!!
-				// This is very weird and isn't expected - but we try to handle it gracefully anyways.
-
-				// Our feedback arc set algorithm finds some dependency links that can be removed hopefully
-				// without disrupting the overall order too much. Hopefully it isn't too slow!
-				for (RenderType source : arcSet.vertices()) {
-					for (RenderType target : arcSet.targets(source)) {
-						graph.remove(source, target);
-					}
-				}
+		for (TransparencyType type : TRANSPARENCY_TYPES) {
+			MapDigraph<RenderType> graph = types.get(type);
+			if (graph.getVertexCount() == 0) {
+				continue;
 			}
 
-			allLayers.addAll(Digraphs.toposort(graph, false));
+			// Visus 0.11.0 (V-43): the search below only runs when the graph differs from the last one.
+			GraphOrderMemo<RenderType> memo = memos[type.ordinal()];
+			if (!memo.matches(graph)) {
+				boolean hadCycles = removeCycles(graph);
+				Digraphs.toposort(graph, false, discoveredScratch, orderScratch);
+				memo.store(orderScratch, hadCycles);
+				discoveredScratch.clear();
+				orderScratch.clear();
+			}
+
+			List<RenderType> order = memo.order();
+			for (int i = 0, n = order.size(); i < n; i++) {
+				out.add(order.get(i));
+			}
+		}
+	}
+
+	/** Returns true if the graph had cycles, which are then broken. */
+	private boolean removeCycles(MapDigraph<RenderType> graph) {
+		// TODO: Make sure that FAS can't become a bottleneck!
+		// Running NP-hard algorithms in a real time rendering loop might not be an amazing idea.
+		// This shouldn't be necessary in sane scenes, though, and if there aren't cycles,
+		// then this *should* be relatively inexpensive, since it'll bail out and return an empty set.
+		FeedbackArcSet<RenderType> arcSet =
+			feedbackArcSetProvider.getFeedbackArcSet(graph, graph, FeedbackArcSetPolicy.MIN_WEIGHT);
+
+		if (arcSet.getEdgeCount() == 0) {
+			return false;
 		}
 
-		return allLayers;
+		// This means that our dependency graph had cycles!!!
+		// This is very weird and isn't expected - but we try to handle it gracefully anyways.
+
+		// Our feedback arc set algorithm finds some dependency links that can be removed hopefully
+		// without disrupting the overall order too much. Hopefully it isn't too slow!
+		for (RenderType source : arcSet.vertices()) {
+			for (RenderType target : arcSet.targets(source)) {
+				graph.remove(source, target);
+			}
+		}
+		return true;
+	}
+
+	@Override
+	public void forgetRenderOrder() {
+		for (GraphOrderMemo<RenderType> memo : memos) {
+			memo.forget();
+		}
 	}
 }

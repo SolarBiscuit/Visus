@@ -1,8 +1,10 @@
 package net.irisshaders.iris.pipeline;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import net.irisshaders.batchedentityrendering.impl.RenderBuffersExt;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.GlResource;
+import net.irisshaders.iris.pathways.HandRenderer;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
@@ -136,6 +138,11 @@ public class PipelineManager {
 		versionCounterForSodiumShaderReload++;
 
 		if (destroyedAny) {
+			// Visus (V-43): the remembered render orders hold the old pipeline's render types.
+			if (Minecraft.getInstance().renderBuffers() instanceof RenderBuffersExt buffers) {
+				buffers.visus$forgetRenderOrder();
+			}
+			HandRenderer.INSTANCE.getBufferSource().forgetRenderOrder();
 			// Visus (V-19): the T5 soak compares this count across rebuilds; it must not grow.
 			Iris.logger.info("[leak] live GL resources after pipeline destroy: {}", GlResource.liveCount());
 		}

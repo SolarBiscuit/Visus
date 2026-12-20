@@ -127,6 +127,11 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	}
 
 	@Override
+	public void visus$forgetRenderOrder() {
+		buffered.forgetRenderOrder();
+	}
+
+	@Override
 	public void freeAndDeleteBuffers() {
 		buffered.freeAndDeleteBuffer();
 		((ChunkBufferBuilderPackAccessor) this.fixedBufferPack).getBuilders().values().forEach(bufferBuilder -> ((MemoryTrackingBuffer) bufferBuilder).freeAndDeleteBuffer());

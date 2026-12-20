@@ -5,6 +5,42 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.11.0 (2026-12-19) "Zero-alloc frame, rest"
+Planned as 0.10.1; over 500 lines with its tests, so it is 0.11.0 and the later planned releases move up by one.
+- **The last six allocation sites on the render thread are gone.** Same order, blend state, culling and programs:
+  - The entity render order is written into one reused list.
+  - Finished entity buffers are kept per render type without a `BufferSegment` wrapper.
+  - `BlendModeStorage` saves the blend function as four ints instead of a `BlendMode` per override.
+  - Flywheel program lookups use one reusable probe; a `PipelineProgramKey` is built only to compile.
+  - The advanced shadow frustum computes its clipping planes in scratch objects and copies the ones it keeps, because
+    Sodium may hold on to the frustum.
+  - The Flywheel shadow hook reuses its own `PoseStack`.
+- **The entity render order is reused while nothing changed (V-43).** Ordering the translucent render types runs a graph
+  search every frame. `GraphOrderMemo` keeps the last graph and its order, and reuses the order only when the new graph
+  is identical: the same types and edges in the same sequence, and the same weights if it had cycles. It is dropped with
+  the pipeline. It helps a steady view; a graph that changes every frame still runs the search, until the batcher
+  planned for 0.14.0 replaces it.
+- **Build:** `offlineShaderDump` builds the `visus-api` jar it needs (it failed on a clean checkout), finds the packs of
+  Linux Prism instances, and has driver strings for the Linux test host (`caps-nv.properties`).
+- **Correction to 0.10.0:** its "Measured" lines call the enchantment glint fainter than under Oculus. It is not a Visus
+  difference: the glint scrolls with time, and single screenshots caught different phases.
+- **Tests:** `GraphOrderMemoTest` (1500 random frames give the order of a fresh search), `PooledListsTest`,
+  `BlendModeStorageTest`, `KeyProbeTest` (every key combination, hits and misses), and a frustum test in
+  `BaseClippingPlanesTest`. Each was shown to fail with its change broken.
+- **Measured** (Linux host, RTX 2080 Ti, driver 595.80, JDK 25, 2560×1296):
+  - T0: 191 tests pass on JDK 17, 21 and 25; determinism manifests identical. abiCheck: 252 entries, 0 missing.
+  - T1: PASS. Offline on 5 packs, byte-identical to 0.10.0; in game, Glimmer against Oculus 1.8.0: only allowed differences.
+  - **Allocation gate met:** own render-thread allocation against 0.9.9 is down 99.6 % on MakeUp and 98.2 % on Photon,
+    at least 93.5 % in every window (0.10.0: 82 and 84 % on Windows). The overview scene holds few entities on this host.
+  - The graph library (not part of that figure, and not reported before): MakeUp 4.1 → 1.7 MB/s in base and 2.3 → 0.6 in
+    overview; Photon 5.1 → 2.4 and 2.7 → 0.2.
+  - T3: PASS, 30 screenshot pairs, every strict shot under 0.7 % changed. T5: PASS, no Visus error.
+  - T4: **PASS**, 0.11.0 against 0.10.0, 3 alternating pairs per pack, pooled; "pairs" as in 0.10.0:
+    - MakeUp: base fps +1.8 %, p50 −2.3 %, p99 −2.0 % (−++); overview fps +1.0 %, p50 −1.2 %, p99 0.0 % (+++).
+    - Photon: base fps −2.0 %, p50 +2.0 %, p99 +2.3 % (−−−); overview fps −0.6 %, p50 +0.5 %, p99 +1.5 % (+−−).
+    - No regression ≥ 3 %, and no gain either: every difference is inside the ±5–6 % noise. In base, the side that ran
+      second in each pair was ahead on both packs (0.11.0 on MakeUp, 0.10.0 on Photon), which points to run order.
+
 ## 0.10.0 (2026-12-17) "Zero-alloc frame"
 - **Steady-state frames allocate far less on the render thread.** Every change keeps the old output: the same ids,
   render order, matrices and uniform values. Pending the allocation gate in game (below).

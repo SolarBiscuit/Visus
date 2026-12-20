@@ -30,6 +30,11 @@ import org.joml.Vector4f;
  */
 public class AdvancedShadowCullingFrustum extends Frustum {
 	private static final int MAX_CLIPPING_PLANES = 13;
+	// Visus 0.11.0: scratch for the constructor (render thread only, not re-entrant). The frustum itself is still new per
+	// frame, because Sodium may keep it, so it copies every plane it stores. Vanilla's constructor only reads its matrices.
+	private static final Matrix4f IDENTITY = new Matrix4f();
+	private static final BaseClippingPlanes SCRATCH_PLANES = new BaseClippingPlanes();
+	private static final boolean[] SCRATCH_IS_BACK = new boolean[6];
 	protected final BoxCuller boxCuller;
 	/**
 	 * We store each plane equation as a Vector4f.
@@ -72,10 +77,10 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 	public AdvancedShadowCullingFrustum(Matrix4f playerView, Matrix4f playerProjection, Vector3f shadowLightVectorFromOrigin,
 										BoxCuller boxCuller) {
 		// We're overriding all of the methods, don't pass any matrices down.
-		super(new org.joml.Matrix4f(), new org.joml.Matrix4f());
+		super(IDENTITY, IDENTITY);
 
 		this.shadowLightVectorFromOrigin = shadowLightVectorFromOrigin;
-		BaseClippingPlanes baseClippingPlanes = new BaseClippingPlanes(playerView, playerProjection);
+		BaseClippingPlanes baseClippingPlanes = SCRATCH_PLANES.set(playerView, playerProjection);
 
 		boolean[] isBack = addBackPlanes(baseClippingPlanes);
 		addEdgePlanes(baseClippingPlanes, isBack);
@@ -100,7 +105,7 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 	 */
 	private boolean[] addBackPlanes(BaseClippingPlanes baseClippingPlanes) {
 		Vector4f[] planes = baseClippingPlanes.getPlanes();
-		boolean[] isBack = new boolean[planes.length];
+		boolean[] isBack = SCRATCH_IS_BACK; // every entry is written below
 
 		for (int planeIndex = 0; planeIndex < planes.length; planeIndex++) {
 			if (baseClippingPlanes.isDegenerate(planeIndex)) {
@@ -127,7 +132,7 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 			isBack[planeIndex] = back;
 
 			if (back || edge) {
-				addPlane(plane);
+				addPlane(new Vector4f(plane)); // the scratch plane changes with the next frustum
 			}
 		}
 

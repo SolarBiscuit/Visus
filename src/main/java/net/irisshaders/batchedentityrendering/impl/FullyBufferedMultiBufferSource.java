@@ -2,6 +2,7 @@ package net.irisshaders.batchedentityrendering.impl;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.impl.ordering.GraphTranslucencyRenderOrderManager;
 import net.irisshaders.batchedentityrendering.impl.ordering.RenderOrderManager;
 import net.irisshaders.iris.layer.WrappingMultiBufferSource;
@@ -11,8 +12,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -31,11 +30,8 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	private final BufferSegmentRenderer segmentRenderer;
 	private final UnflushableWrapper unflushableWrapper;
 	private final List<Function<RenderType, RenderType>> wrappingFunctionStack;
-	// Visus 0.10.0 (V-36): open-addressing map (only looked up, never iterated for order) and per-type lists reused
-	// from a pool, instead of a HashMap node and an ArrayList per render type per frame.
-	private final Object2ObjectOpenHashMap<RenderType, ArrayList<BufferSegment>> typeToSegment = new Object2ObjectOpenHashMap<>();
-	private final ArrayDeque<ArrayList<BufferSegment>> segmentListPool = new ArrayDeque<>();
-	private final ArrayList<BufferSegment> segmentScratch = new ArrayList<>();
+	// Visus 0.10.0 (V-36), 0.11.0: each type's buffers, in lists reused from a pool.
+	private final PooledLists<RenderType, BufferBuilder.RenderedBuffer> typeToSegment = new PooledLists<>();
 	private final ArrayList<RenderType> typesScratch = new ArrayList<>();
 	private static final String[] RESET_TYPE_SECTIONS;
 
@@ -50,7 +46,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	private int renderTypes;
 	private Function<RenderType, RenderType> wrappingFunction = null;
 	private boolean isReady;
-	private List<RenderType> renderOrder = new ArrayList<>();
+	private final List<RenderType> renderOrder = new ArrayList<>();
 
 	public FullyBufferedMultiBufferSource() {
 		super(new BufferBuilder(0), Collections.emptyMap());
@@ -107,16 +103,8 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	private void removeReady() {
 		isReady = false;
-		for (ArrayList<BufferSegment> segments : typeToSegment.values()) {
-			recycle(segments);
-		}
 		typeToSegment.clear();
 		renderOrder.clear();
-	}
-
-	private void recycle(ArrayList<BufferSegment> segments) {
-		segments.clear();
-		segmentListPool.push(segments);
 	}
 
 	public void readyUp() {
@@ -128,24 +116,12 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		for (SegmentedBufferBuilder builder : builders) {
 			if (builder == null) continue;
-			builder.drainSegmentsInto(segmentScratch);
-
-			for (int i = 0, n = segmentScratch.size(); i < n; i++) {
-				BufferSegment segment = segmentScratch.get(i);
-				ArrayList<BufferSegment> segments = typeToSegment.get(segment.type());
-				if (segments == null) {
-					segments = segmentListPool.isEmpty() ? new ArrayList<>() : segmentListPool.pop();
-					typeToSegment.put(segment.type(), segments);
-				}
-				segments.add(segment);
-			}
-
-			segmentScratch.clear();
+			builder.drainSegmentsInto(typeToSegment);
 		}
 
 		profiler.popPush("resolve ordering");
 
-		renderOrder = renderOrderManager.getRenderOrder();
+		renderOrderManager.getRenderOrderInto(renderOrder);
 
 		renderOrderManager.reset();
 		affinities.clear();
@@ -167,7 +143,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 			renderTypes += 1;
 
-			List<BufferSegment> segments = typeToSegment.get(type);
+			List<BufferBuilder.RenderedBuffer> segments = typeToSegment.get(type);
 			if (segments != null) {
 				for (int i = 0, n = segments.size(); i < n; i++) {
 					segmentRenderer.drawInner(segments.get(i));
@@ -207,13 +183,13 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 			renderTypes += 1;
 
-			ArrayList<BufferSegment> segments = typeToSegment.remove(type);
+			List<BufferBuilder.RenderedBuffer> segments = typeToSegment.get(type);
 			if (segments != null) {
 				for (int i = 0, n = segments.size(); i < n; i++) {
 					segmentRenderer.drawInner(segments.get(i));
 					drawCalls += 1;
 				}
-				recycle(segments);
+				typeToSegment.remove(type);
 			}
 
 			type.clearRenderState();
@@ -271,6 +247,11 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		}
 
 		return size;
+	}
+
+	/** Visus 0.11.0 (V-43): for pipeline reloads, so the render types of the old one are not kept. */
+	public void forgetRenderOrder() {
+		renderOrderManager.forgetRenderOrder();
 	}
 
 	@Override

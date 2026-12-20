@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.RenderBuffers;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -42,8 +43,12 @@ public abstract class MixinShadowRenderer {
     @Shadow
     private RenderBuffers buffers;
 
+    // Visus 0.11.0: one stack for the Flywheel hook. RenderContextImpl copies its pose and nothing else reads it.
+    @Unique
+    private PoseStack visus$flywheelModelView = new PoseStack();
+
     @Shadow(remap = false)
-    public static PoseStack createShadowModelView(float sunPathRotation, float intervalSize)
+    public static PoseStack createShadowModelView(float sunPathRotation, float intervalSize, PoseStack modelView)
     {
         return null;
     }
@@ -74,7 +79,10 @@ public abstract class MixinShadowRenderer {
     private void injectRenderShadowBeforeDrawEntities(LevelRendererAccessor levelRenderer, Camera playerCamera, CallbackInfo ci){
         if(shouldRenderBlockEntities)
         {
-            var poseStack = createShadowModelView(sunPathRotation, intervalSize);
+            if (!visus$flywheelModelView.clear()) {
+                visus$flywheelModelView = new PoseStack(); // something left a pose pushed
+            }
+            var poseStack = createShadowModelView(sunPathRotation, intervalSize, visus$flywheelModelView);
             var flywheel$renderContext = RenderContextImpl.create((LevelRenderer) levelRenderer, levelRenderer.getLevel(),
                     this.buffers, poseStack, ShadowRenderer.PROJECTION, playerCamera, CapturedRenderingState.INSTANCE.getTickDelta());
             VisualizationManager manager = VisualizationManager.get(levelRenderer.getLevel());

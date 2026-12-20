@@ -200,6 +200,36 @@ public class MapDigraph<V> implements Digraph<V> {
 		edgeCount = 0;
 	}
 
+	/** Visus 0.11.0: receives a graph from {@link #visit}: each vertex, followed by its edges. */
+	public interface Visitor<V> {
+		void vertex(V vertex);
+
+		void edge(V target, int weight);
+	}
+
+	// Built on the first visit and kept, so a visit allocates nothing (the iterators behind vertices()/targets() do).
+	private Visitor<V> visitor;
+	private Object2IntMap<V> visitedEdges;
+	private java.util.function.BiConsumer<V, Object2IntMap<V>> visitVertex;
+
+	/** Visus 0.11.0: walks the graph in the order {@link #vertices} and {@link #targets} iterate. */
+	public void visit(Visitor<V> visitor) {
+		if (visitVertex == null) {
+			java.util.function.Consumer<V> visitEdge = target -> this.visitor.edge(target, visitedEdges.getInt(target));
+			visitVertex = (vertex, edges) -> {
+				this.visitor.vertex(vertex);
+				if (!edges.isEmpty()) {
+					visitedEdges = edges;
+					edges.keySet().forEach(visitEdge);
+				}
+			};
+		}
+		this.visitor = visitor;
+		vertexMap.forEach(visitVertex);
+		this.visitor = null;
+		visitedEdges = null;
+	}
+
 	/** Visus 0.10.0: {@link #get} without an {@link OptionalInt}: the weight, or {@code missing} if there is no edge. */
 	public int getInt(V source, V target, int missing) {
 		Object2IntMap<V> edgeMap = vertexMap.get(source);

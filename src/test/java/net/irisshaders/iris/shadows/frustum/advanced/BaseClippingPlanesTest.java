@@ -88,6 +88,48 @@ class BaseClippingPlanesTest {
 		}
 	}
 
+	/** Visus 0.11.0: the plane scratch is shared, so a frustum must not change when the next one is built. */
+	@Test
+	void aFrustumKeepsItsPlanesWhenTheNextOneIsBuilt() {
+		java.util.Random random = new java.util.Random(101);
+		AdvancedShadowCullingFrustum previous = null;
+		boolean[] previousResults = null;
+
+		for (int frame = 0; frame < 50; frame++) {
+			Matrix4f view = new Matrix4f().rotateXYZ(random.nextFloat() * 6, random.nextFloat() * 6, 0);
+			Matrix4f projection = new Matrix4f().setPerspective(FOV, ASPECT, NEAR, 300.0f + frame, false);
+			org.joml.Vector3f light = new org.joml.Vector3f(random.nextFloat() - 0.5f, 1, random.nextFloat() - 0.5f).normalize();
+
+			// The scratch gives bit-identical planes to the 0.10.0 arithmetic.
+			Matrix4f transform = new Matrix4f(projection).mul(view).transpose();
+			Vector4f[] planes = new BaseClippingPlanes().set(new Matrix4f(), new Matrix4f()).set(view, projection).getPlanes();
+			for (int i = 0; i < 6; i++) {
+				float sign = i % 2 == 0 ? -1 : 1;
+				Vector4f old = new Vector4f(i / 2 == 0 ? sign : 0, i / 2 == 1 ? sign : 0, i / 2 == 2 ? sign : 0, 1.0F);
+				old.mul(transform);
+				old.normalize();
+				org.junit.jupiter.api.Assertions.assertEquals(old, planes[i], "plane " + i);
+			}
+
+			AdvancedShadowCullingFrustum frustum = new AdvancedShadowCullingFrustum(view, projection, light, null);
+			if (previous != null) {
+				org.junit.jupiter.api.Assertions.assertArrayEquals(previousResults, cull(previous), "frame " + frame);
+			}
+			previous = frustum;
+			previousResults = cull(frustum);
+		}
+	}
+
+	private static boolean[] cull(AdvancedShadowCullingFrustum frustum) {
+		java.util.Random boxes = new java.util.Random(7);
+		boolean[] visible = new boolean[400];
+		for (int i = 0; i < visible.length; i++) {
+			float x = boxes.nextFloat() * 400 - 200, y = boxes.nextFloat() * 400 - 200, z = boxes.nextFloat() * 400 - 200;
+			visible[i] = frustum.fastAabbTest(x, y, z, x + 16, y + 16, z + 16) != 0;
+		}
+		return visible;
+	}
+
 	@Test
 	void zeroOrNanNormalIsDegenerate() {
 		assertTrue(BaseClippingPlanes.isDegenerate(new Vector4f(Float.NaN, 0, 0, 1)));

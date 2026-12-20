@@ -64,7 +64,14 @@ public class Digraphs {
 	 */
 	public static <V> List<V> toposort(Digraph<V> digraph, boolean descending) {
 		List<V> finished = new ArrayList<>();
-		Set<V> discovered = new HashSet<>(digraph.getVertexCount());
+		toposort(digraph, descending, new HashSet<>(digraph.getVertexCount()), finished);
+		return finished;
+	}
+
+	/** Visus 0.11.0: {@link #toposort(Digraph, boolean)} with the caller's collections, which are cleared first. */
+	public static <V> void toposort(Digraph<V> digraph, boolean descending, Set<V> discovered, List<V> finished) {
+		discovered.clear();
+		finished.clear();
 		for (V vertex : digraph.vertices()) {
 			if (!discovered.contains(vertex)) {
 				dfs(digraph, vertex, discovered, finished);
@@ -73,7 +80,6 @@ public class Digraphs {
 		if (!descending) {
 			Collections.reverse(finished);
 		}
-		return finished;
 	}
 
 	/**
