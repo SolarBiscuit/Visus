@@ -5,7 +5,6 @@ package dev.visus.flywheel.backend.model;
 
 import dev.engine_room.flywheel.lib.math.DataPacker;
 import dev.engine_room.flywheel.lib.vertex.AbstractVertexView;
-import net.irisshaders.iris.vertices.NormI8;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryUtil;
@@ -189,22 +188,22 @@ public class IrisExtVertexView extends AbstractVertexView {
         MemoryUtil.memPutShort(this.ptr + (long)index * STRIDE + 50L, renderType);
     }
 
-    private int repackTangent(int packedTangent) {
-        // Add 1.0f to each component to avoid negative values
-        var x = NormI8.unpackX(packedTangent) + 1.0f;
-        var y = NormI8.unpackY(packedTangent) + 1.0f;
-        var z = NormI8.unpackZ(packedTangent) + 1.0f;
-        var w = NormI8.unpackW(packedTangent) + 1.0f;
-        return NormI8.pack(x, y, z, w);
+    /**
+     * Signed snorm bytes to the unsigned bytes vertex_ext_input.vert reads: byte + 127, which it decodes as / 127 - 1.
+     * Visus 0.12.0 (V-44): integer arithmetic. The float version added 1.0 and packed with NormI8, which clamps to
+     * [-1, 1] since 0.9.2, so every component >= 0 became +1.
+     */
+    static int repackTangent(int packedTangent) {
+        return biasSnorm(packedTangent) | biasSnorm(packedTangent >> 8) << 8 | biasSnorm(packedTangent >> 16) << 16
+                | biasSnorm(packedTangent >> 24) << 24;
     }
 
-    private int repackMidBlock(int midBlock) {
-        // Add 2.0f to each component to avoid negative values
-        float x = (midBlock & 0xFF) * 0.015625F + 2.0f;
-        float y = ((midBlock >> 8) & 0xFF) * 0.015625F + 2.0f;
-        float z = ((midBlock >> 16) & 0xFF) * 0.015625F + 2.0f;
-        int emission = (midBlock >> 24) & 0xFF;
+    private static int biasSnorm(int component) {
+        return Math.max((byte) component, -127) + 127;
+    }
 
-        return (int)(x * 64.0F) & 255 | ((int)(y * 64.0F) & 255) << 8 | ((int)(z * 64.0F) & 255) << 16 | emission << 24;
+    /** Signed 1/64 offsets to unsigned (+ 2.0, so + 128); the light emission in the top byte is kept. */
+    static int repackMidBlock(int midBlock) {
+        return midBlock ^ 0x00808080;
     }
 }

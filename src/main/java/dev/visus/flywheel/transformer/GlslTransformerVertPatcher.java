@@ -49,6 +49,11 @@ import java.util.Locale;
 
 @SuppressWarnings("unused")
 public class GlslTransformerVertPatcher {
+    static {
+        // Visus 0.12.0: before the matchers below, which parse too.
+        dev.visus.compile.TransformWarmup.await();
+    }
+
 
     final static String FLW_VERTEX_POS_DECL = "flw_vertexPos";
     final static String flw_vertexTexCoord = "flw_vertexTexCoord";
@@ -99,18 +104,17 @@ public class GlslTransformerVertPatcher {
 
             @Override
             public TranslationUnit parseTranslationUnit(Root rootInstance, String input) {
-                // parse #version directive using an efficient regex before parsing so that the
-                // parser can be set to the correct version
-                java.util.regex.Matcher matcher = dev.visus.util.Patterns.GLSL_VERSION.matcher(input);
-                if (!matcher.find()) {
+                // find the #version directive before parsing so that the parser can be set to the correct version
+                var versionNum = dev.visus.util.GlslVersionDirective.find(input);
+                if (versionNum < 0) {
                     throw new IllegalArgumentException(
                             "No #version directive found in source code! See debugging.md for more information.");
                 }
-                var versionNum = Integer.parseInt(matcher.group(1));
                 if (versionNum < 330) {
                     versionNum = 330;
-                    var ignored = matcher.replaceAll("#version 330");
-                    IrisFlw.LOGGER.warn("GLSL version is lower than 330, set to 330");
+                    // Only for this parser. The source keeps its own number: TransformPatcher picks the compatibility or the
+                    // core transform by it, and a 120 pack labelled 330 would get the core one.
+                    IrisFlw.LOGGER.warn("GLSL version is lower than 330, parsing it as 330");
                 }
                 transformer.getLexer().version = Version.fromNumber(versionNum);
 

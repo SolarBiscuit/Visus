@@ -41,8 +41,16 @@ import java.util.function.Function;
 public final class LodHooks {
 	private static final Set<String> NO_NAMES = Set.of();
 
-	private static volatile int cachedProviderVersion = -1;
-	private static volatile ImmutableList<String> cachedExtraNames = ImmutableList.of();
+
+	// Visus 0.12.0: each cache and what it was computed for, published together. As two fields, another thread could pair
+	// a new version with the old names.
+	private record ExtraNames(int providerVersion, ImmutableList<String> names) {
+	}
+
+	private record Claims(UniformContributor[] contributors, Set<String> names) {
+	}
+
+	private static volatile ExtraNames cachedExtraNames = new ExtraNames(-1, ImmutableList.of());
 	private static final org.joml.Matrix4fc IDENTITY = new org.joml.Matrix4f();
 	private static final int[] FRAME_VIEWPORT = new int[4];
 	private static final FrameContext FRAME = new FrameContext() {
@@ -74,8 +82,7 @@ public final class LodHooks {
 		}
 	};
 	private static boolean checkedUnitLimits;
-	private static volatile Set<String> claimedNames;
-	private static volatile UniformContributor[] claimedFor;
+	private static volatile Claims cachedClaims;
 
 	private LodHooks() {
 	}
@@ -90,11 +97,12 @@ public final class LodHooks {
 	public static ImmutableList<String> extraSourceNames() {
 		LodRegistry registry = registry();
 		int version = registry.providerVersion();
-		if (version != cachedProviderVersion) {
-			cachedExtraNames = ImmutableList.copyOf(registry.extraSourceNames());
-			cachedProviderVersion = version;
+		ExtraNames cached = cachedExtraNames;
+		if (version != cached.providerVersion) {
+			cached = new ExtraNames(version, ImmutableList.copyOf(registry.extraSourceNames()));
+			cachedExtraNames = cached;
 		}
-		return cachedExtraNames;
+		return cached.names;
 	}
 
 	/**
@@ -226,14 +234,13 @@ public final class LodHooks {
 
 	/** The names every contributor adds, computed once per pipeline build (contributors may depend on config). */
 	private static Set<String> claimed() {
-		Set<String> names = claimedNames;
+		Claims cached = cachedClaims;
 		UniformContributor[] contributors = registry().contributors();
-		if (names == null || claimedFor != contributors) {
-			names = contributors.length == 0 ? NO_NAMES : Set.copyOf(ContributorBridge.claimedNames(contributors));
-			claimedNames = names;
-			claimedFor = contributors;
+		if (cached == null || cached.contributors != contributors) {
+			cached = new Claims(contributors, contributors.length == 0 ? NO_NAMES : Set.copyOf(ContributorBridge.claimedNames(contributors)));
+			cachedClaims = cached;
 		}
-		return names;
+		return cached.names;
 	}
 
 	/** Pack programs leave the API's texture units free (wraps the reserved set given to {@code ProgramSamplers}). */
@@ -300,7 +307,7 @@ public final class LodHooks {
 	/** Called once from the pipeline's field initialiser: the view lives on the pipeline, no map lookup per frame. */
 	public static PipelineViewImpl newView(IrisRenderingPipeline pipeline) {
 		// A new pipeline is being built: contributors are asked again (their names may depend on config).
-		claimedNames = null;
+		cachedClaims = null;
 		ContributorBridge.resetReports();
 		return new PipelineViewImpl(pipeline, Iris.getCurrentPackName());
 	}

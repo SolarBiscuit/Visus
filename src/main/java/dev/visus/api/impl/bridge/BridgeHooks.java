@@ -49,9 +49,9 @@ public final class BridgeHooks {
 		return VisusApiImpl.INSTANCE.bridgeRegistry();
 	}
 
-	/** Part of the shader transform cache key: a new snippet or uniform block must not reuse cached output. */
-	public static int version() {
-		return registry().version();
+	/** Part of the terrain programs' transform cache keys: a new snippet or uniform block must not reuse cached output. */
+	public static String glslFingerprint() {
+		return registry().glslFingerprint();
 	}
 
 	/** At pack load, after the player's file values and queued changes are merged. */

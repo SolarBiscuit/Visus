@@ -277,7 +277,8 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 					FileDialogUtil.DialogType.OPEN, "Import Shader Settings from File",
 					Iris.getShaderpacksDirectory().resolve(Iris.getCurrentPackName() + ".txt"),
 					"Shader Pack Settings (.txt)", "*.txt")
-				.whenComplete((path, err) -> {
+				// Visus 0.12.0: on the render thread; it ran on the dialog's thread and changed the screen from there.
+				.whenCompleteAsync((path, err) -> {
 					if (err != null) {
 						Iris.logger.error("Error selecting shader settings from file", err);
 
@@ -287,7 +288,7 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 					if (Minecraft.getInstance().screen == originalScreen) {
 						path.ifPresent(originalScreen::importPackOptions);
 					}
-				});
+				}, Minecraft.getInstance());
 
 			return true;
 		}
@@ -313,7 +314,7 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 					FileDialogUtil.DialogType.SAVE, "Export Shader Settings to File",
 					Iris.getShaderpacksDirectory().resolve(Iris.getCurrentPackName() + ".txt"),
 					"Shader Pack Settings (.txt)", "*.txt")
-				.whenComplete((path, err) -> {
+				.whenCompleteAsync((path, err) -> {
 					if (err != null) {
 						Iris.logger.error("Error selecting file to export shader settings", err);
 
@@ -329,7 +330,10 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 						if (Files.exists(sourceTxtPath)) {
 							try (InputStream in = Files.newInputStream(sourceTxtPath)) {
 								toSave.load(in);
-							} catch (IOException ignored) {
+							} catch (IOException | IllegalArgumentException e) {
+								// Visus 0.12.0: this was ignored, and an empty file then replaced the chosen one.
+								Iris.logger.error("Error reading \"" + sourceTxtPath + "\", nothing was exported", e);
+								return;
 							}
 						}
 
@@ -340,7 +344,7 @@ public class ShaderPackOptionList extends IrisContainerObjectSelectionList<Shade
 							Iris.logger.error("Error saving properties to \"" + p + "\"", e);
 						}
 					});
-				});
+				}, Minecraft.getInstance());
 
 			return true;
 		}

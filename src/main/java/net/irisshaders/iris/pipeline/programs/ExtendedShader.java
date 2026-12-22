@@ -181,19 +181,20 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 		}
 
 		if (MODEL_VIEW_MATRIX != null) {
-			if (modelViewInverse != null) {
-				modelViewInverse.set(tempMatrix4f.set(MODEL_VIEW_MATRIX.getFloatBuffer()).invert().get(tempFloats));
+			// Visus 0.12.0 (V-62): inverted once. The model-view is affine, so the normal matrix is the transpose of the
+			// inverse's upper left part.
+			if (modelViewInverse != null || normalMatrix != null) {
+				tempMatrix4f.set(MODEL_VIEW_MATRIX.getFloatBuffer()).invert();
 			}
-
+			if (modelViewInverse != null) {
+				modelViewInverse.set(tempMatrix4f.get(tempFloats));
+			}
 			if (normalMatrix != null) {
-				normalMatrix.set(tempMatrix3f.set(tempMatrix4f.set(MODEL_VIEW_MATRIX.getFloatBuffer())).invert().transpose().get(tempFloats2));
+				normalMatrix.set(tempMatrix3f.set(tempMatrix4f).transpose().get(tempFloats2));
 			}
 		}
 
-		uploadIfNotNull(projectionInverse);
-		uploadIfNotNull(modelViewInverse);
-		uploadIfNotNull(normalMatrix);
-
+		// These three are in the uniform list too, so the loop below uploads them (they were uploaded twice).
 		List<Uniform> uniformList = super.uniforms;
 		for (Uniform uniform : uniformList) {
 			uploadIfNotNull(uniform);

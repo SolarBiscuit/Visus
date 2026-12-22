@@ -15,6 +15,12 @@ import java.util.Objects;
 
 @Mixin(Minecraft.class)
 public class MixinMinecraft_PipelineManagement {
+	/** Visus 0.12.0 (V-65): no level render can be in progress here; see {@link dev.visus.render.FrameRecovery}. */
+	@Inject(method = "runTick", at = @At("HEAD"))
+	private void visus$beforeFrame(boolean renderLevel, CallbackInfo ci) {
+		dev.visus.render.FrameRecovery.beforeFrame((Minecraft) (Object) this);
+	}
+
 	/**
 	 * Should run before the Minecraft.level field is updated after disconnecting from a server or leaving a singleplayer world
 	 */

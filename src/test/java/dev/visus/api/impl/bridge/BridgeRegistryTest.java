@@ -4,11 +4,14 @@ import dev.visus.api.bridge.Policy;
 import dev.visus.api.bridge.VertexSnippet;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BridgeRegistryTest {
 	private static VertexSnippet snippet(String id) {
@@ -26,6 +29,71 @@ class BridgeRegistryTest {
 
 		assertNotEquals(v0, v1);
 		assertNotEquals(v1, v2);
+	}
+
+	private static final String ATMOS = "layout(std140) uniform AtmosFrame { vec4 atmos_time; };";
+	private static final String GALE = "layout(std140) uniform GaleWind { vec4 w; };";
+
+	private static BridgeRegistry filled(String... owners) {
+		BridgeRegistry registry = new BridgeRegistry();
+		for (String owner : owners) {
+			registry.addSnippet(owner, snippet(owner + "_a"), Policy.ASSIST);
+			registry.addSnippet(owner, snippet(owner + "_b"), Policy.ASSIST);
+			if (owner.equals("atmos")) registry.reserveUbo("atmos", "AtmosFrame", ATMOS, 72);
+			if (owner.equals("gale")) registry.reserveUbo("gale", "GaleWind", GALE, 72);
+		}
+		return registry;
+	}
+
+	@Test
+	void theLoadOrderOfModsChangesNeitherTheGlslNorItsFingerprint() { // V-29: the disk cache key
+		BridgeRegistry one = filled("atmos", "gale", "lumis");
+		for (String[] order : new String[][]{{"lumis", "gale", "atmos"}, {"gale", "atmos", "lumis"}}) {
+			BridgeRegistry other = filled(order);
+			assertEquals(one.glslFingerprint(), other.glslFingerprint());
+			assertEquals(SnippetGlsl.build(one.snippets(), one.ubos(), n -> false).declarations(),
+				SnippetGlsl.build(other.snippets(), other.ubos(), n -> false).declarations());
+		}
+	}
+
+	@Test
+	void theFingerprintCoversEverythingASnippetWrites() {
+		Set<String> seen = new HashSet<>();
+		VertexSnippet[] variants = {
+			new VertexSnippet("w", List.of(), "a();", 1, ""), new VertexSnippet("w", List.of(), "b();", 1, ""),
+			new VertexSnippet("w", List.of(), "a();", 2, ""), new VertexSnippet("w", List.of(), "a();", 1, "marker"),
+			new VertexSnippet("v", List.of(), "a();", 1, ""), new VertexSnippet("w", List.of("float x;"), "a();", 1, ""),
+			new VertexSnippet("w", List.of("float", " x;"), "a();", 1, "")};
+		for (VertexSnippet variant : variants) {
+			BridgeRegistry registry = new BridgeRegistry();
+			registry.addSnippet("gale", variant, Policy.ASSIST);
+			assertTrue(seen.add(registry.glslFingerprint()), variant.toString());
+		}
+		BridgeRegistry registry = new BridgeRegistry();
+		registry.addSnippet("gale", variants[0], Policy.OVERRIDE);
+		assertTrue(seen.add(registry.glslFingerprint()), "policy");
+		registry.reserveUbo("gale", "GaleWind", GALE, 72);
+		assertTrue(seen.add(registry.glslFingerprint()), "uniform block");
+		// the same characters, split between two neighbouring fields in another place
+		for (String[] idAndBody : new String[][] {{"w", "xa();"}, {"wx", "a();"}}) {
+			registry = new BridgeRegistry();
+			registry.addSnippet("gale", new VertexSnippet(idAndBody[0], List.of(), idAndBody[1], 1, ""), Policy.ASSIST);
+			assertTrue(seen.add(registry.glslFingerprint()), idAndBody[0] + " + " + idAndBody[1]);
+		}
+	}
+
+	@Test
+	void whatWritesNoGlslKeepsTheFingerprint() {
+		BridgeRegistry registry = new BridgeRegistry();
+		registry.setOption("gale", "WAVING", "true", Policy.ASSIST);
+		registry.addMaterial("gale", "minecraft:oak_leaves", "minecraft:oak_leaves", Policy.ASSIST);
+		registry.reserveUbo("atmos", "AtmosFrame", ATMOS, 72); // declared only when a snippet runs
+		assertEquals(BridgeRegistry.NO_GLSL, registry.glslFingerprint());
+		registry.addSnippet("gale", snippet("waves"), Policy.ASSIST);
+		String before = registry.glslFingerprint();
+		registry.setOption("gale", "WAVING", "false", Policy.ASSIST);
+		assertEquals(before, registry.glslFingerprint());
+		assertNotEquals(BridgeRegistry.NO_GLSL, before);
 	}
 
 	@Test

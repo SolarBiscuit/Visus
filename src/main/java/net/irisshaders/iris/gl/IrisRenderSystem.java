@@ -338,7 +338,12 @@ public class IrisRenderSystem {
 
 	public static void blendFuncSeparatei(int buffer, int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {
 		RenderSystem.assertOnRenderThreadOrInit();
-		ARBDrawBuffersBlend.glBlendFuncSeparateiARB(buffer, srcRGB, dstRGB, srcAlpha, dstAlpha);
+		// Visus 0.12.0 (V-64): a GL 4.0 driver need not list the ARB extension.
+		if (GL.getCapabilities().OpenGL40) {
+			org.lwjgl.opengl.GL40C.glBlendFuncSeparatei(buffer, srcRGB, dstRGB, srcAlpha, dstAlpha);
+		} else {
+			ARBDrawBuffersBlend.glBlendFuncSeparateiARB(buffer, srcRGB, dstRGB, srcAlpha, dstAlpha);
+		}
 	}
 
 	// These functions are deprecated and unavailable in the core profile.
@@ -360,6 +365,13 @@ public class IrisRenderSystem {
 	public static void setShadowProjection(Matrix4f shadowProjection) {
 		backupProjection = RenderSystem.getProjectionMatrix();
 		RenderSystem.setProjectionMatrix(shadowProjection, VertexSorting.ORTHOGRAPHIC_Z);
+	}
+
+	/** Visus 0.12.0 (V-51): for a shadow pass that failed, before or after it set its projection. */
+	public static void visus$restorePlayerProjectionIfReplaced() {
+		if (backupProjection != null) {
+			restorePlayerProjection();
+		}
 	}
 
 	public static void restorePlayerProjection() {
@@ -573,14 +585,16 @@ public class IrisRenderSystem {
 
 		@Override
 		public void bindTextureToUnit(int target, int unit, int texture) {
-			if (GlStateManagerAccessor.getTEXTURES()[unit].binding == texture) {
+			// Visus 0.12.0 (V-63): the cached binding is the unit's 2D texture; a 3D bind used to overwrite it.
+			int cached = GlStateManagerAccessor.getTEXTURES()[unit].binding;
+			if (!dev.visus.gl.TextureUnitCache.needsBind(target, cached, texture)) {
 				return;
 			}
 
 			ARBDirectStateAccess.glBindTextureUnit(unit, texture);
 
 			// Manually fix GLStateManager bindings...
-			GlStateManagerAccessor.getTEXTURES()[unit].binding = texture;
+			GlStateManagerAccessor.getTEXTURES()[unit].binding = dev.visus.gl.TextureUnitCache.cachedAfterBind(target, cached, texture);
 		}
 
 		@Override

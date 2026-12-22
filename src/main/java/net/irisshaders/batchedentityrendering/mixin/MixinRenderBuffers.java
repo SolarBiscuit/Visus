@@ -112,6 +112,18 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	}
 
 	@Override
+	public boolean visus$resetLevelRendering() {
+		if (begins == 0 && visus$skippedBegins == 0) {
+			return false;
+		}
+
+		begins = 0;
+		visus$skippedBegins = 0;
+		buffered.discardAll();
+		return true;
+	}
+
+	@Override
 	public int getEntityBufferAllocatedSize() {
 		return ((MemoryTrackingBuffer) buffered).getAllocatedSize();
 	}

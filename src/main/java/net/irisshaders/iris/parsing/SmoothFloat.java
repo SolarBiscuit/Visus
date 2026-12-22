@@ -1,5 +1,6 @@
 package net.irisshaders.iris.parsing;
 
+import dev.visus.math.SafeSmoothing;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 
 /**
@@ -31,36 +32,16 @@ public class SmoothFloat {
 	private float cachedDecayDown;
 
 	/**
-	 * Computes an exponential decay factor based on the given decay constant and time value
-	 *
-	 * @param k the decay constant, derived from the half life
-	 * @param t the time that has passed since the decay started
-	 */
-	private static float exponentialDecayFactor(float k, float t) {
-		// https://en.wikipedia.org/wiki/Exponential_decay
-		// e^(-kt)
-		return (float) Math.exp(-k * t);
-	}
-
-	/**
-	 * Computes a linearly interpolated value between v0 and v1
-	 *
-	 * @param v0 the starting value (t = 0)
-	 * @param v1 the ending value (t = 1)
-	 * @param t  the time/progress value - should be in the range of 0.0 to 1.0
-	 */
-	private static float lerp(float v0, float v1, float t) {
-		// https://en.wikipedia.org/wiki/Linear_interpolation
-		return (1 - t) * v0 + t * v1;
-	}
-
-	/**
 	 * Takes one value from the unsmoothed value sequence, and smooths it into our accumulator
 	 */
 	public float updateAndGet(float value, float halfLifeUp, float halfLifeDown) {
+		return updateAndGet(value, halfLifeUp, halfLifeDown, SystemTimeUniforms.TIMER.getLastFrameTime());
+	}
+
+	float updateAndGet(float value, float halfLifeUp, float halfLifeDown, float lastFrameTime) {
 		if (halfLifeUp != cachedHalfLifeUp) {
 			cachedHalfLifeUp = halfLifeUp;
-			if (halfLifeUp == 0.0f) {
+			if (halfLifeUp <= 0.0f) { // Visus 0.12.0: a negative half-life grew without limit; now no smoothing, like 0
 				cachedDecayUp = 0;
 			} else {
 				cachedDecayUp = computeDecay(halfLifeUp * 0.1F);
@@ -69,7 +50,7 @@ public class SmoothFloat {
 
 		if (halfLifeDown != cachedHalfLifeDown) {
 			cachedHalfLifeDown = halfLifeDown;
-			if (halfLifeDown == 0.0f) {
+			if (halfLifeDown <= 0.0f) {
 				cachedDecayDown = 0;
 			} else {
 				cachedDecayDown = computeDecay(halfLifeDown * 0.1F);
@@ -91,22 +72,19 @@ public class SmoothFloat {
 		// Implements the basic variant of exponential smoothing
 		// https://en.wikipedia.org/wiki/Exponential_smoothing#Basic_(simple)_exponential_smoothing_(Holt_linear)
 
-		// 𝚫t
-		float lastFrameTime = SystemTimeUniforms.TIMER.getLastFrameTime();
-
 		float decay = value > this.accumulator ? cachedDecayUp : cachedDecayDown;
 
+		// Visus 0.12.0 (V-54): one NaN or Inf sample stayed in the accumulator for the rest of the session.
 		if (decay == 0.0f) {
-			accumulator = value;
+			// No smoothing (half-life 0). Not through SafeSmoothing, where a decay constant of 0 means "never changes".
+			if (Float.isFinite(value) || !Float.isFinite(accumulator)) {
+				accumulator = value;
+			}
 			return accumulator;
 		}
 
-		// Compute the smoothing factor based on our
-		// α = 1 - e^(-𝚫t/τ) = 1 - e^(-k𝚫t)
-		float smoothingFactor = 1.0f - exponentialDecayFactor(decay, lastFrameTime);
-
-		// sₜ = αxₜ + (1 - α)sₜ₋₁
-		accumulator = lerp(accumulator, value, smoothingFactor);
+		// sₜ = αxₜ + (1 - α)sₜ₋₁ with α = 1 - e^(-k𝚫t), bit for bit as before for finite input
+		accumulator = SafeSmoothing.step(accumulator, value, decay, lastFrameTime);
 
 		return accumulator;
 	}

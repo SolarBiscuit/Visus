@@ -30,7 +30,8 @@ public class TextureInfoCache {
 
 	public void onTexImage2D(int target, int level, int internalformat, int width, int height, int border,
 							 int format, int type, @Nullable IntBuffer pixels) {
-		if (level == 0) {
+		// Visus 0.12.0: a size probe on GL_PROXY_TEXTURE_2D, or a cube map face, says nothing about the bound 2D texture.
+		if (level == 0 && target == GL20C.GL_TEXTURE_2D) {
 			int id = GlStateManagerAccessor.getTEXTURES()[GlStateManagerAccessor.getActiveTexture()].binding;
 			TextureInfo info = getInfo(id);
 			info.internalFormat = internalformat;

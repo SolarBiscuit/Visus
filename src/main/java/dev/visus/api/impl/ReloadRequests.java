@@ -36,7 +36,15 @@ public final class ReloadRequests {
 			firstReason = reason;
 			joined = 0;
 		}
-		betweenFrames.execute(this::run);
+		try {
+			betweenFrames.execute(this::run);
+		} catch (RuntimeException | Error e) {
+			// Visus 0.12.0: nothing was scheduled, so later requests must not join it.
+			synchronized (this) {
+				pending = false;
+			}
+			throw e;
+		}
 		return true;
 	}
 

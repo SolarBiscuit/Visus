@@ -194,6 +194,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		// texture, buffer and program created before the failure; Iris.createPipeline then fell back to vanilla.
 		// The body stays in the constructor, so add-on injection points inside it still match.
 		try {
+		dev.visus.compile.LoadPhases.mark("programs");
 		ShaderPrinter.resetPrintState();
 
 		this.shouldRenderUnderwaterOverlay = programSet.getPackDirectives().underwaterOverlay();
@@ -257,6 +258,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		this.renderTargets = new RenderTargets(main.width, main.height, depthTextureId, ((Blaze3dRenderTargetExt) main).iris$getDepthBufferVersion(), depthBufferFormat, programSet.getPackDirectives().getRenderTargetDirectives().getRenderTargetSettings(), programSet.getPackDirectives());
 		this.sunPathRotation = programSet.getPackDirectives().getSunPathRotation();
+		dev.visus.compile.LoadPhases.mark("targets");
 
 		PackShadowDirectives shadowDirectives = programSet.getPackDirectives().getShadowDirectives();
 
@@ -276,6 +278,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			holder -> CommonUniforms.addNonDynamicUniforms(holder, programSet.getPack().getIdMap(), programSet.getPackDirectives(), this.updateNotifier)
 		);
 
+		dev.visus.compile.LoadPhases.mark("uniforms");
 		// Don't clobber anything in texture unit 0. It probably won't cause issues, but we're just being cautious here.
 		GlStateManager._activeTexture(GL20C.GL_TEXTURE2);
 
@@ -284,6 +287,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		GlStateManager._activeTexture(GL20C.GL_TEXTURE0);
 
+		dev.visus.compile.LoadPhases.mark("textures");
 		BufferFlipper flipper = new BufferFlipper();
 
 		this.centerDepthSampler = new CenterDepthSampler(() -> renderTargets.getDepthTexture(), programSet.getPackDirectives().getCenterDepthHalfLife());
@@ -299,6 +303,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			return shadowRenderTargets;
 		};
 
+		dev.visus.compile.LoadPhases.mark("center depth");
 		this.shadowComputes = createShadowComputes(programSet.getShadowCompute(), programSet);
 
 		this.beginRenderer = new CompositeRenderer(this, programSet.getPackDirectives(), programSet.getBegin(), programSet.getBeginCompute(), renderTargets, shaderStorageBufferHolder,
@@ -330,6 +335,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			centerDepthSampler, shadowTargetsSupplier,
 			customTextureManager.getCustomTextureIdMap().getOrDefault(TextureStage.COMPOSITE_AND_FINAL, Object2ObjectMaps.emptyMap()), customTextureManager.getIrisCustomTextures(), customImages,
 			this.compositeRenderer.getFlippedAtLeastOnceFinal(), customUniforms);
+		dev.visus.compile.LoadPhases.mark("composite");
 
 		Supplier<ImmutableSet<Integer>> flipped =
 			() -> isBeforeTranslucent ? flippedAfterPrepare : flippedAfterTranslucent;
@@ -447,6 +453,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			}
 		});
 
+		dev.visus.compile.LoadPhases.mark("gbuffer");
 		WorldRenderingSettings.INSTANCE.setBlockStateIds(
 			BlockMaterialMapping.createBlockStateIdMap(programSet.getPack().getIdMap().getBlockProperties()));
 		WorldRenderingSettings.INSTANCE.setBlockTypeIds(BlockMaterialMapping.createBlockTypeMap(programSet.getPack().getIdMap().getBlockRenderTypeMap()));
@@ -460,6 +467,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		WorldRenderingSettings.INSTANCE.setSeparateEntityDraws(programSet.getPackDirectives().shouldUseSeparateEntityDraws());
 		WorldRenderingSettings.INSTANCE.setUseExtendedVertexFormat(true);
 
+		dev.visus.compile.LoadPhases.mark("ids");
 		if (shadowRenderTargets == null && shadowDirectives.isShadowEnabled() == OptionalBoolean.TRUE) {
 			shadowRenderTargets = new ShadowRenderTargets(this, shadowMapResolution, shadowDirectives);
 		}
@@ -493,6 +501,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		// TODO: Create fallback Sodium shaders if the pack doesn't provide terrain shaders
 		//       Currently we use Sodium's shaders but they don't support EXP2 fog underwater.
+		dev.visus.compile.LoadPhases.mark("shadow");
 		this.sodiumTerrainPipeline = new SodiumTerrainPipeline(this, programSet, createTerrainSamplers,
 			shadowRenderTargets == null ? null : createShadowTerrainSamplers, createTerrainImages, createShadowTerrainImages, renderTargets, flippedAfterPrepare, flippedAfterTranslucent,
 			shadowRenderTargets != null ? shadowRenderTargets.createShadowFramebuffer(ImmutableSet.of(), programSet.getShadow().filter(source -> !source.getDirectives().hasUnknownDrawBuffers()).map(source -> source.getDirectives().getDrawBuffers()).orElse(new int[]{0, 1})) : null, customUniforms);
@@ -527,8 +536,14 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 					for (int i = 0, n = clearPassesFull.size(); i < n; i++) {
 						clearPassesFull.get(i).execute(fogColor);
 					}
+					// Visus 0.12.0 (V-67): setup computes read custom uniforms as 0. Evaluated once a frame has set the
+					// camera; before that (a pack built on world join) the matrices they may use do not exist yet.
+					if (Minecraft.getInstance().level != null && CapturedRenderingState.INSTANCE.getGbufferModelView() != null) {
+						this.customUniforms.update();
+					}
 				}
 				program.use();
+				this.customUniforms.push(program);
 				program.dispatch(1, 1);
 			}
 		}
@@ -798,9 +813,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		GlFramebuffer beforeTranslucent = renderTargets.createGbufferFramebuffer(flippedAfterPrepare, new int[]{0});
 		GlFramebuffer afterTranslucent = renderTargets.createGbufferFramebuffer(flippedAfterTranslucent, new int[]{0});
 
-		FallbackShader shader = ShaderCreator.createFallback(name, beforeTranslucent, afterTranslucent,
-			key.getAlphaTest(), key.getVertexFormat(), null, this, key.getFogMode(),
-			key == ShaderKey.GLINT, key.isText(), key.hasDiffuseLighting(), key.isIntensity(), key.shouldIgnoreLightmap());
+		FallbackShader shader = ShaderCreator.createFallback(name, beforeTranslucent, afterTranslucent, key, null, this);
 
 		loadedShaders.add(shader);
 
@@ -819,9 +832,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private ShaderInstance createFallbackShadowShader(String name, ShaderKey key) throws IOException {
 		GlFramebuffer framebuffer = shadowRenderTargets.createShadowFramebuffer(ImmutableSet.of(), new int[]{0});
 
-		FallbackShader shader = ShaderCreator.createFallback(name, framebuffer, framebuffer,
-			key.getAlphaTest(), key.getVertexFormat(), BlendModeOverride.OFF, this, key.getFogMode(),
-			key == ShaderKey.GLINT, key.isText(), key.hasDiffuseLighting(), key.isIntensity(), key.shouldIgnoreLightmap());
+		FallbackShader shader = ShaderCreator.createFallback(name, framebuffer, framebuffer, key, BlendModeOverride.OFF, this);
 
 		loadedShaders.add(shader);
 
@@ -943,6 +954,17 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		}
 	}
 
+	/**
+	 * Visus 0.12.0 (V-66c): the first passes are made before every shadow colour target exists, so a full clear needs new ones.
+	 * The old framebuffers used to stay until the pipeline was destroyed.
+	 */
+	private void visus$rebuildShadowClearPasses() {
+		this.shadowClearPassesFull.forEach(clearPass -> shadowRenderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
+		this.shadowClearPasses.forEach(clearPass -> shadowRenderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
+		this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
+		this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
+	}
+
 	@Override
 	public void beginLevelRendering() {
 		// Visus (V-13): LOD listeners, before any pack pass (and before the activeTexture call NeoVoxy 1.43 targets).
@@ -962,8 +984,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		if (shadowRenderTargets != null) {
 			if (packDirectives.getShadowDirectives().isShadowEnabled() == OptionalBoolean.FALSE) {
 				if (shadowRenderTargets.isFullClearRequired()) {
-					this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
-					this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
+					visus$rebuildShadowClearPasses();
 					shadowRenderTargets.onFullClear();
 					for (ClearPass clearPass : shadowClearPassesFull) {
 						clearPass.execute(emptyClearColor);
@@ -976,17 +997,22 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 				ImmutableList<ClearPass> passes;
 
+				boolean ranShadowCompute = false;
 				for (ComputeProgram computeProgram : shadowComputes) {
 					if (computeProgram != null) {
 						computeProgram.use();
 						customUniforms.push(computeProgram);
 						computeProgram.dispatch(shadowMapResolution, shadowMapResolution);
+						ranShadowCompute = true;
 					}
+				}
+				// Visus 0.12.0 (V-67): the last one stayed bound for whatever drew next.
+				if (ranShadowCompute) {
+					ComputeProgram.unbind();
 				}
 
 				if (shadowRenderTargets.isFullClearRequired()) {
-					this.shadowClearPasses = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, false, shadowDirectives);
-					this.shadowClearPassesFull = ClearPassCreator.createShadowClearPasses(shadowRenderTargets, true, shadowDirectives);
+					visus$rebuildShadowClearPasses();
 					passes = shadowClearPassesFull;
 					shadowRenderTargets.onFullClear();
 				} else {
@@ -1076,6 +1102,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 				if (program != null) {
 					hasRun = true;
 					program.use();
+					this.customUniforms.push(program); // V-67
 					program.dispatch(1, 1);
 				}
 			}

@@ -477,10 +477,8 @@ public final class OfflineShaderDump {
 			Optional<ProgramSource> source = resolver.resolve(key.getProgram());
 			Path last = newestBefore();
 			if (source.isEmpty()) {
-				expectGlFailure(key.getName(), last, () -> ShaderCreator.createFallback(key.getName(), null, null,
-					key.getAlphaTest(), key.getVertexFormat(), key.isShadow() ? net.irisshaders.iris.gl.blending.BlendModeOverride.OFF : null,
-					pipelineShell, key.getFogMode(), key == ShaderKey.GLINT, key.isText(), key.hasDiffuseLighting(), key.isIntensity(),
-					key.shouldIgnoreLightmap()));
+				expectGlFailure(key.getName(), last, () -> ShaderCreator.createFallback(key.getName(), null, null, key,
+					key.isShadow() ? net.irisshaders.iris.gl.blending.BlendModeOverride.OFF : null, pipelineShell));
 			} else {
 				ProgramId id = key.getProgram();
 				boolean isLines = id == ProgramId.Line && resolver.has(ProgramId.Line);

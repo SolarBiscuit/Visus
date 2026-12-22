@@ -11,7 +11,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
 
 import static net.irisshaders.iris.gl.uniform.UniformUpdateFrequency.PER_FRAME;
@@ -89,35 +88,19 @@ public final class IdMapUniforms {
 			IrisItemLightProvider lightProvider = (IrisItemLightProvider) heldItem;
 			lightValue = lightProvider.getLightEmission(Minecraft.getInstance().player, heldStack);
 
+			// Visus 0.12.0 (V-57): the colour comes from the stack that gives the light. The off-hand item was asked about
+			// the main-hand stack.
+			ItemStack lightStack = heldStack;
 			if (applyOldHandLight) {
-				lightProvider = applyOldHandLighting(player, lightProvider);
+				ItemStack offHandStack = player.getItemInHand(InteractionHand.OFF_HAND);
+				int offHandLight = ((IrisItemLightProvider) offHandStack.getItem()).getLightEmission(player, offHandStack);
+				if (offHandLight > lightValue) {
+					lightValue = offHandLight;
+					lightStack = offHandStack;
+				}
 			}
 
-			lightColor = lightProvider.getLightColor(Minecraft.getInstance().player, heldStack);
-		}
-
-		private IrisItemLightProvider applyOldHandLighting(@NotNull LocalPlayer player, IrisItemLightProvider existing) {
-			ItemStack offHandStack = player.getItemInHand(InteractionHand.OFF_HAND);
-
-			if (offHandStack == null) {
-				return existing;
-			}
-
-			Item offHandItem = offHandStack.getItem();
-
-			if (offHandItem == null) {
-				return existing;
-			}
-
-			IrisItemLightProvider lightProvider = (IrisItemLightProvider) offHandItem;
-			int newEmission = lightProvider.getLightEmission(Minecraft.getInstance().player, offHandStack);
-
-			if (lightValue < newEmission) {
-				lightValue = newEmission;
-				return lightProvider;
-			}
-
-			return existing;
+			lightColor = ((IrisItemLightProvider) lightStack.getItem()).getLightColor(player, lightStack);
 		}
 
 		public int getIntID() {

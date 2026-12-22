@@ -11,16 +11,19 @@ import org.lwjgl.opengl.GL30C;
 
 public class GlFramebuffer extends GlResource {
 	private final Int2IntMap attachments;
-	private final int maxDrawBuffers;
-	private final int maxColorAttachments;
+	// Visus 0.12.0: read once; they never change, and each framebuffer asked the driver for both.
+	private static int maxDrawBuffers;
+	private static int maxColorAttachments;
 	private boolean hasDepthAttachment;
 
 	public GlFramebuffer() {
 		super(IrisRenderSystem.createFramebuffer());
 
 		this.attachments = new Int2IntArrayMap();
-		this.maxDrawBuffers = GlStateManager._getInteger(GL30C.GL_MAX_DRAW_BUFFERS);
-		this.maxColorAttachments = GlStateManager._getInteger(GL30C.GL_MAX_COLOR_ATTACHMENTS);
+		if (maxColorAttachments == 0) {
+			maxDrawBuffers = GlStateManager._getInteger(GL30C.GL_MAX_DRAW_BUFFERS);
+			maxColorAttachments = GlStateManager._getInteger(GL30C.GL_MAX_COLOR_ATTACHMENTS);
+		}
 		this.hasDepthAttachment = false;
 	}
 

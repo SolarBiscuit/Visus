@@ -14,7 +14,8 @@ import org.lwjgl.opengl.GL13C;
 import org.lwjgl.opengl.GL14C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
-import org.lwjgl.opengl.GL40C;
+
+import java.util.Set;
 
 /**
  * A raw-GL scope (fixes NeoVoxy #29, GL state drift). On close the real GL state is made equal to what Minecraft's
@@ -75,8 +76,12 @@ final class GlScopeImpl implements GlScope {
 
 	@Override
 	public void blendFuncSeparatei(int buffer, int srcRgb, int dstRgb, int srcAlpha, int dstAlpha) {
+		// Visus 0.12.0 (V-64): without GL 4.0 or ARB_draw_buffers_blend the call is a null function pointer.
+		if (!IrisRenderSystem.supportsBufferBlending()) {
+			throw new UnsupportedOperationException("This driver has no per-buffer blend functions (GL 4.0 or ARB_draw_buffers_blend)");
+		}
 		touch(buffer);
-		GL40C.glBlendFuncSeparatei(buffer, srcRgb, dstRgb, srcAlpha, dstAlpha);
+		IrisRenderSystem.blendFuncSeparatei(buffer, srcRgb, dstRgb, srcAlpha, dstAlpha);
 	}
 
 	@Override
@@ -101,9 +106,10 @@ final class GlScopeImpl implements GlScope {
 		GlStateManager.BlendState blend = GlStateManagerAccessor.getBLEND();
 		setEnabled(GL11C.GL_BLEND, blend.mode.enabled);
 		GL14C.glBlendFuncSeparate(blend.srcRgb, blend.dstRgb, blend.srcAlpha, blend.dstAlpha);
+		boolean perBufferFunctions = touchedBuffers != 0 && IrisRenderSystem.supportsBufferBlending();
 		for (int i = 0; i < MAX_BUFFERS; i++) {
 			if ((touchedBuffers & (1 << i)) == 0) continue;
-			GL40C.glBlendFuncSeparatei(i, srcRgb[i], dstRgb[i], srcAlpha[i], dstAlpha[i]);
+			if (perBufferFunctions) IrisRenderSystem.blendFuncSeparatei(i, srcRgb[i], dstRgb[i], srcAlpha[i], dstAlpha[i]);
 			if (blendEnabled[i]) GL30C.glEnablei(GL11C.GL_BLEND, i);
 			else GL30C.glDisablei(GL11C.GL_BLEND, i);
 		}
@@ -129,7 +135,9 @@ final class GlScopeImpl implements GlScope {
 		GL20C.glUseProgram(BindTracker.lastProgram());
 
 		GlStateManager.TextureState[] textures = GlStateManagerAccessor.getTEXTURES();
+		Set<Integer> reserved = VisusApiImpl.INSTANCE.samplerUnitsImpl().reservedTextureUnits();
 		for (int i = 0; i < textures.length; i++) {
+			if (!reserved.isEmpty() && reserved.contains(i)) continue; // an API owner's unit (V-64)
 			GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + i);
 			GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, textures[i].binding);
 		}

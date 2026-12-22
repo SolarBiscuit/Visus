@@ -8,6 +8,7 @@ import com.google.gson.stream.JsonReader;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import dev.visus.util.PackPaths;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.features.FeatureFlags;
@@ -80,7 +81,10 @@ public class ShaderPack {
 	private final String profileInfo;
 	private final List<ImageInformation> irisCustomImages;
 	private final Set<FeatureFlags> activeFeatures;
-	private final Function<AbsolutePackPath, String> sourceProvider;
+	private final dev.visus.compile.PreparedSources<AbsolutePackPath, ImmutableList<String>> sourceProvider;
+	// Visus 0.12.0: every program file of the pack, and the folder the base set was read from.
+	private final List<AbsolutePackPath> visus$sources;
+	private final String visus$baseFolder;
 	private final ShaderProperties shaderProperties;
 	private final List<String> dimensionIds;
 	private Map<NamespacedId, String> dimensionMap;
@@ -157,6 +161,7 @@ public class ShaderPack {
 		}
 
 		// Read all files and included files recursively
+		this.visus$sources = starts.build();
 		IncludeGraph graph = new IncludeGraph(root, starts.build());
 
 		if (!graph.getFailures().isEmpty()) {
@@ -214,7 +219,9 @@ public class ShaderPack {
 				}
 				Minecraft.getInstance().setScreen(new FeatureMissingErrorScreen(Minecraft.getInstance().screen, Component.translatable("iris.unsupported.pack"), component));
 			}
-			IrisApi.getInstance().getConfig().setShadersEnabledAndApply(false);
+			// Visus 0.12.0 (V-68): between frames. This reloaded from inside the constructor of the pack being loaded, so
+			// the outer load then installed the pack that had just been switched off.
+			Minecraft.getInstance().tell(() -> IrisApi.getInstance().getConfig().setShadersEnabledAndApply(false));
 		}
 		List<StringPair> newEnvDefines = new ArrayList<>(environmentDefines);
 
@@ -267,7 +274,7 @@ public class ShaderPack {
 
 		// Set up our source provider for creating ProgramSets
 		Iterable<StringPair> finalEnvironmentDefines1 = environmentDefines;
-		this.sourceProvider = (path) -> {
+		this.sourceProvider = new dev.visus.compile.PreparedSources<>((path) -> {
 			String pathString = path.getPathString();
 			// Removes the first "/" in the path if present, and the file
 			// extension in order to represent the path as its program name
@@ -278,12 +285,8 @@ public class ShaderPack {
 				return null;
 			}
 
-			ImmutableList<String> lines = includeProcessor.getIncludedFile(path);
-
-			if (lines == null) {
-				return null;
-			}
-
+			return includeProcessor.getIncludedFile(path);
+		}, (lines) -> {
 			StringBuilder builder = new StringBuilder();
 
 			for (String line : lines) {
@@ -301,9 +304,10 @@ public class ShaderPack {
 			source = JcppProcessor.glslPreprocessSource(source, finalEnvironmentDefines1);
 
 			return source;
-		};
+		});
 
-		this.base = new ProgramSet(AbsolutePackPath.fromAbsolutePath("/" + dimensionMap.getOrDefault(new NamespacedId("*", "*"), "")), sourceProvider, shaderProperties, this);
+		this.visus$baseFolder = dimensionMap.getOrDefault(new NamespacedId("*", "*"), "");
+		this.base = visus$readProgramSet(visus$baseFolder);
 
 		this.overrides = new HashMap<>();
 
@@ -479,7 +483,6 @@ public class ShaderPack {
 				customTextureData = new CustomTextureData.ResourceData(parts[0], parts[1]);
 			}
 		} else {
-			// TODO: Make sure the resulting path is within the shaderpack?
 			if (path.startsWith("/")) {
 				// NB: This does not guarantee the resulting path is in the shaderpack as a double slash could be used,
 				// this just fixes shaderpacks like Continuum 2.0.4 that use a leading slash in texture paths
@@ -490,12 +493,14 @@ public class ShaderPack {
 			boolean clamp = definition instanceof TextureDefinition.RawDefinition;
 
 			String mcMetaPath = path + ".mcmeta";
-			Path mcMetaResolvedPath = root.resolve(mcMetaPath);
+			// Visus 0.12.0 (V-68): neither file may be outside the pack.
+			Path texturePath = PackPaths.resolve(root, path);
+			Path mcMetaResolvedPath = PackPaths.resolve(root, mcMetaPath);
 
 			if (Files.exists(mcMetaResolvedPath)) {
 				try {
 					JsonObject meta = loadMcMeta(mcMetaResolvedPath);
-					if (meta.get("texture") != null) {
+					if (meta != null && meta.get("texture") != null) {
 						if (meta.get("texture").getAsJsonObject().get("blur") != null) {
 							blur = meta.get("texture").getAsJsonObject().get("blur").getAsBoolean();
 						}
@@ -503,12 +508,12 @@ public class ShaderPack {
 							clamp = meta.get("texture").getAsJsonObject().get("clamp").getAsBoolean();
 						}
 					}
-				} catch (IOException e) {
+				} catch (IOException | RuntimeException e) { // RuntimeException: bad JSON, or values of the wrong type
 					Iris.logger.error("Unable to read the custom texture mcmeta at " + mcMetaPath + ", ignoring: " + e);
 				}
 			}
 
-			byte[] content = Files.readAllBytes(root.resolve(path));
+			byte[] content = Files.readAllBytes(texturePath);
 
 			if (definition instanceof TextureDefinition.PNGDefinition) {
 				customTextureData = new CustomTextureData.PngData(new TextureFilteringData(blur, clamp), content);
@@ -538,6 +543,26 @@ public class ShaderPack {
 		}
 	}
 
+	private ProgramSet visus$readProgramSet(String folder) {
+		AbsolutePackPath directory = AbsolutePackPath.fromAbsolutePath("/" + folder);
+		return sourceProvider.with(visus$programFiles(visus$sources, directory),
+			() -> new ProgramSet(directory, sourceProvider, shaderProperties, this));
+	}
+
+	/** The files directly in {@code directory} that are a stage of a program. */
+	static List<AbsolutePackPath> visus$programFiles(List<AbsolutePackPath> files, AbsolutePackPath directory) {
+		List<AbsolutePackPath> out = new ArrayList<>();
+		for (AbsolutePackPath file : files) {
+			String name = file.getPathString();
+			boolean stage = name.endsWith(".vsh") || name.endsWith(".fsh") || name.endsWith(".gsh") || name.endsWith(".csh")
+				|| name.endsWith(".tcs") || name.endsWith(".tes");
+			if (stage && directory.resolve(name.substring(name.lastIndexOf('/') + 1)).equals(file)) {
+				out.add(file);
+			}
+		}
+		return out;
+	}
+
 	public ProgramSet getProgramSet(NamespacedId dimension) {
 		ProgramSetInterface overrides;
 
@@ -545,7 +570,9 @@ public class ShaderPack {
 			if (dimensionMap.containsKey(dimension)) {
 				String name = dimensionMap.get(dimension);
 				if (dimensionIds.contains(name)) {
-					return new ProgramSet(AbsolutePackPath.fromAbsolutePath("/" + name), sourceProvider, shaderProperties, this);
+					// Visus 0.12.0: the overworld usually maps to the base set's own folder. All its files were read and
+					// preprocessed a second time for an equal set.
+					return name.equals(visus$baseFolder) ? base : visus$readProgramSet(name);
 				} else {
 					Iris.logger.error("Attempted to load dimension folder " + name + " for dimension " + dimension + ", but it does not exist!");
 					return ProgramSetInterface.Empty.INSTANCE;

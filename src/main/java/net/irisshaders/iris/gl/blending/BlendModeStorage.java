@@ -1,6 +1,7 @@
 package net.irisshaders.iris.gl.blending;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import net.irisshaders.iris.gl.BooleanStateExtended;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.mixin.GlStateManagerAccessor;
 import net.irisshaders.iris.mixin.statelisteners.BooleanStateAccessor;
@@ -13,6 +14,8 @@ public class BlendModeStorage {
 	private static int originalSrcAlpha;
 	private static int originalDstAlpha;
 	private static boolean blendLocked;
+	// Visus 0.12.0 (V-61): a per-buffer override changed blend functions that GlStateManager's cache knows nothing about.
+	private static boolean bufferBlendTouched;
 
 	public static boolean isBlendLocked() {
 		return blendLocked;
@@ -52,6 +55,7 @@ public class BlendModeStorage {
 			IrisRenderSystem.enableBufferBlend(index);
 			IrisRenderSystem.blendFuncSeparatei(index, override.srcRgb(), override.dstRgb(), override.srcAlpha(), override.dstAlpha());
 		}
+		bufferBlendTouched = true;
 
 		blendLocked = true;
 	}
@@ -78,6 +82,15 @@ public class BlendModeStorage {
 		}
 
 		blendLocked = false;
+
+		if (bufferBlendTouched) {
+			// The cache may already hold the values being restored, and then the GL calls below would be skipped and the
+			// overridden buffers keep the pack's blend mode. Only here, so nobody else sees an invalid cache.
+			bufferBlendTouched = false;
+			GlStateManager.BlendState blendState = GlStateManagerAccessor.getBLEND();
+			((BooleanStateExtended) blendState.mode).setUnknownState();
+			blendState.srcRgb = -1;
+		}
 
 		if (originalBlendEnable) {
 			GlStateManager._enableBlend();

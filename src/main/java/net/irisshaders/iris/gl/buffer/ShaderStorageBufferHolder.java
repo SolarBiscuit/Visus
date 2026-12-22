@@ -24,7 +24,7 @@ public class ShaderStorageBufferHolder {
 				throw new OutOfVideoMemoryError("We only have " + toMib(IrisRenderSystem.getVRAM()) + "MiB of RAM to work with, but the pack is requesting " + bufferInfo.size() + "! Can't continue.");
 			}
 
-			if (index > SamplerLimits.get().getMaxShaderStorageUnits()) {
+			if (index >= SamplerLimits.get().getMaxShaderStorageUnits()) {
 				throw new IllegalStateException("We don't have enough SSBO units??? (index: " + index + ", max: " + SamplerLimits.get().getMaxShaderStorageUnits());
 			}
 
@@ -72,13 +72,16 @@ public class ShaderStorageBufferHolder {
 	}
 
 	public int getBufferIndex(int index) {
-		if (buffers.length < index || buffers[index] == null)
+		if (index < 0 || index >= buffers.length || buffers[index] == null)
 			throw new RuntimeException("Tried to query a buffer for indirect dispatch that doesn't exist!");
 
 		return buffers[index].getId();
 	}
 
 	public void destroyBuffers() {
+		if (destroyed) {
+			return;
+		}
 		for (ShaderStorageBuffer buffer : buffers) {
 			if (buffer != null) {
 				buffer.destroy();

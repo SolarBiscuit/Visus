@@ -24,6 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL43C;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -191,41 +192,23 @@ public class IrisChunkProgramOverrides {
 
 	@Nullable
 	private GlProgram<IrisChunkShaderInterface> createShader(IrisTerrainPass pass, SodiumTerrainPipeline pipeline, ChunkVertexType vertexType) {
-		GlShader vertShader = createVertexShader(pass, pipeline);
-		GlShader geomShader = createGeometryShader(pass, pipeline);
-		GlShader tessCShader = createTessControlShader(pass, pipeline);
-		GlShader tessEShader = createTessEvalShader(pass, pipeline);
-		GlShader fragShader = createFragmentShader(pass, pipeline);
-		BlendModeOverride blendOverride = getBlendOverride(pass, pipeline);
-		List<BufferBlendOverride> bufferOverrides = getBufferBlendOverride(pass, pipeline);
-		float alpha = getAlphaReference(pass, pipeline);
-
-		if (vertShader == null || fragShader == null) {
-			if (vertShader != null) {
-				vertShader.delete();
-			}
-
-			if (geomShader != null) {
-				geomShader.delete();
-			}
-
-			if (tessCShader != null) {
-				tessCShader.delete();
-			}
-
-			if (tessEShader != null) {
-				tessEShader.delete();
-			}
-
-			if (fragShader != null) {
-				fragShader.delete();
-			}
-
-			// TODO: Partial shader programs?
-			return null;
-		}
-
+		// Visus 0.12.0: a stage that did not compile threw past the clean-up, and the stages before it leaked.
+		List<GlShader> built = new ArrayList<>(5);
 		try {
+			GlShader vertShader = visus$keep(built, createVertexShader(pass, pipeline));
+			GlShader geomShader = visus$keep(built, createGeometryShader(pass, pipeline));
+			GlShader tessCShader = visus$keep(built, createTessControlShader(pass, pipeline));
+			GlShader tessEShader = visus$keep(built, createTessEvalShader(pass, pipeline));
+			GlShader fragShader = visus$keep(built, createFragmentShader(pass, pipeline));
+			BlendModeOverride blendOverride = getBlendOverride(pass, pipeline);
+			List<BufferBlendOverride> bufferOverrides = getBufferBlendOverride(pass, pipeline);
+			float alpha = getAlphaReference(pass, pipeline);
+
+			if (vertShader == null || fragShader == null) {
+				// TODO: Partial shader programs?
+				return null;
+			}
+
 			GlProgram.Builder builder = GlProgram.builder(new ResourceLocation("sodium", "chunk_shader_for_"
 				+ pass.getName()));
 
@@ -259,18 +242,17 @@ public class IrisChunkProgramOverrides {
 						tessCShader != null || tessEShader != null, pass == IrisTerrainPass.SHADOW || pass == IrisTerrainPass.SHADOW_CUTOUT, blendOverride, bufferOverrides, alpha, pipeline.getCustomUniforms());
 				});
 		} finally {
-			vertShader.delete();
-			if (geomShader != null) {
-				geomShader.delete();
+			for (GlShader shader : built) {
+				shader.delete();
 			}
-			if (tessCShader != null) {
-				tessCShader.delete();
-			}
-			if (tessEShader != null) {
-				tessEShader.delete();
-			}
-			fragShader.delete();
 		}
+	}
+
+	private static GlShader visus$keep(List<GlShader> built, GlShader shader) {
+		if (shader != null) {
+			built.add(shader);
+		}
+		return shader;
 	}
 
 	private float getAlphaReference(IrisTerrainPass pass, SodiumTerrainPipeline pipeline) {

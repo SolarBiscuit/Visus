@@ -214,6 +214,8 @@ public class ProgramUniforms {
 			updateStage(perTick);
 			updateStage(perFrame);
 			lastTick = getCurrentTick();
+			// Visus 0.12.0 (V-67): the next use in this frame uploaded every per-frame uniform again.
+			lastFrame = SystemTimeUniforms.COUNTER.getAsInt();
 
 			once = null;
 			return;

@@ -76,4 +76,16 @@ class SamplerUnitsImplTest {
 		assertThrows(IllegalArgumentException.class, () -> units.allocateTextureUnits("", 1));
 		assertThrows(IllegalArgumentException.class, () -> units.allocateTextureUnits("x", 0));
 	}
+
+	@Test
+	void unitsStayBelowTheDriversMaximumOnceItIsKnown() {
+		int[] max = {SamplerUnitsImpl.TEXTURE_TOP};
+		SamplerUnitsImpl units = new SamplerUnitsImpl(() -> max[0]);
+		assertEquals(30, units.allocateTextureUnits("early", 2));
+		max[0] = 16;
+		assertEquals(12, units.allocateTextureUnits("late", 4));
+		assertEquals(30, units.allocateTextureUnits("early", 2), "an existing allocation does not move");
+		max[0] = 192;
+		assertEquals(10, units.allocateTextureUnits("last", 2));
+	}
 }

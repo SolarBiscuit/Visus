@@ -151,10 +151,16 @@ public class IncludeGraph {
 
 	private void detectCycle() {
 		List<AbsolutePackPath> cycle = new ArrayList<>();
+		// Visus 0.12.0 (V-59): path is the current chain, done holds files whose includes are known to have no cycle.
+		// Without it every chain was walked again from every file: exponential time when files share includes.
 		Set<AbsolutePackPath> visited = new HashSet<>();
+		Set<AbsolutePackPath> done = new HashSet<>();
 
-		for (AbsolutePackPath start : nodes.keySet()) {
-			if (exploreForCycles(start, cycle, visited)) {
+		for (AbsolutePackPath first : nodes.keySet()) {
+			if (exploreForCycles(first, cycle, visited, done)) {
+				// The chain ends with the file it came back to; the files before its first appearance are not in the cycle.
+				AbsolutePackPath start = cycle.get(cycle.size() - 1);
+				cycle = cycle.subList(cycle.indexOf(start), cycle.size());
 				AbsolutePackPath lastFilePath = null;
 
 				StringBuilder error = new StringBuilder();
@@ -169,7 +175,7 @@ public class IncludeGraph {
 					int lineNumber = -1;
 
 					for (Map.Entry<Integer, AbsolutePackPath> include : lastFile.getIncludes().entrySet()) {
-						if (include.getValue() == node) {
+						if (include.getValue().equals(node)) {
 							lineNumber = include.getKey() + 1;
 						}
 					}
@@ -205,7 +211,12 @@ public class IncludeGraph {
 		}
 	}
 
-	private boolean exploreForCycles(AbsolutePackPath frontier, List<AbsolutePackPath> path, Set<AbsolutePackPath> visited) {
+	private boolean exploreForCycles(AbsolutePackPath frontier, List<AbsolutePackPath> path, Set<AbsolutePackPath> visited,
+									 Set<AbsolutePackPath> done) {
+		if (done.contains(frontier)) {
+			return false;
+		}
+
 		if (visited.contains(frontier)) {
 			path.add(frontier);
 			return true;
@@ -220,13 +231,14 @@ public class IncludeGraph {
 				continue;
 			}
 
-			if (exploreForCycles(included, path, visited)) {
+			if (exploreForCycles(included, path, visited, done)) {
 				return true;
 			}
 		}
 
 		path.remove(path.size() - 1);
 		visited.remove(frontier);
+		done.add(frontier);
 
 		return false;
 	}

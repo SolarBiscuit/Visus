@@ -24,6 +24,15 @@ public class GbufferPrograms {
 		}
 	}
 
+	/** Visus 0.12.0 (V-65): called between frames, where no begin/end pair can be open; one is after a renderer threw. */
+	public static boolean visus$resetAfterFailedFrame() {
+		boolean open = entities || blockEntities || outline;
+		entities = false;
+		blockEntities = false;
+		outline = false;
+		return open;
+	}
+
 	public static void beginEntities() {
 		checkReentrancy();
 		setPhase(WorldRenderingPhase.ENTITIES);

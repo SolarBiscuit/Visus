@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntSupplier;
 
 /**
  * The central texture-unit and storage-binding allocator (fixes NeoVoxy #10: a hard-coded unit 6 overwrote the pack's
@@ -13,7 +14,8 @@ import java.util.Set;
  *
  * <p>Pack programs take texture units from 0 upwards, skipping reserved ones ({@code ProgramSamplers.Builder}), so
  * API owners get units from the top down: the first owner gets {@code TEXTURE_TOP - count} and up. 32 is what AMD,
- * NVIDIA and Intel report for {@code GL_MAX_TEXTURE_IMAGE_UNITS}; on a driver with fewer, the units at or above its
+ * NVIDIA and Intel report for {@code GL_MAX_TEXTURE_IMAGE_UNITS}; on a driver with fewer, allocation starts at its
+ * maximum once that is known. For owners that asked earlier, before OpenGL was ready, the units at or above its
  * maximum are dropped from the reserved set (they could not be used by a fragment shader anyway) and reported.
  * Storage bindings work the same way under {@code STORAGE_TOP}, above the low indices packs use for their buffers.
  *
@@ -37,9 +39,24 @@ public final class SamplerUnitsImpl implements SamplerUnits {
 	private volatile Set<Integer> reservedTextureUnits = Set.of();
 	private volatile int version;
 
+	private final IntSupplier maxTextureUnits;
+
+	public SamplerUnitsImpl() {
+		this(() -> TEXTURE_TOP);
+	}
+
+	/**
+	 * Visus 0.12.0: units are handed out below the driver's maximum, if that is less than {@link #TEXTURE_TOP}.
+	 *
+	 * @param maxTextureUnits the driver's maximum; {@link #TEXTURE_TOP} or more while it is not known yet
+	 */
+	public SamplerUnitsImpl(IntSupplier maxTextureUnits) {
+		this.maxTextureUnits = maxTextureUnits;
+	}
+
 	@Override
 	public synchronized int allocateTextureUnits(String owner, int count) {
-		Range range = allocate(textureUnits, owner, count, nextTextureTop, TEXTURE_FLOOR, "texture units");
+		Range range = allocate(textureUnits, owner, count, Math.min(nextTextureTop, maxTextureUnits.getAsInt()), TEXTURE_FLOOR, "texture units");
 		if (range.first < nextTextureTop) {
 			nextTextureTop = range.first;
 			Set<Integer> reserved = new HashSet<>(reservedTextureUnits);

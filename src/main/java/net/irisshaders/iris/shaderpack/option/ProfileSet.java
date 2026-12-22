@@ -67,6 +67,8 @@ public class ProfileSet {
 
 				parents.add(dependency);
 				builder.addAll(parse(dependency, parents, tree, optionSet));
+				// Visus 0.12.0 (V-59): only the profiles on the way here count; two that share a base are not a cycle.
+				parents.remove(parents.size() - 1);
 			} else if (option.startsWith("!")) {
 				builder.option(option.substring(1), "false");
 			} else if (option.contains("=")) {

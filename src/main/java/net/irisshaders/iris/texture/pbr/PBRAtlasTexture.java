@@ -151,8 +151,16 @@ public class PBRAtlasTexture extends AbstractTexture implements PBRDumpable {
 			upload(atlasWidth, atlasHeight, mipLevel);
 			return true;
 		} catch (Throwable t) {
+			// Visus 0.12.0: a failed atlas left no trace; blocks only lost their normals or reflections.
+			Iris.logger.error("Failed to upload the PBR atlas {}; it is not used", id, t);
 			return false;
 		}
+	}
+
+	/** Visus 0.12.0: frees an atlas whose upload failed. No holder owns it, so its texture and tickers leaked. */
+	public void discard() {
+		close();
+		releaseId();
 	}
 
 	protected void uploadSprite(PBRTextureAtlasSprite sprite) {

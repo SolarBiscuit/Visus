@@ -33,7 +33,8 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 	}
 
 	private final LodRegistry registry = new LodRegistry();
-	private final SamplerUnitsImpl samplerUnits = new SamplerUnitsImpl();
+	private final SamplerUnitsImpl samplerUnits = new SamplerUnitsImpl(
+		() -> net.irisshaders.iris.gl.sampler.SamplerLimits.visus$maxTextureUnitsIfKnown(SamplerUnitsImpl.TEXTURE_TOP));
 	private final GlScopeImpl scope = new GlScopeImpl();
 	private final BridgeRegistry bridgeRegistry = new BridgeRegistry();
 	private final BridgeApiImpl bridge = new BridgeApiImpl(bridgeRegistry, what -> reloadIfAlreadyLoaded(what));

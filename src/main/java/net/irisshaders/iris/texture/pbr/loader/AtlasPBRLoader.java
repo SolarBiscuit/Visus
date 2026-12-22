@@ -71,11 +71,15 @@ public class AtlasPBRLoader implements PBRTextureLoader<TextureAtlas> {
 		if (normalAtlas != null) {
 			if (normalAtlas.tryUpload(atlasWidth, atlasHeight, mipLevel)) {
 				pbrTextureConsumer.acceptNormalTexture(normalAtlas);
+			} else {
+				normalAtlas.discard();
 			}
 		}
 		if (specularAtlas != null) {
 			if (specularAtlas.tryUpload(atlasWidth, atlasHeight, mipLevel)) {
 				pbrTextureConsumer.acceptSpecularTexture(specularAtlas);
+			} else {
+				specularAtlas.discard();
 			}
 		}
 	}
@@ -153,6 +157,7 @@ public class AtlasPBRLoader implements PBRTextureLoader<TextureAtlas> {
 				}
 			} catch (Exception e) {
 				Iris.logger.error("Something bad happened trying to load PBR texture " + spriteName.getPath() + pbrType.getSuffix() + "!", e);
+				nativeImage.close(); // Visus 0.12.0: nothing else owns it
 				throw e;
 			}
 		}

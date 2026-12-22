@@ -67,4 +67,12 @@ class RenderIdsCacheTest {
 		}
 		assertEquals(true, cache.size() <= RenderIds.Cache.MAX_ENTRIES);
 	}
+
+	@Test
+	void theLimitIsPerCache() {
+		RenderIds.Cache<String> cache = new RenderIds.Cache<>(k -> new NamespacedId("minecraft", "x"), RenderIds.Cache.MAX_ENTRIES * 2);
+		Object2IntOpenHashMap<NamespacedId> ids = map("x", 1);
+		for (int i = 0; i < RenderIds.Cache.MAX_ENTRIES + 10; i++) cache.get(ids, new String("x"));
+		assertEquals(RenderIds.Cache.MAX_ENTRIES + 10, cache.size());
+	}
 }

@@ -129,6 +129,7 @@ class TransformDeterminismTest {
 
 	@Test
 	void transformIsRepeatableAndMatchesManifest() throws Exception {
+		TransformPatcher.visus$warmUp(); // as in the game: it must leave nothing behind that changes an output
 		StringBuilder manifest = new StringBuilder();
 		Path out = Path.of("build", "test-results", "determinism");
 		Files.createDirectories(out);

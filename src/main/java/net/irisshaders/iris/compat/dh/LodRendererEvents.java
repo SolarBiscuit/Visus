@@ -31,13 +31,14 @@ import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import com.mojang.blaze3d.systems.RenderSystem;
 import org.lwjgl.opengl.GL43C;
-import org.lwjgl.opengl.GL46C;
 
 public class LodRendererEvents {
 	private static boolean eventHandlersBound = false;
 
 	private static boolean atTranslucent = false;
+	private static boolean cullDisabled = false;
 	private static int textureWidth;
 	private static int textureHeight;
 
@@ -144,6 +145,7 @@ public class LodRendererEvents {
 			public void onResize(DhApiEventParam<EventParam> input) {
 				textureWidth = input.value.newWidth;
 				textureHeight = input.value.newHeight;
+				getInstance().visus$onTexturesRecreated();
 			}
 		};
 
@@ -176,9 +178,14 @@ public class LodRendererEvents {
 		DhApiBeforeRenderCleanupEvent beforeCleanupEvent = new DhApiBeforeRenderCleanupEvent() {
 			@Override
 			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
+				// Visus 0.12.0 (V-60): the translucent pass turned culling off and nothing turned it on again.
+				if (cullDisabled) {
+					cullDisabled = false;
+					RenderSystem.enableCull();
+				}
 				if (getInstance().shouldOverride) {
 					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-						getInstance().getShadowShader().unbind();
+						if (getInstance().getShadowShader() != null) getInstance().getShadowShader().unbind();
 					} else {
 						getInstance().getSolidShader().unbind();
 					}
@@ -215,6 +222,7 @@ public class LodRendererEvents {
 				if (instance.shouldOverride) {
 					DhApiVec3f modelPos = input.value.modelPos;
 					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+						if (!instance.shouldOverrideShadow) return;
 						instance.getShadowShader().bind();
 						instance.getShadowShader().setModelPos(modelPos);
 					} else if (atTranslucent) {
@@ -284,7 +292,7 @@ public class LodRendererEvents {
 				if (event.value.renderPass == EDhApiRenderPass.OPAQUE) {
 					if (instance.shouldOverride) {
 						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-							instance.getShadowShader().bind();
+							if (instance.getShadowShader() != null) instance.getShadowShader().bind();
 						} else {
 							instance.getSolidShader().bind();
 						}
@@ -299,7 +307,7 @@ public class LodRendererEvents {
 
 					if (instance.shouldOverride) {
 						if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-							instance.getShadowShader().fillUniformData(
+							if (instance.getShadowShader() != null) instance.getShadowShader().fillUniformData(
 								ShadowRenderer.PROJECTION, ShadowRenderer.MODELVIEW,
 								-1000, //MC.getWrappedClientLevel().getMinHeight(),
 								partialTicks);
@@ -324,7 +332,6 @@ public class LodRendererEvents {
 				// transparent
 				if (event.value.renderPass == EDhApiRenderPass.TRANSPARENT) {
 					float partialTicks = event.value.partialTicks;
-					int depthTextureId = DhApi.Delayed.renderProxy.getDhDepthTextureId().payload;
 
 					if (instance.shouldOverrideShadow && ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
 						instance.getShadowShader().bind();
@@ -340,7 +347,8 @@ public class LodRendererEvents {
 						Matrix4fc projection = CapturedRenderingState.INSTANCE.getGbufferProjection();
 						//float nearClip = DhApi.Delayed.renderProxy.getNearClipPlaneDistanceInBlocks(partialTicks);
 						//float farClip = (float) ((double) (DHCompatInternal.getDhBlockRenderDistance() + 512) * Math.sqrt(2.0));
-						GL46C.glDisable(GL46C.GL_CULL_FACE);
+						RenderSystem.disableCull(); // V-60: raw GL left Minecraft's cached state wrong
+						cullDisabled = true;
 						//Iris.logger.info("event near clip: "+event.value.nearClipPlane+" event far clip: "+event.value.farClipPlane+
 						//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
 

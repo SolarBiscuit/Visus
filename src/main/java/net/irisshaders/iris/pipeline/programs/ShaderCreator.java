@@ -119,18 +119,34 @@ public class ShaderCreator {
 		}, isIntensity, parent, overrides, customUniforms);
 	}
 
-	public static FallbackShader createFallback(String name, GlFramebuffer writingToBeforeTranslucent,
-												GlFramebuffer writingToAfterTranslucent, AlphaTest alpha,
-												VertexFormat vertexFormat, BlendModeOverride blendModeOverride,
-												IrisRenderingPipeline parent, FogMode fogMode, boolean entityLighting,
-												boolean isGlint, boolean isText, boolean intensityTex, boolean isFullbright) throws IOException {
-		ShaderAttributeInputs inputs = new ShaderAttributeInputs(vertexFormat, isFullbright, false, isGlint, isText);
+	private static ShaderAttributeInputs fallbackInputs(ShaderKey key) {
+		return new ShaderAttributeInputs(key.getVertexFormat(), key.shouldIgnoreLightmap(), false, key.isGlint(), key.isText());
+	}
 
+	private static boolean isLeash(ShaderKey key) {
 		// TODO: Is this check sound in newer versions?
-		boolean isLeash = vertexFormat == DefaultVertexFormat.POSITION_COLOR_LIGHTMAP;
-		String vertex = ShaderSynthesizer.vsh(true, inputs, fogMode, entityLighting, isLeash);
-		String fragment = ShaderSynthesizer.fsh(inputs, fogMode, alpha, intensityTex, isLeash);
+		return key.getVertexFormat() == DefaultVertexFormat.POSITION_COLOR_LIGHTMAP;
+	}
 
+	/**
+	 * Visus 0.12.0 (V-48): the fallback program reads its flags from the key. As five booleans in a row they were passed
+	 * in the wrong order: glint as entity lighting, text as glint, diffuse lighting as text.
+	 */
+	static String fallbackVertex(ShaderKey key) {
+		return ShaderSynthesizer.vsh(true, fallbackInputs(key), key.getFogMode(), key.hasDiffuseLighting(), isLeash(key));
+	}
+
+	static String fallbackFragment(ShaderKey key) {
+		return ShaderSynthesizer.fsh(fallbackInputs(key), key.getFogMode(), key.getAlphaTest(), key.isIntensity(), isLeash(key));
+	}
+
+	public static FallbackShader createFallback(String name, GlFramebuffer writingToBeforeTranslucent,
+												GlFramebuffer writingToAfterTranslucent, ShaderKey key,
+												BlendModeOverride blendModeOverride, IrisRenderingPipeline parent) throws IOException {
+		AlphaTest alpha = key.getAlphaTest();
+		VertexFormat vertexFormat = key.getVertexFormat();
+		String vertex = fallbackVertex(key);
+		String fragment = fallbackFragment(key);
 
 		String shaderJsonString = String.format(Locale.ROOT, """
 			    {

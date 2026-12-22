@@ -86,7 +86,7 @@ public class IrisExclusiveUniforms {
 		for (Entity entity : level.entitiesForRendering()) {
 			if (entity instanceof LightningBolt bolt) {
 				Vector3d camera = CameraUniforms.unshiftedCameraPosition(LIGHTNING_CAMERA);
-				Vec3 vec3 = bolt.getPosition(Minecraft.getInstance().getDeltaFrameTime());
+				Vec3 vec3 = bolt.getPosition(CapturedRenderingState.INSTANCE.getTickDelta());
 				LIGHTNING.set((float) (vec3.x - camera.x), (float) (vec3.y - camera.y), (float) (vec3.z - camera.z), 1);
 				break;
 			}

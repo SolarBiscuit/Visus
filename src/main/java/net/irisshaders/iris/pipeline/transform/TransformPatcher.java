@@ -48,7 +48,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Matcher;
 
 /**
  * The transform patcher (triforce 2) uses glsl-transformer's ASTTransformer to
@@ -96,14 +95,13 @@ public class TransformPatcher {
 
 			@Override
 			public TranslationUnit parseTranslationUnit(Root rootInstance, String input) {
-				// parse #version directive using an efficient regex before parsing so that the
-				// parser can be set to the correct version
-				Matcher matcher = dev.visus.util.Patterns.GLSL_VERSION.matcher(input);
-				if (!matcher.find()) {
+				// find the #version directive before parsing so that the parser can be set to the correct version
+				int version = dev.visus.util.GlslVersionDirective.find(input);
+				if (version < 0) {
 					throw new IllegalArgumentException(
 						"No #version directive found in source code! See debugging.md for more information.");
 				}
-				transformer.getLexer().version = Version.fromNumber(Integer.parseInt(matcher.group(1)));
+				transformer.getLexer().version = Version.fromNumber(version);
 
 				return super.parseTranslationUnit(rootInstance, input);
 			}
@@ -216,13 +214,13 @@ public class TransformPatcher {
 	}
 
 	/**
-	 * Visus (Fast load, Tier 1): the disk cache, then the transform. Skipped while any bridge API registration exists,
-	 * because vertex snippets change the output without being in the key.
+	 * Visus (Fast load, Tier 1): the disk cache, then the transform. Until 0.12.0 any bridge API registration turned the
+	 * disk cache off, so it never worked next to Gale, Lumis or Torrente; what those add is now in the terrain keys.
 	 */
 	private static Map<PatchShaderType, String> diskOrTransform(String name, Map<PatchShaderType, String> inputs, Parameters parameters) {
 		dev.visus.compile.TransformDiskCache disk = dev.visus.compile.TransformCaches.disk();
 		String diskKey = null;
-		if (disk != null && disk.enabled() && dev.visus.api.impl.bridge.BridgeHooks.version() == 0) {
+		if (disk != null && disk.enabled()) {
 			diskKey = disk.key(dev.visus.compile.TransformDiskCache.parametersKey(parameters), inputs);
 			Map<PatchShaderType, String> hit = disk.get(diskKey);
 			if (hit != null) {
@@ -230,22 +228,46 @@ public class TransformPatcher {
 					dev.visus.compile.TransformCaches.countHit();
 					return hit;
 				}
+				long start = System.nanoTime();
 				Map<PatchShaderType, String> fresh = transformInternal(name, inputs, parameters);
+				dev.visus.compile.TransformCaches.selfCheckTook(System.nanoTime() - start);
 				disk.selfChecked(name, fresh.equals(hit));
 				return fresh;
 			}
 		}
 		Map<PatchShaderType, String> result = transformInternal(name, inputs, parameters);
-		if (diskKey != null) {
+		if (diskKey != null && bridgeUnchanged(parameters)) {
 			disk.put(diskKey, result);
 		}
 		return result;
+	}
+
+	/** For {@code TransformWarmup}: one small program through the parser, the patches and the printer; the result is dropped. */
+	public static void visus$warmUp() {
+		Map<PatchShaderType, String> inputs = new EnumMap<>(PatchShaderType.class);
+		inputs.put(PatchShaderType.VERTEX, "#version 330 compatibility\nvarying vec2 uv;\n"
+			+ "void main() { gl_Position = ftransform(); uv = gl_MultiTexCoord0.xy; }\n");
+		inputs.put(PatchShaderType.FRAGMENT, "#version 330 compatibility\nuniform sampler2D colortex0; varying vec2 uv;\n"
+			+ "const float K[2] = float[2](1.0, 2.0); struct S { vec3 a; float b; };\n"
+			+ "float f(in vec3 p, float q) { for (int i = 0; i < 3; ++i) { q += p.x * K[i & 1]; if (q > 1.0 && p.y != 0.0) break;"
+			+ " else q -= 0.5; } return q < 0.0 ? 1.0 : q; }\n"
+			+ "void main() { S s; s.a = texture2D(colortex0, uv).rgb; s.b = f(s.a, 0.25); gl_FragData[0] = vec4(s.a * s.b, 1.0); }\n");
+		transformer.setPrintType(PrintType.SIMPLE);
+		transformer.transform(inputs, new TextureStageParameters(Patch.COMPOSITE, TextureStage.COMPOSITE_AND_FINAL,
+			new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<>()));
+	}
+
+	/** A mod that registered GLSL while the transform ran: the output may hold it, but the key does not. */
+	private static boolean bridgeUnchanged(Parameters parameters) {
+		return !(parameters instanceof SodiumParameters sodium)
+			|| sodium.visus$bridgeGlsl().equals(dev.visus.api.impl.bridge.BridgeHooks.glslFingerprint());
 	}
 
 	private static Map<PatchShaderType, String> transformInternal(
 		String name,
 		Map<PatchShaderType, String> inputs,
 		Parameters parameters) {
+		dev.visus.compile.TransformWarmup.await();
 		transformer.setPrintType(Iris.getIrisConfig().areDebugOptionsEnabled() ? PrintType.INDENTED : PrintType.SIMPLE);
 		dev.visus.compile.TransformCaches.countTransform();
 		try {
@@ -270,6 +292,7 @@ public class TransformPatcher {
 		if (useCache) {
 			key = new CacheKey(parameters, vertex, geometry, tessControl, tessEval, fragment);
 			result = cache.get(key);
+			if (result != null) dev.visus.compile.TransformCaches.countMemoryHit();
 		}
 
 		// if there is no cache result, transform the shaders
@@ -301,6 +324,7 @@ public class TransformPatcher {
 		if (useCache) {
 			key = new CacheKey(parameters, compute);
 			result = cache.get(key);
+			if (result != null) dev.visus.compile.TransformCaches.countMemoryHit();
 		}
 
 		// if there is no cache result, transform the shaders

@@ -102,6 +102,17 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 		segmentTypes.clear();
 	}
 
+	/** Visus 0.12.0 (V-65): drops the segments and whatever is being built, without drawing. */
+	public void discard() {
+		currentType = null;
+		segmentBuffers.clear();
+		segmentTypes.clear();
+		if (buffer.building()) {
+			buffer.endOrDiscardIfEmpty();
+		}
+		buffer.discard();
+	}
+
 	@Override
 	public int getAllocatedSize() {
 		return ((MemoryTrackingBuffer) buffer).getAllocatedSize();

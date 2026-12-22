@@ -69,7 +69,7 @@ public class CustomTextureManager {
 		irisCustomTextureDataMap.forEach((name, texture) -> {
 			try {
 				irisCustomTextures.put(name, createCustomTexture(texture));
-			} catch (IOException e) {
+			} catch (IOException | ResourceLocationException e) {
 				Iris.logger.error("Unable to parse the image data for the custom texture on sampler " + name, e);
 			}
 		});
@@ -151,7 +151,8 @@ public class CustomTextureManager {
 					return texture != null ? texture.getId() : MissingTextureAtlasSprite.getTexture().getId();
 				}, TextureType.TEXTURE_2D);
 			} else {
-				location = location.substring(0, extensionIndex - pbrType.getSuffix().length()) + location.substring(extensionIndex);
+				// Visus 0.12.0: a path such as "block/stone_n" has no extension, and index -1 crashed the load.
+				location = withoutExtension.substring(0, withoutExtension.length() - pbrType.getSuffix().length()) + location.substring(withoutExtension.length());
 				ResourceLocation textureLocation = new ResourceLocation(namespace, location);
 
 				return new TextureWrapper(() -> {

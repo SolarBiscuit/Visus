@@ -84,6 +84,7 @@
     "texture.MixinResourceLocation",
     "texture.MixinSpriteContents",
     "texture.MixinTextureManager",
+    "texture.NativeImageAccessor",
     "texture.SimpleTextureAccessor",
     "texture.SpriteContentsAccessor",
     "texture.SpriteContentsAnimatedTextureAccessor",

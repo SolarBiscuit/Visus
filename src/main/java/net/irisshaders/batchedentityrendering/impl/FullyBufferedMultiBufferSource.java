@@ -2,6 +2,7 @@ package net.irisshaders.batchedentityrendering.impl;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.visus.render.PendingOrder;
 import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.impl.ordering.GraphTranslucencyRenderOrderManager;
 import net.irisshaders.batchedentityrendering.impl.ordering.RenderOrderManager;
@@ -42,11 +43,13 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 			RESET_TYPE_SECTIONS[type.ordinal()] = "reset type " + type;
 		}
 	}
+	private static final java.util.function.ToIntFunction<RenderType> RANK = type -> transparencyOf(type).ordinal();
 	private int drawCalls;
 	private int renderTypes;
 	private Function<RenderType, RenderType> wrappingFunction = null;
 	private boolean isReady;
 	private final List<RenderType> renderOrder = new ArrayList<>();
+	private final List<RenderType> freshOrder = new ArrayList<>();
 
 	public FullyBufferedMultiBufferSource() {
 		super(new BufferBuilder(0), Collections.emptyMap());
@@ -69,10 +72,10 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 	@Override
 	public VertexConsumer getBuffer(RenderType renderType) {
-		// Visus 0.10.0: only if a readyUp did not finish (it resets at its end). This ran on every getBuffer call.
-		if (isReady) {
-			removeReady();
-		}
+		// Visus 0.12.0 (V-70): new geometry between endBatchWithType and endBatch. The types not drawn yet used to be thrown
+		// away here (translucent entities vanished for that frame, and their buffers were never released); they stay, and
+		// the next readyUp adds the new ones to them.
+		isReady = false;
 
 		if (wrappingFunction != null) {
 			renderType = wrappingFunction.apply(renderType);
@@ -121,7 +124,9 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		profiler.popPush("resolve ordering");
 
-		renderOrderManager.getRenderOrderInto(renderOrder);
+		renderOrderManager.getRenderOrderInto(freshOrder);
+		PendingOrder.merge(renderOrder, freshOrder, RANK);
+		freshOrder.clear();
 
 		renderOrderManager.reset();
 		affinities.clear();
@@ -161,6 +166,19 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		profiler.pop();
 	}
 
+	/**
+	 * Visus 0.12.0 (V-65b): the transparency of the type inside any wrappers. Every RenderType has a transparency field, and
+	 * a wrapper that does not forward it reports GENERAL_TRANSPARENT, so its opaque geometry was drawn after the deferred passes.
+	 */
+	static TransparencyType transparencyOf(RenderType type) {
+		while (type instanceof WrappableRenderType wrapper) {
+			RenderType inner = wrapper.unwrap();
+			if (inner == null || inner == type) break;
+			type = inner;
+		}
+		return ((BlendingStateHolder) type).getTransparencyType();
+	}
+
 	public void endBatchWithType(TransparencyType transparencyType) {
 		ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
 
@@ -173,7 +191,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 
 		for (int t = 0, count = renderOrder.size(); t < count; t++) {
 			RenderType type = renderOrder.get(t);
-			if (((BlendingStateHolder) type).getTransparencyType() != transparencyType) {
+			if (transparencyOf(type) != transparencyType) {
 				continue;
 			}
 
@@ -247,6 +265,19 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		}
 
 		return size;
+	}
+
+	/** Visus 0.12.0 (V-65): drops every batch without drawing it, and the wrapping functions, after a frame that threw. */
+	public void discardAll() {
+		wrappingFunction = null;
+		wrappingFunctionStack.clear();
+		removeReady();
+		for (SegmentedBufferBuilder builder : builders) {
+			if (builder != null) builder.discard();
+		}
+		renderOrderManager.resetGroupState();
+		renderOrderManager.reset();
+		affinities.clear();
 	}
 
 	/** Visus 0.11.0 (V-43): for pipeline reloads, so the render types of the old one are not kept. */

@@ -32,6 +32,11 @@ public class MixinEntityRenderDispatcher {
 	@ModifyVariable(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", shift = At.Shift.AFTER),
 		allow = 1, require = 1)
 	private MultiBufferSource iris$beginEntityRender(MultiBufferSource bufferSource, Entity entity) {
+		// Visus 0.12.0 (V-68): an entity drawn by another entity's renderer left that entity with id 0. Saved before the
+		// early returns, so that it pairs with the end below.
+		CapturedRenderingState state = CapturedRenderingState.INSTANCE;
+		dev.visus.render.RenderIdStack.ENTITY.push(state.getCurrentRenderedEntity(), state.getCurrentRenderedItem());
+
 		if (!(bufferSource instanceof Groupable)) {
 			// Fully batched entity rendering is not being used, do not use this wrapper!!!
 			return bufferSource;
@@ -64,7 +69,9 @@ public class MixinEntityRenderDispatcher {
 	private void iris$endEntityRender(Entity entity, double x, double y, double z, float yaw, float tickDelta,
 									  PoseStack poseStack, MultiBufferSource bufferSource, int light,
 									  CallbackInfo ci) {
-		CapturedRenderingState.INSTANCE.setCurrentEntity(0);
-		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
+		dev.visus.render.RenderIdStack saved = dev.visus.render.RenderIdStack.ENTITY;
+		saved.pop();
+		CapturedRenderingState.INSTANCE.setCurrentEntity(saved.first());
+		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(saved.second());
 	}
 }

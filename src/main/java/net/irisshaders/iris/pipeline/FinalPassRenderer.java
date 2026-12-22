@@ -310,6 +310,8 @@ public class FinalPassRenderer {
 		}
 
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
+		// Visus 0.12.0 (V-67): turned off at the start of this method and never back on.
+		RenderSystem.depthMask(true);
 
 		net.irisshaders.iris.gl.IrisRenderSystem.markMemoryWritesPending();
 	}

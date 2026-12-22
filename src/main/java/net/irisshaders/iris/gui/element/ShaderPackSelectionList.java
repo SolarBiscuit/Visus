@@ -33,6 +33,7 @@ public class ShaderPackSelectionList extends IrisObjectSelectionList<ShaderPackS
 	private final WatchService watcher;
 	private final WatchKey key;
 	private boolean keyValid;
+	private boolean closed;
 	private ShaderPackEntry applied = null;
 
 	public ShaderPackSelectionList(ShaderPackScreen screen, Minecraft client, int width, int height, int top, int bottom, int left, int right) {
@@ -86,7 +87,12 @@ public class ShaderPackSelectionList extends IrisObjectSelectionList<ShaderPackS
 		super.render(pAbstractSelectionList0, pInt1, pInt2, pFloat3);
 	}
 
+	/** Can be called more than once; the list still works, without noticing new files. */
 	public void close() throws IOException {
+		if (closed) return;
+		closed = true;
+		keyValid = false;
+
 		if (key != null) {
 			key.cancel();
 		}

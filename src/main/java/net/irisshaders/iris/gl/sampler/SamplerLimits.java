@@ -25,6 +25,12 @@ public class SamplerLimits {
 		return instance;
 	}
 
+	/** Visus 0.12.0: the maximum if the limits were already read, else {@code unknown}. Never calls GL, so any thread may ask. */
+	public static int visus$maxTextureUnitsIfKnown(int unknown) {
+		SamplerLimits limits = instance;
+		return limits == null ? unknown : limits.maxTextureUnits;
+	}
+
 	public int getMaxTextureUnits() {
 		return maxTextureUnits;
 	}

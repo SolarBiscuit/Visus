@@ -39,6 +39,10 @@ public class ColorSpaceFragmentConverter implements ColorSpaceConverter {
 		this.height = height;
 		this.colorSpace = colorSpace;
 
+		// Visus 0.12.0 (V-72): sRGB, the default, converts nothing (see process), but held a program, a framebuffer and a
+		// texture of the window's size. A change of colour space comes back here.
+		if (colorSpace == ColorSpace.SRGB) return;
+
 		String vertexSource;
 		String source;
 		try {

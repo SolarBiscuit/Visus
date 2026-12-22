@@ -225,6 +225,7 @@ public final class ShaderBuild {
         }
         long nanos = System.nanoTime() - linkStart;
         linkStart = 0L;
+        LoadPhases.linked(nanos);
         b.links++;
         b.linkNanos += nanos;
         if (nanos > b.slowestNanos) {

@@ -186,6 +186,12 @@ public class ShadowRenderTargets {
 		}
 	}
 
+	/** Visus 0.12.0 (V-66c): as {@code RenderTargets.destroyFramebuffer}. */
+	public void destroyFramebuffer(GlFramebuffer framebuffer) {
+		framebuffer.destroy();
+		ownedFramebuffers.remove(framebuffer);
+	}
+
 	public boolean isFullClearRequired() {
 		return fullClearRequired;
 	}

@@ -86,8 +86,12 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 	@Override
 	public void iris$beginWithoutExtending(VertexFormat.Mode drawMode, VertexFormat vertexFormat) {
 		iris$shouldNotExtend = true;
-		begin(drawMode, vertexFormat);
-		iris$shouldNotExtend = false;
+		// Visus 0.12.0 (V-65): begin() throws if the builder is already building.
+		try {
+			begin(drawMode, vertexFormat);
+		} finally {
+			iris$shouldNotExtend = false;
+		}
 	}
 
 	@Override

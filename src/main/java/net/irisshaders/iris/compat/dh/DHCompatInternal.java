@@ -48,11 +48,13 @@ public class DHCompatInternal {
 	public DHCompatInternal(IrisRenderingPipeline pipeline, boolean dhShadowEnabled) {
 		this.pipeline = pipeline;
 
-		if (pipeline == null || !DhApi.Delayed.configs.graphics().renderingEnabled().getValue()) {
+		// Visus 0.12.0 (V-60): DH may not have finished its setup; it reloads the pack when it has.
+		if (pipeline == null || DhApi.Delayed.configs == null || !DhApi.Delayed.configs.graphics().renderingEnabled().getValue()) {
 			return;
 		}
 
-		if (pipeline.getDHTerrainShader().isEmpty() && pipeline.getDHWaterShader().isEmpty()) {
+		// V-60: a pack with only a water program reached getDHTerrainShader().get() below.
+		if (pipeline.getDHTerrainShader().isEmpty()) {
 			Iris.logger.warn("No DH shader found in this pack.");
 			incompatible = true;
 			return;
@@ -66,9 +68,11 @@ public class DHCompatInternal {
 		ProgramSource terrain = pipeline.getDHTerrainShader().get();
 		solidProgram = IrisLodRenderProgram.createProgram(terrain.getName(), false, false, terrain, pipeline.getCustomUniforms(), pipeline);
 
-		ProgramSource generic = pipeline.getDHGenericShader().get();
-		genericShader = IrisGenericRenderProgram.createProgram(generic.getName() + "_g", false, false, generic, pipeline.getCustomUniforms(), pipeline);
-		dhGenericFramebuffer = pipeline.createDHFramebuffer(generic, false);
+		if (pipeline.getDHGenericShader().isPresent()) {
+			ProgramSource generic = pipeline.getDHGenericShader().get();
+			genericShader = IrisGenericRenderProgram.createProgram(generic.getName() + "_g", false, false, generic, pipeline.getCustomUniforms(), pipeline);
+			dhGenericFramebuffer = pipeline.createDHFramebuffer(generic, false);
+		}
 
 		if (pipeline.getDHWaterShader().isPresent()) {
 			ProgramSource water = pipeline.getDHWaterShader().get();
@@ -83,7 +87,8 @@ public class DHCompatInternal {
 				dhShadowFramebuffer = pipeline.createDHFramebufferShadow(shadow);
 				dhShadowFramebufferWrapper = new DhFrameBufferWrapper(dhShadowFramebuffer);
 			}
-			shouldOverrideShadow = true;
+			// V-60: without shadow targets there is no framebuffer to bind.
+			shouldOverrideShadow = dhShadowFramebuffer != null;
 		} else {
 			shouldOverrideShadow = false;
 		}
@@ -157,7 +162,16 @@ public class DHCompatInternal {
 		return incompatible;
 	}
 
+	/** Visus 0.12.0 (V-60): DH made new textures; the new one can have the old id, so compare ids no longer. */
+	public void visus$onTexturesRecreated() {
+		storedDepthTex = -1;
+		translucentDepthDirty = true;
+	}
+
 	public void reconnectDHTextures(int depthTex) {
+		if (!shouldOverride) {
+			return; // nothing is attached, and the depth copy would never be freed
+		}
 		if (((Blaze3dRenderTargetExt) Minecraft.getInstance().getMainRenderTarget()).iris$getDepthBufferVersion() != cachedVersion) {
 			cachedVersion = ((Blaze3dRenderTargetExt) Minecraft.getInstance().getMainRenderTarget()).iris$getDepthBufferVersion();
 			createDepthTex(Minecraft.getInstance().getMainRenderTarget().width, Minecraft.getInstance().getMainRenderTarget().height);
@@ -207,6 +221,7 @@ public class DHCompatInternal {
 		shouldOverride = false;
 		dhTerrainFramebuffer = null;
 		dhWaterFramebuffer = null;
+		dhGenericFramebuffer = null;
 		dhShadowFramebuffer = null;
 		storedDepthTex = -1;
 		translucentDepthDirty = true;
@@ -228,6 +243,7 @@ public class DHCompatInternal {
 	}
 
 	public void setModelPos(DhApiVec3f modelPos) {
+		if (solidProgram == null) return;
 		solidProgram.bind();
 		solidProgram.setModelPos(modelPos);
 		translucentProgram.bind();
@@ -271,6 +287,7 @@ public class DHCompatInternal {
 	}
 
 	public void copyTranslucents(int width, int height) {
+		if (depthTexNoTranslucent == null || dhTerrainFramebuffer == null || width <= 0 || height <= 0) return;
 		if (translucentDepthDirty) {
 			translucentDepthDirty = false;
 			RenderSystem.bindTexture(depthTexNoTranslucent.getTextureId());

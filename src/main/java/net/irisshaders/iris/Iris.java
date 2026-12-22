@@ -369,7 +369,9 @@ public class Iris {
 			dev.visus.api.impl.bridge.BridgeHooks.applyOptionOverrides(changedConfigs);
 
 		try {
+			long visus$start = System.nanoTime();
 			currentPack = new ShaderPack(shaderPackPath, modOptions.effective(), StandardMacros.createStandardEnvironmentDefines());
+			logger.info("[load] pack read {} ms", (System.nanoTime() - visus$start) / 1_000_000);
 			transformCacheInUse = true;
 
 			MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();

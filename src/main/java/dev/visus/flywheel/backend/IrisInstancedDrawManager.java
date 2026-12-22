@@ -9,11 +9,9 @@ import dev.engine_room.flywheel.api.material.Material;
 import dev.engine_room.flywheel.api.material.Transparency;
 import dev.engine_room.flywheel.backend.Samplers;
 import dev.engine_room.flywheel.backend.compile.ContextShader;
-import dev.engine_room.flywheel.backend.compile.InstancingPrograms;
 import dev.engine_room.flywheel.backend.compile.PipelineCompiler;
 import dev.engine_room.flywheel.backend.engine.*;
 import dev.engine_room.flywheel.backend.engine.embed.EnvironmentStorage;
-import dev.engine_room.flywheel.backend.engine.indirect.OitFramebuffer;
 import dev.engine_room.flywheel.backend.engine.instancing.InstancedDraw;
 import dev.engine_room.flywheel.backend.engine.instancing.InstancedInstancer;
 import dev.engine_room.flywheel.backend.engine.instancing.InstancedLight;
@@ -28,7 +26,9 @@ import dev.visus.flywheel.flywheel.RenderLayerEventStateManager;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>> {
     private static final Comparator<InstancedDraw> DRAW_COMPARATOR = Comparator.comparing(InstancedDraw::bias)
@@ -50,7 +50,8 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
     private final TextureBuffer instanceTexture;
     private final InstancedLight light;
 
-    private final OitFramebuffer oitFramebuffer;
+    /** Order-independent material to its translucent stand-in; filled when the draws are sorted. */
+    private final Map<Material, Material> oitStates = new IdentityHashMap<>();
 
     public IrisInstancedDrawManager(IrisInstancingPrograms programs) {
         programs.acquire();
@@ -62,8 +63,6 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
         light = new InstancedLight();
 
         meshPool.bind(vao);
-
-        oitFramebuffer = new OitFramebuffer(programs.oitPrograms());
     }
 
     @Override
@@ -89,11 +88,13 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
 
             draws.clear();
             oitDraws.clear();
+            oitStates.clear();
 
             for (var draw : allDraws) {
                 if (draw.material()
                         .transparency() == Transparency.ORDER_INDEPENDENT) {
                     oitDraws.add(draw);
+                    oitStates.computeIfAbsent(draw.material(), IrisInstancedDrawManager::asTranslucent);
                 } else {
                     draws.add(draw);
                 }
@@ -115,36 +116,18 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
         TextureBinder.bindLightAndOverlay();
         light.bind();
 
-        submitDraws();
+        submitDraws(draws);
 
-        if (!oitDraws.isEmpty()) {
-            oitFramebuffer.prepare();
-
-            oitFramebuffer.depthRange();
-
-            submitOitDraws(PipelineCompiler.OitMode.DEPTH_RANGE);
-
-            oitFramebuffer.renderTransmittance();
-
-            submitOitDraws(PipelineCompiler.OitMode.GENERATE_COEFFICIENTS);
-
-            oitFramebuffer.renderDepthFromTransmittance();
-
-            // Need to bind this again because we just drew a full screen quad for OIT.
-            vao.bindForDraw();
-
-            oitFramebuffer.accumulate();
-
-            submitOitDraws(PipelineCompiler.OitMode.EVALUATE);
-
-            oitFramebuffer.composite();
-        }
+        // Visus 0.12.0 (V-46): order-independent materials are drawn once, after the others, as translucent ones. The
+        // pack's fragment shader is used unpatched (IrisProgramLinker.PATCH_FRAG), so it never wrote the OIT depth
+        // range and coefficients: three passes ran and the composite read data nobody had written.
+        submitDraws(oitDraws);
 
         MaterialRenderState.reset();
         TextureBinder.resetLightAndOverlay();
     }
 
-    private void submitDraws() {
+    private void submitDraws(List<InstancedDraw> draws) {
         var isShadow = RenderLayerEventStateManager.isRenderingShadow();
         for (var drawCall : draws) {
             var material = drawCall.material();
@@ -164,7 +147,8 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
             program.setUInt("_flw_vertexOffset", drawCall.mesh()
                     .baseVertex());
 
-            MaterialRenderState.setup(material);
+            var oitState = oitStates.get(material); // null for every material that is not order-independent
+            MaterialRenderState.setup(oitState != null ? oitState : material);
 
             Samplers.INSTANCE_BUFFER.makeActive();
 
@@ -173,34 +157,11 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
         }
     }
 
-    private void submitOitDraws(PipelineCompiler.OitMode mode) {
-        var isShadow = RenderLayerEventStateManager.isRenderingShadow();
-        for (var drawCall : oitDraws) {
-            var material = drawCall.material();
-            var groupKey = drawCall.groupKey;
-            var environment = groupKey.environment();
-
-            var program = programs.get(groupKey.instanceType(), environment.contextShader(), material, mode, isShadow);
-            if (program == null) {
-                // Visus: as submitDraws does; a pack program that failed to build no longer crashes the frame.
-                continue;
-            }
-            program.bind();
-
-            environment.setupDraw(program);
-
-            uploadMaterialUniform(program, material);
-
-            program.setUInt("_flw_vertexOffset", drawCall.mesh()
-                    .baseVertex());
-
-            MaterialRenderState.setupOit(material);
-
-            Samplers.INSTANCE_BUFFER.makeActive();
-
-            drawCall.render(instanceTexture);
-            program.clear();
-        }
+    /** The material whose blend state an order-independent one is drawn with: MaterialRenderState.setup has no case for it. */
+    static Material asTranslucent(Material material) {
+        return SimpleMaterial.builderOf(material)
+                .transparency(Transparency.TRANSLUCENT)
+                .build();
     }
 
     @Override
@@ -219,8 +180,6 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
         vao.delete();
 
         light.delete();
-
-        oitFramebuffer.delete();
 
         super.delete();
     }
@@ -290,6 +249,10 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
                     for (InstancedDraw draw : instancer.draws()) {
                         CommonCrumbling.applyCrumblingProperties(crumblingMaterial, draw.material());
                         var program = programs.get(shader.instanceType(), ContextShader.CRUMBLING, crumblingMaterial, PipelineCompiler.OitMode.OFF, isShadow);
+                        if (program == null) {
+                            // Visus 0.12.0 (V-46): as submitDraws does; a program that failed to build crashed the frame here.
+                            continue;
+                        }
                         program.bind();
                         program.setInt("_flw_baseInstance", index);
                         uploadMaterialUniform(program, crumblingMaterial);
@@ -311,7 +274,9 @@ public class IrisInstancedDrawManager extends DrawManager<InstancedInstancer<?>>
 
     @Override
     public void triggerFallback() {
-        InstancingPrograms.kill();
+        // Visus 0.12.0 (V-46): this backend's own programs. Killing Flywheel's left this one selected (allLoaded() stayed
+        // true), so the fallback rebuilt the same broken engine, and Flywheel's backend had nothing to fall back to.
+        IrisInstancingPrograms.kill();
         Minecraft.getInstance().levelRenderer.allChanged();
     }
 

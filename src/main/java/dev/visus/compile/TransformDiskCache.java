@@ -18,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
@@ -44,8 +43,8 @@ import java.util.zip.InflaterInputStream;
  *
  * <p><b>Key.</b> SHA-256 over the cache format, the build ({@code buildId}: Visus and glsl-transformer versions), the
  * parameters in canonical form ({@link #parametersKey}) and every stage's source, each length-prefixed. The in-memory
- * cache in {@code TransformPatcher} still answers first. Results that depend on the bridge API's vertex snippets are
- * never stored: callers skip the disk cache while any bridge registration exists.
+ * cache in {@code TransformPatcher} still answers first. What the bridge API adds to terrain programs is part of their
+ * parameters, as a hash that does not depend on the order mods registered in.
  *
  * <p><b>Files.</b> {@code <dir>/<2 hex>/<64 hex>.t1}: magic, format, CRC32 of the payload, then the payload Deflate
  * compressed (JDK only). Writes go to a temporary file in the same folder and are moved into place atomically, or
@@ -59,6 +58,8 @@ import java.util.zip.InflaterInputStream;
 public final class TransformDiskCache {
 	private static final int MAGIC = 0x56543101; // "VT1\1"
 	private static final int FORMAT = 1;
+	/** No real entry comes near this (the largest is under 1 MB); a bigger file is damaged and is not read. */
+	static final long MAX_FILE_BYTES = 16L << 20;
 
 	private final Path dir;
 	private final String buildId;
@@ -66,7 +67,8 @@ public final class TransformDiskCache {
 	private final ExecutorService io;
 	private volatile boolean enabled = true;
 	private final java.util.concurrent.atomic.AtomicBoolean selfCheckPending = new java.util.concurrent.atomic.AtomicBoolean(true);
-	private volatile boolean pruned;
+	// Cache thread only: bytes written since the last prune, starting high so the first write of a session prunes.
+	private long unpruned = Long.MAX_VALUE;
 
 	public TransformDiskCache(Path dir, String buildId, long maxBytes) {
 		this.dir = dir;
@@ -108,7 +110,7 @@ public final class TransformDiskCache {
 	public static String parametersKey(Parameters p) {
 		StringBuilder sb = new StringBuilder(256);
 		sb.append(p.getClass().getSimpleName()).append('|').append(p.patch)
-			.append("|ao=").append(p.visus$separateAo()).append("|debug=").append(p.visus$debugOptions())
+			.append("|debug=").append(p.visus$debugOptions())
 			.append("|stage=").append(p.getTextureStage()).append("|alpha=").append(p.getAlphaTest())
 			.append(p.getAlphaTest() == net.irisshaders.iris.gl.blending.AlphaTests.VERTEX_ALPHA ? "|vertexAlpha" : "");
 		if (p instanceof GeometryInfoParameters g) {
@@ -119,7 +121,8 @@ public final class TransformDiskCache {
 				.append("|lines=").append(v.isLines());
 		}
 		if (p instanceof SodiumParameters s) {
-			sb.append("|inputs=").append(inputs(s.inputs)).append("|salpha=").append(s.alpha);
+			sb.append("|inputs=").append(inputs(s.inputs)).append("|salpha=").append(s.alpha)
+				.append("|ao=").append(s.visus$separateAo()).append("|bridge=").append(s.visus$bridgeGlsl());
 		}
 		List<String> textures = new ArrayList<>();
 		p.getTextureMap().forEach((k, v) -> textures.add(k.first() + "/" + k.second() + "/" + k.third() + "=" + v));
@@ -190,11 +193,16 @@ public final class TransformDiskCache {
 		Path file = file(key);
 		byte[] raw;
 		try {
+			// Visus 0.12.0: a damaged entry could be any size, and it was read whole on the render thread.
+			long size = Files.size(file);
+			if (size > MAX_FILE_BYTES) {
+				Visus.LOGGER.warn("[cache] Dropping an oversized transform cache file {} ({} bytes)", file.getFileName(), size);
+				Files.deleteIfExists(file);
+				return null;
+			}
 			raw = Files.readAllBytes(file);
-		} catch (NoSuchFileException e) {
-			return null;
 		} catch (IOException e) {
-			return null;
+			return null; // no entry (NoSuchFileException), or one that cannot be read
 		}
 		try {
 			Map<PatchShaderType, String> result = decode(raw);
@@ -225,21 +233,24 @@ public final class TransformDiskCache {
 		copy.putAll(result);
 		io.execute(() -> {
 			try {
-				writeNow(key, copy);
+				unpruned = Math.min(unpruned, Long.MAX_VALUE - MAX_FILE_BYTES) + writeNow(key, copy);
 			} catch (IOException | RuntimeException e) {
 				Visus.LOGGER.warn("[cache] Could not write a transform cache file: {}", e.toString());
 			}
-			if (!pruned) {
-				pruned = true;
+			// Visus 0.12.0: again after every sixteenth of the limit. Once per session let a long one grow without end.
+			if (unpruned > maxBytes / 16) {
+				unpruned = 0;
 				pruneNow();
 			}
 		});
 	}
 
-	void writeNow(String key, Map<PatchShaderType, String> result) throws IOException {
+	/** Returns the bytes written. */
+	long writeNow(String key, Map<PatchShaderType, String> result) throws IOException {
 		Path file = file(key);
-		Files.createDirectories(file.getParent());
 		byte[] encoded = encode(result);
+		if (encoded.length > MAX_FILE_BYTES) return 0; // get() would drop it
+		Files.createDirectories(file.getParent());
 		Path tmp = Files.createTempFile(file.getParent(), key.substring(0, 8), ".tmp");
 		try {
 			Files.write(tmp, encoded);
@@ -251,6 +262,7 @@ public final class TransformDiskCache {
 		} finally {
 			Files.deleteIfExists(tmp);
 		}
+		return encoded.length;
 	}
 
 	static byte[] encode(Map<PatchShaderType, String> result) throws IOException {
@@ -332,24 +344,21 @@ public final class TransformDiskCache {
 		// Visus 0.9.4: a .tmp younger than an hour may be another game instance's write in progress (two instances can
 		// share the cache folder); only older ones are leftovers of a crash.
 		final long staleTmp = System.currentTimeMillis() - java.util.concurrent.TimeUnit.HOURS.toMillis(1);
-		try (DirectoryStream<Path> buckets = Files.newDirectoryStream(dir)) {
-			for (Path bucket : buckets) {
-				if (!Files.isDirectory(bucket)) continue;
-				try (DirectoryStream<Path> files = Files.newDirectoryStream(bucket, "*.{t1,tmp}")) {
-					for (Path f : files) {
-						long size = Files.size(f);
-						long time = Files.getLastModifiedTime(f).toMillis();
-						if (f.getFileName().toString().endsWith(".tmp") && time > staleTmp) continue;
-						entries.add(new Entry(f, size, time));
-						total += size;
-					}
+		// Visus 0.12.0: a file or folder that cannot be read (deleted by another instance, no permission) is skipped; it
+		// used to end the whole prune, so the cache stopped shrinking.
+		for (Path bucket : list(dir)) {
+			for (Path f : list(bucket)) {
+				String name = f.getFileName().toString();
+				if (!name.endsWith(".t1") && !name.endsWith(".tmp")) continue;
+				try {
+					long size = Files.size(f);
+					long time = Files.getLastModifiedTime(f).toMillis();
+					if (name.endsWith(".tmp") && time > staleTmp) continue;
+					entries.add(new Entry(f, size, time));
+					total += size;
+				} catch (IOException ignored) {
 				}
 			}
-		} catch (NoSuchFileException e) {
-			return;
-		} catch (IOException e) {
-			Visus.LOGGER.warn("[cache] Could not read the transform cache folder: {}", e.toString());
-			return;
 		}
 		if (total <= maxBytes) return;
 		entries.sort(Comparator.comparingLong(Entry::time));
@@ -369,18 +378,38 @@ public final class TransformDiskCache {
 	}
 
 	void clearNow() {
-		try (DirectoryStream<Path> buckets = Files.newDirectoryStream(dir)) {
-			for (Path bucket : buckets) {
-				if (!Files.isDirectory(bucket)) continue;
-				try (DirectoryStream<Path> files = Files.newDirectoryStream(bucket)) {
-					for (Path f : files) Files.deleteIfExists(f);
-				}
-				Files.deleteIfExists(bucket);
+		int kept = 0;
+		for (Path bucket : list(dir)) {
+			for (Path f : list(bucket)) {
+				if (!delete(f)) kept++;
 			}
-		} catch (NoSuchFileException ignored) {
-		} catch (IOException e) {
-			Visus.LOGGER.warn("[cache] Could not clear the transform cache: {}", e.toString());
+			delete(bucket);
 		}
+		if (kept > 0) {
+			Visus.LOGGER.warn("[cache] Could not delete {} transform cache files", kept);
+		}
+	}
+
+	private static boolean delete(Path path) {
+		try {
+			Files.deleteIfExists(path);
+			return true;
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/** What is in a folder; empty if it is not one, is gone, or cannot be read. */
+	private static List<Path> list(Path folder) {
+		List<Path> out = new ArrayList<>();
+		if (Files.isDirectory(folder)) {
+			try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+				entries.forEach(out::add);
+			} catch (IOException | java.nio.file.DirectoryIteratorException ignored) {
+				// keep what was listed so far
+			}
+		}
+		return out;
 	}
 
 	/** Waits for queued writes; for tests and shutdown. */

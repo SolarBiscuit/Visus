@@ -77,4 +77,14 @@ class SnippetGlslTest {
 			new BridgeRegistry.Ubo[]{FRAME}, name -> false).declarations();
 		assertEquals(FRAME.declaration(), d.get(0));
 	}
+
+	@Test
+	void ownersThatBecomeTheSameIdentifierGetDifferentFunctions() {
+		VertexSnippet waves = new VertexSnippet("waves", List.of(), "", 0, "");
+		List<String> d = SnippetGlsl.build(new BridgeRegistry.Snippet[]{entry("a-b", waves, Policy.OVERRIDE), entry("a_b", waves, Policy.OVERRIDE)},
+			new BridgeRegistry.Ubo[0], name -> false).declarations();
+		assertTrue(d.get(0).startsWith("void visus_snippet_a_b_waves()"), d.get(0));
+		assertTrue(d.get(1).startsWith("void visus_snippet_a_b_waves_2()"), d.get(1));
+		assertTrue(d.get(2).endsWith(" visus_snippet_a_b_waves(); visus_snippet_a_b_waves_2(); }"), d.get(2));
+	}
 }

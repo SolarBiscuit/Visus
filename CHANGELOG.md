@@ -5,6 +5,82 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.12.0 (2026-12-21) "Fast load 2"
+Two parts: faster pack loading, and the small fixes from the audit of 0.11.0.
+
+### Part 2: faster loading
+- **The disk cache works next to mods that add to shaders** (V-29). Gale, Lumis, Torrente and AtmospheraLib each turned it off
+  by registering with the Visus API, so every launch transformed the whole pack again. What such mods add to the shaders is
+  now part of the cache key, whatever order they load in.
+- **Less work per load:**
+  - A pack's files are preprocessed on several threads.
+  - The overworld's programs are no longer read and preprocessed twice.
+  - The shader parser is loaded in the background while the game starts, not during the first load.
+  - The first reload after joining a world finds its programs in the cache; one setting of the pack loaded before was in
+    every key.
+- **Disk cache:** oversized or unreadable files are skipped, and old entries are removed more than once a session.
+- **New log line `[load]`:** how long each phase of a pack load took.
+- **Fixes:**
+  - Translucent entities no longer vanish for a frame when something else draws entities at the wrong moment, and their
+    buffers no longer grow (V-70).
+  - Compute passes with indirect dispatch wait for the arguments an earlier pass wrote (V-71).
+  - A window or shadow size change no longer builds the shadow clear passes twice without freeing the first (V-66).
+  - The screen-sized colour-space texture exists only when a colour space other than sRGB is chosen (V-72).
+  - PBR: normal and specular textures are resized by STB instead of in Java (edges may differ by a shade); textures are
+    freed when loading one fails.
+  - Shader stages are freed when a later stage of the same terrain program does not compile.
+  - A custom texture path without a file extension, or with characters that are not allowed, no longer stops the pack.
+- **Removed:** a Flywheel mixin that did nothing (V-73).
+- **Measured:** not recorded yet.
+
+### Part 1: audit fixes
+The fixes for V-44…V-69. Tested in game on the Linux host on 2026-12-20; see "Measured".
+- **Flywheel with a shader pack:**
+  - Tangents are right again: since 0.9.2 every positive component was read as +1, which broke normal maps (V-44).
+  - Translucent (order-independent) models are drawn once instead of three times, with translucent blending (V-46).
+  - A program that failed to build no longer crashes the breaking overlay, and the fallback stops the right backend (V-46).
+  - The extended vertex attribute is bound as the integer the shader reads (V-69).
+- **Shader pack features:**
+  - Custom uniforms: `==` and `!=` work on vectors, `if` with several conditions takes vectors (V-47), and `smooth()`
+    recovers from NaN (V-54). Setup computes receive them (V-67).
+  - Programs a pack does not provide get the right text, lightmap and intensity flags (V-48) and fog (V-49).
+  - The translucent hand uses its own projection (V-50); the off-hand light comes from the off-hand item (V-57).
+  - shadowcomp computes cover the whole shadow map (V-52).
+  - Block entities cast shadows in packs that limit entity shadows but not the shadow distance (V-51).
+  - An item or entity drawn inside another one no longer clears the outer one's id (V-68).
+  - `#version` in a comment is ignored (V-55); profiles may share a base, and packs whose files share many includes no
+    longer take exponential time to check (V-59).
+  - Custom textures must be inside the pack, and a bad `.mcmeta` no longer stops the pack (V-68).
+- **GL state:** blend functions after per-buffer overrides (V-61), 2D bindings after 3D binds (V-63), units reserved through
+  the API (V-64), depth writes after the final pass (V-67), screen-sized buffers at 0×0 or above 2 GB (V-53). Three matrices
+  are uploaded once per draw instead of twice (V-62).
+- **Recovery:** a frame or shadow pass ended by an exception no longer breaks every later frame (V-51, V-65).
+- **Distant Horizons** (V-60): guards for packs without a terrain or generic program, culling turned back on, depth
+  re-attached after a resize. DH is not in the test instances, so this was never run.
+- **Smaller fixes:** settings import and export run on the render thread, and a failed read no longer exports an empty file;
+  the shader pack screen closes its file watcher (V-66); the API's texture units respect the driver's limit, and two mods
+  with similar ids no longer break the snippet program; the item id cache holds 65,536 items.
+- **Tests:** the upstream Iris tests for the parser, options, languages, id maps and preprocessor run again. CI tests on
+  JDK 17, 21 and 25. The test harness now fails a release run on GL debug messages, leaked locks, a null pipeline or API
+  errors; it only counted them before.
+- **Measured** (Linux host, RTX 2080 Ti, driver 595.80, 2560×1296):
+  - T0: 327 tests pass on JDK 17, 21 and 25; determinism manifests identical. abiCheck and mixinTargetCheck pass.
+  - With 21 of the fixes reverted, 24 tests fail, and the include-graph test fails against the 0.11.0 file. Fixes that need
+    the game to load have no unit test: V-45, V-48, V-50, V-52, V-56 to V-58, V-60 to V-62 and V-64 to V-67.
+  - T1 offline against 0.11.0 on 5 packs: only the fallback fog line differs (4 Glimmer programs). glslang: 430 programs,
+    0 failed.
+  - T1 in game, Glimmer against Oculus: identical, 476 files, Sodium terrain programs present.
+  - T5 `release` (new Oculus reference) and `storm`: PASS, 0 GL debug messages, 0 leaked locks; storm 48 pipelines for 48
+    reload keys, native memory outside the heap -5.9 MB, NMT Other -0.8 MB. T3: 30 pairs PASS; 5 shots marked "check" were
+    reviewed: far-terrain load timing (both directions, nest4#0 at 11.2 % as in 0.11.0), a waving banner, particles.
+  - T4 against 0.11.0, 3 pairs each: Photon PASS (p50 -0.6 %, p99 -6.1 % base; -0.5 % / -0.9 % overview). MakeUp: the
+    gate printed FAIL for overview p99 +3.9 %, but its 95 % interval is -5.4 to +13.9 %, the pairs point both ways and the
+    figure is under the ±5–6 % noise floor: no result. Base p50 -7.3 % (one outlier pair). A 4-pair rerun is open.
+
+- **Correction to the T4 figures of 0.9.9, 0.10.0 and 0.11.0:** the scripted timeline of the T5 test was still in the test world
+  and played during these runs. Both sides had it, so the comparisons are like for like, but the camera was not on the scenes
+  they name for all of the time. The harness now removes the script and rejects a timed run in which it played.
+
 ## 0.11.0 (2026-12-19) "Zero-alloc frame, rest"
 Planned as 0.10.1; over 500 lines with its tests, so it is 0.11.0 and the later planned releases move up by one.
 - **The last six allocation sites on the render thread are gone.** Same order, blend state, culling and programs:

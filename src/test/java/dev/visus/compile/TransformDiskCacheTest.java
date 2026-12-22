@@ -120,10 +120,10 @@ class TransformDiskCacheTest {
 	@Test
 	void parametersKeyCoversEveryField() {
 		Map<Class<?>, Set<String>> covered = Map.of(
-			Parameters.class, Set.of("patch", "textureMap", "separateAo", "debugOptions", "bridgeVersion", "type"),
+			Parameters.class, Set.of("patch", "textureMap", "debugOptions", "type"),
 			GeometryInfoParameters.class, Set.of("hasGeometry", "hasTesselation"),
 			VanillaParameters.class, Set.of("alpha", "inputs", "hasChunkOffset", "isLines"),
-			SodiumParameters.class, Set.of("inputs", "alpha"),
+			SodiumParameters.class, Set.of("inputs", "alpha", "bridgeGlsl", "separateAo"),
 			TextureStageParameters.class, Set.of("stage"),
 			ComputeParameters.class, Set.of(),
 			DHParameters.class, Set.of());
@@ -133,9 +133,125 @@ class TransformDiskCacheTest {
 				.map(Field::getName)
 				.collect(Collectors.toCollection(TreeSet::new));
 			assertEquals(new TreeSet<>(e.getValue()), fields, e.getKey().getSimpleName()
-				+ " changed: update TransformDiskCache.parametersKey (type is set by the transform; bridgeVersion is"
-				+ " handled by skipping the disk cache while bridge registrations exist)");
+				+ " changed: update TransformDiskCache.parametersKey (type is set by the transform)");
 		}
+	}
+
+	/** 0.12.0: the flag is set halfway through a pack load, so in any other key it is the previous pack's value. */
+	@Test
+	void onlyTerrainKeysHoldTheSeparateAoFlag() {
+		var textures = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<net.irisshaders.iris.helpers.Tri<String,
+			net.irisshaders.iris.gl.texture.TextureType, net.irisshaders.iris.shaderpack.texture.TextureStage>, String>();
+		var settings = net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings.INSTANCE;
+		boolean before = settings.shouldUseSeparateAo();
+		try {
+			java.util.List<Parameters> composite = new java.util.ArrayList<>(), terrain = new java.util.ArrayList<>();
+			for (boolean ao : new boolean[] {false, true}) {
+				settings.setUseSeparateAo(ao);
+				composite.add(new TextureStageParameters(net.irisshaders.iris.pipeline.transform.Patch.COMPOSITE,
+					net.irisshaders.iris.shaderpack.texture.TextureStage.COMPOSITE_AND_FINAL, textures));
+				terrain.add(new SodiumParameters(net.irisshaders.iris.pipeline.transform.Patch.SODIUM, textures,
+					net.irisshaders.iris.gl.blending.AlphaTest.ALWAYS, null));
+			}
+			assertEquals(composite.get(0), composite.get(1));
+			assertEquals(TransformDiskCache.parametersKey(composite.get(0)), TransformDiskCache.parametersKey(composite.get(1)));
+			assertNotEquals(terrain.get(0), terrain.get(1));
+			assertNotEquals(TransformDiskCache.parametersKey(terrain.get(0)), TransformDiskCache.parametersKey(terrain.get(1)));
+		} finally {
+			settings.setUseSeparateAo(before);
+		}
+	}
+
+	@Test
+	void onlyTerrainKeysHoldWhatModsAddToTheGlsl() { // V-29: a registration used to turn the whole disk cache off
+		var textures = new it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap<net.irisshaders.iris.helpers.Tri<String,
+			net.irisshaders.iris.gl.texture.TextureType, net.irisshaders.iris.shaderpack.texture.TextureStage>, String>();
+		String bridge = "|bridge=" + dev.visus.api.impl.bridge.BridgeHooks.glslFingerprint();
+		assertTrue(TransformDiskCache.parametersKey(new SodiumParameters(net.irisshaders.iris.pipeline.transform.Patch.SODIUM,
+			textures, net.irisshaders.iris.gl.blending.AlphaTest.ALWAYS, null)).contains(bridge));
+		assertFalse(TransformDiskCache.parametersKey(new DHParameters(net.irisshaders.iris.pipeline.transform.Patch.DH_TERRAIN,
+			textures)).contains("bridge"));
+	}
+
+	@Test
+	void anOversizedFileIsDroppedWithoutReadingIt() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1L << 30);
+		String key = cache.key("p", program("x"));
+		cache.writeNow(key, program("x"));
+		try (var file = new java.io.RandomAccessFile(cache.file(key).toFile(), "rw")) {
+			file.setLength(TransformDiskCache.MAX_FILE_BYTES + 1); // valid content, then padding: only the size tells
+		}
+		assertNull(cache.get(key));
+		assertFalse(Files.exists(cache.file(key)));
+	}
+
+	@Test
+	void aLongSessionPrunesMoreThanOnce() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 4096);
+		java.util.Random random = new java.util.Random(12);
+		for (int i = 0; i < 60; i++) {
+			StringBuilder noise = new StringBuilder("//");
+			for (int c = 0; c < 400; c++) noise.append((char) ('!' + random.nextInt(90)));
+			cache.put(cache.key("p", program("" + i)), program(noise.toString()));
+		}
+		cache.flush(10_000);
+		long total = 0;
+		try (var files = Files.walk(dir)) {
+			for (Path f : files.filter(Files::isRegularFile).toList()) total += Files.size(f);
+		}
+		assertTrue(total <= 4096 + 4096 / 16 + 1024, "60 entries left " + total + " bytes");
+	}
+
+	@Test
+	void oneEntryThatCannotBeDeletedDoesNotStopAPruneOrAClear() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1);
+		// A folder with something in it, named like an entry: no platform deletes it as a file. Oldest, so it is tried first.
+		Path stuck = Files.createDirectories(dir.resolve("00").resolve("0".repeat(64) + ".t1"));
+		Files.writeString(stuck.resolve("inside"), "x");
+		Files.setLastModifiedTime(stuck, FileTime.fromMillis(1000));
+		String key = cache.key("p", program("x"));
+		cache.writeNow(key, program("x"));
+		cache.pruneNow();
+		assertFalse(Files.exists(cache.file(key)), "prune went on after the stuck entry");
+		cache.writeNow(key, program("x"));
+		cache.clearNow();
+		assertFalse(Files.exists(cache.file(key)), "clear went on after the stuck entry");
+		assertTrue(Files.exists(stuck.resolve("inside")));
+	}
+
+	@Test
+	void twoGamesCanShareTheFolder() throws Exception {
+		TransformDiskCache a = new TransformDiskCache(dir, "b", 6000), b = new TransformDiskCache(dir, "b", 6000);
+		java.util.concurrent.atomic.AtomicReference<String> wrong = new java.util.concurrent.atomic.AtomicReference<>();
+		Thread[] games = new Thread[2];
+		for (int g = 0; g < 2; g++) {
+			TransformDiskCache cache = g == 0 ? a : b;
+			games[g] = new Thread(() -> {
+				for (int i = 0; i < 400; i++) {
+					String text = "program " + i % 25;
+					String key = cache.key("p", program(text));
+					Map<PatchShaderType, String> hit = cache.get(key);
+					if (hit == null) cache.put(key, program(text));
+					else if (!hit.equals(program(text))) wrong.set(text);
+					if (i % 100 == 99) cache.clear();
+				}
+				cache.flush(10_000);
+			});
+			games[g].start();
+		}
+		for (Thread game : games) game.join(30_000);
+		assertNull(wrong.get(), "a game read another program's text");
+		assertTrue(a.enabled() && b.enabled());
+	}
+
+	@Test
+	void theBuildIdFollowsTheJarsContentNotItsTime() throws Exception {
+		Path jar = Files.writeString(dir.resolve("visus.jar"), "one");
+		String first = TransformCaches.contentHash(jar);
+		Files.setLastModifiedTime(jar, FileTime.fromMillis(1_000_000L));
+		assertEquals(first, TransformCaches.contentHash(jar), "the same jar, copied again");
+		Files.writeString(jar, "two");
+		assertNotEquals(first, TransformCaches.contentHash(jar), "same size, other content");
 	}
 
 	@Test

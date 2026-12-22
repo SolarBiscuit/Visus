@@ -181,9 +181,12 @@ final class CompileContexts {
             queue.add(STOP);
         }
         List<Long> released = new ArrayList<>(windows.size());
+        // Visus 0.12.0: one 2 s limit for all of them; it was 2 s each, so eight stuck workers held the exit for 16 s.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
         for (int i = 0; i < workers.size(); i++) {
             try {
-                workers.get(i).join(TimeUnit.SECONDS.toMillis(2));
+                // join(0) would wait without a limit
+                workers.get(i).join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;

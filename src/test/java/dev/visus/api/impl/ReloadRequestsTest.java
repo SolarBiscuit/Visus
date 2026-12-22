@@ -61,4 +61,19 @@ class ReloadRequestsTest {
 		runFrameBoundary();
 		assertEquals(List.of("reload", "reload"), events, "a listener's request is honoured once, not lost or looped");
 	}
+
+	@Test
+	void aRequestThatCouldNotBeScheduledDoesNotBlockLaterOnes() {
+		boolean[] refuse = {true};
+		ReloadRequests reloads = new ReloadRequests(task -> {
+			if (refuse[0]) throw new java.util.concurrent.RejectedExecutionException("shutting down");
+			betweenFrames.add(task);
+		}, () -> events.add("reload"));
+		org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.RejectedExecutionException.class, () -> reloads.request("first"));
+		assertFalse(reloads.isPending());
+		refuse[0] = false;
+		assertTrue(reloads.request("second"));
+		runFrameBoundary();
+		assertEquals(List.of("reload"), events);
+	}
 }

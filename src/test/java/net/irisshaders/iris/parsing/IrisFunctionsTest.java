@@ -12,7 +12,9 @@ import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Custom-uniform expression functions (Visus 0.9.5 and 0.9.7): variadic min/max read every argument, the variadic if
@@ -53,6 +55,33 @@ class IrisFunctionsTest {
 		assertEquals(2.0f, eval(Type.Float, "if(1.0 > 2.0, 1.0, 2.0 > 1.0, 2.0, 3.0)").floatReturn);
 		assertEquals(3.0f, eval(Type.Float, "if(1.0 > 2.0, 1.0, 1.0 > 2.0, 2.0, 3.0)").floatReturn);
 		assertEquals(1.0f, eval(Type.Float, "if(2.0 > 1.0, 1.0, 1.0 > 2.0, 2.0, 3.0)").floatReturn);
+	}
+
+	@Test
+	void basicOperators() throws Exception {
+		// From upstream's IrisFunctionsTest (src/disabledTest). Its numbers used as booleans ("1 && 0") never resolved here.
+		assertEquals(2, eval(Type.Int, "1 + 1").intReturn);
+		assertFalse(eval(Type.Boolean, "1 > 0 && 0 > 1").booleanReturn);
+		assertTrue(eval(Type.Boolean, "if(1 > 0, 1 > 0, 0 > 1)").booleanReturn);
+	}
+
+	@Test
+	void vectorsCompareToABoolean() throws Exception {
+		// Visus 0.12.0 (V-47): == and != on float vectors did not resolve.
+		assertTrue(eval(Type.Boolean, "vec2(1.0, 2.0) == vec2(1.0, 2.0)").booleanReturn);
+		assertFalse(eval(Type.Boolean, "vec3(1.0, 2.0, 3.0) == vec3(1.0, 2.0, 4.0)").booleanReturn);
+		assertTrue(eval(Type.Boolean, "vec4(1.0, 2.0, 3.0, 4.0) != vec4(1.0, 2.0, 3.0, 5.0)").booleanReturn);
+		assertFalse(eval(Type.Boolean, "vec2(1.0, 2.0) != vec2(1.0, 2.0)").booleanReturn);
+		assertEquals(7.0f, eval(Type.Float, "if(vec2(1.0, 2.0) == vec2(1.0, 2.0), 7.0, 8.0)").floatReturn);
+	}
+
+	@Test
+	void variadicIfTakesVectors() throws Exception {
+		String source = "if(%s, vec2(1.0, 1.0), %s, vec2(2.0, 2.0), vec2(3.0, 3.0))";
+		assertEquals(new Vector2f(1, 1), eval(VectorType.VEC2, source.formatted("2.0 > 1.0", "2.0 > 1.0")).objectReturn);
+		assertEquals(new Vector2f(2, 2), eval(VectorType.VEC2, source.formatted("1.0 > 2.0", "2.0 > 1.0")).objectReturn);
+		assertEquals(new Vector2f(3, 3), eval(VectorType.VEC2, source.formatted("1.0 > 2.0", "1.0 > 2.0")).objectReturn);
+		assertEquals(new Vector2f(3, 3), eval(VectorType.VEC2, "if(1.0 > 2.0, vec2(1.0, 1.0), vec2(3.0, 3.0))").objectReturn);
 	}
 
 	@Test

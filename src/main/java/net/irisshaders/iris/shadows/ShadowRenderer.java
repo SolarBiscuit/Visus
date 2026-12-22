@@ -100,6 +100,7 @@ public class ShadowRenderer {
 	private final List<Entity> renderedEntitiesScratch = new ArrayList<>(32);
 	private PoseStack shadowModelView = new PoseStack();
 	private BoxCuller blockEntityCuller;
+	private double blockEntityCullerDistance;
 
 	public ShadowRenderer(ProgramSource shadow, PackDirectives directives,
 						  ShadowRenderTargets shadowRenderTargets, ShadowCompositeRenderer compositeRenderer, CustomUniforms customUniforms, boolean separateHardwareSamplers) {
@@ -358,15 +359,23 @@ public class ShadowRenderer {
 	}
 
 	/** Visus 0.9.4: puts the state renderShadows changes back after an exception in the pass. */
-	private void visus$abortShadowPass(LevelRendererAccessor levelRenderer, RenderBuffers playerBuffers) {
+	private void visus$abortShadowPass(LevelRendererAccessor levelRenderer, RenderBuffers playerBuffers, boolean smartCull, boolean cullingStateSaved) {
 		ACTIVE = false;
 		visibleBlockEntities = null;
 		dev.visus.flywheel.flywheel.RenderLayerEventStateManager.setRenderingShadow(false);
+		// Visus 0.12.0 (V-51): occlusion culling, the player's projection and the shadow batches were left as they were.
+		Minecraft.getInstance().smartCull = smartCull;
+		IrisRenderSystem.visus$restorePlayerProjectionIfReplaced();
+		if (playerBuffers != null) {
+			levelRenderer.setRenderBuffers(playerBuffers);
+		}
+		visibleBlockEntitiesScratch.clear();
+		renderedEntitiesScratch.clear();
 		try {
-			if (playerBuffers != null) {
-				levelRenderer.setRenderBuffers(playerBuffers);
+			if (renderBuffersExt != null) {
+				renderBuffersExt.visus$resetLevelRendering();
 			}
-			if (levelRenderer instanceof CullingDataCache) {
+			if (cullingStateSaved && levelRenderer instanceof CullingDataCache) {
 				((CullingDataCache) levelRenderer).restoreState();
 			}
 			RenderSystem.enableCull();
@@ -392,6 +401,8 @@ public class ShadowRenderer {
 		// viewport, and Flywheel's shadow flag. Before, every later frame ran as if still in the shadow pass.
 		RenderBuffers playerBuffers = null;
 		boolean completed = false;
+		final boolean wasChunkCullingEnabled = client.smartCull;
+		boolean cullingStateSaved = false;
 		try {
 
 			renderDistance = (int) ((halfPlaneLength * renderDistanceMultiplier) / 16);
@@ -422,6 +433,7 @@ public class ShadowRenderer {
 
 			if (levelRenderer instanceof CullingDataCache) {
 				((CullingDataCache) levelRenderer).saveState();
+				cullingStateSaved = true;
 			}
 
 			levelRenderer.getLevel().getProfiler().push("initialize frustum");
@@ -446,7 +458,6 @@ public class ShadowRenderer {
 			// as-is, however in the future it will be good to work on restoring it for a nice performance boost.
 			//
 			// TODO: Get chunk occlusion working with shadows
-			boolean wasChunkCullingEnabled = client.smartCull;
 			client.smartCull = false;
 
 			// Always schedule a terrain update
@@ -599,6 +610,7 @@ public class ShadowRenderer {
 
 			if (levelRenderer instanceof CullingDataCache) {
 				((CullingDataCache) levelRenderer).restoreState();
+				cullingStateSaved = false;
 			}
 
 			compositeRenderer.renderAll();
@@ -615,7 +627,7 @@ public class ShadowRenderer {
 			completed = true;
 		} finally {
 			if (!completed) {
-				visus$abortShadowPass(levelRenderer, playerBuffers);
+				visus$abortShadowPass(levelRenderer, playerBuffers, wasChunkCullingEnabled, cullingStateSaved);
 			}
 		}
 
@@ -629,12 +641,19 @@ public class ShadowRenderer {
 		int shadowBlockEntities = 0;
 		BoxCuller culler = null;
 		if (hasEntityFrustum) {
-			// Visus 0.10.0: the distance is fixed for the pack, so one culler serves every frame.
-			if (blockEntityCuller == null) {
-				blockEntityCuller = new BoxCuller(halfPlaneLength * (renderDistanceMultiplier * entityShadowDistanceMultiplier));
+			// Visus 0.10.0: one culler serves every frame. 0.12.0 (V-51): the same distance as the entity frustum; it can
+			// follow the user's shadow distance, so the culler is rebuilt when it changes.
+			double distance = ShadowCullDistance.blockEntities(halfPlaneLength, renderDistanceMultiplier * entityShadowDistanceMultiplier,
+				(packCullingState == ShadowCullState.DEFAULT && packHasVoxelization) || packCullingState == ShadowCullState.DISTANCE,
+				packCullingState == ShadowCullState.REVERSED, IrisVideoSettings.shadowDistance * 16);
+			if (distance != Double.POSITIVE_INFINITY) {
+				if (blockEntityCuller == null || blockEntityCullerDistance != distance) {
+					blockEntityCuller = new BoxCuller(distance);
+					blockEntityCullerDistance = distance;
+				}
+				culler = blockEntityCuller;
+				culler.setPosition(cameraX, cameraY, cameraZ);
 			}
-			culler = blockEntityCuller;
-			culler.setPosition(cameraX, cameraY, cameraZ);
 		}
 
 		List<BlockEntity> blockEntities = visibleBlockEntities;
@@ -645,7 +664,7 @@ public class ShadowRenderer {
 			}
 
 			BlockPos pos = entity.getBlockPos();
-			if (hasEntityFrustum) {
+			if (culler != null) {
 				if (culler.isCulled(pos.getX() - 1, pos.getY() - 1, pos.getZ() - 1, pos.getX() + 1, pos.getY() + 1, pos.getZ() + 1)) {
 					continue;
 				}

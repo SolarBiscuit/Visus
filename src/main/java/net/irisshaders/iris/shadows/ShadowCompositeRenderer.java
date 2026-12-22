@@ -37,7 +37,6 @@ import net.irisshaders.iris.targets.RenderTarget;
 import net.irisshaders.iris.uniforms.CommonUniforms;
 import net.irisshaders.iris.uniforms.FrameUpdateNotifier;
 import net.irisshaders.iris.uniforms.custom.CustomUniforms;
-import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
@@ -197,8 +196,9 @@ public class ShadowCompositeRenderer {
 					ranCompute = true;
 					computeProgram.use();
 					this.customUniforms.push(computeProgram);
-					com.mojang.blaze3d.pipeline.RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-					computeProgram.dispatch(main.width, main.height);
+					// Visus 0.12.0 (V-52): the shadow map's size, which relative work groups are meant to cover here. The window's
+					// size left part of a larger shadow map untouched.
+					computeProgram.dispatch(renderTargets.getResolution(), renderTargets.getResolution());
 				}
 			}
 

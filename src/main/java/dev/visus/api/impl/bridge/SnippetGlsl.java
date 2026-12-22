@@ -6,6 +6,7 @@ import dev.visus.api.bridge.VertexSnippet;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -49,7 +50,7 @@ public final class SnippetGlsl {
 			return NONE;
 		}
 
-		// Visus 0.9.7: every registered block, in registration order. Only the snippet owners' blocks were declared,
+		// Visus 0.9.7: every registered block, in the registry's order. Only the snippet owners' blocks were declared,
 		// so a snippet reading another mod's block (Gale, Lumis or Torrente reading AtmospheraLib's AtmosFrame) did not
 		// compile. An unused block costs nothing in the linked program.
 		List<String> declarations = new ArrayList<>();
@@ -58,10 +59,15 @@ public final class SnippetGlsl {
 		}
 
 		StringBuilder dispatch = new StringBuilder("void visus_vertex_snippets() { uint visus_mesh = (a_PosId.w >> 3u) & 31u;");
+		Set<String> functions = new HashSet<>();
 		for (BridgeRegistry.Snippet entry : active) {
 			VertexSnippet snippet = entry.snippet();
 			declarations.addAll(snippet.declarations());
-			String function = functionName(entry.owner(), snippet.id());
+			// Visus 0.12.0: owners that differ only in characters GLSL does not allow ("a-b", "a_b") gave the same name, and the
+			// program did not compile. The later one gets a number.
+			String name = functionName(entry.owner(), snippet.id());
+			String function = name;
+			for (int n = 2; !functions.add(function); n++) function = name + "_" + n;
 			declarations.add("void " + function + "() { " + snippet.body() + " }");
 			if (snippet.meshMask() == 0) {
 				dispatch.append(' ').append(function).append("();");

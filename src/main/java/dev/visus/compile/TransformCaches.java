@@ -18,6 +18,8 @@ public final class TransformCaches {
 	private static volatile TransformDiskCache disk;
 	private static final AtomicInteger HITS = new AtomicInteger();
 	private static final AtomicInteger TRANSFORMS = new AtomicInteger();
+	private static final AtomicInteger MEMORY_HITS = new AtomicInteger();
+	private static final AtomicInteger SELF_CHECK_MS = new AtomicInteger();
 
 	private TransformCaches() {
 	}
@@ -50,24 +52,50 @@ public final class TransformCaches {
 		return "visus " + visus + "; glsl-transformer 2.0.0-pre13; " + jarStamp();
 	}
 
-	/** The size and time of the Visus jar, so a rebuild without a version bump does not reuse old output. */
+	/**
+	 * A hash of the Visus jar, so a rebuild without a version bump does not reuse old output. Visus 0.12.0: its content,
+	 * not its size and time; a launcher that downloads or copies the same jar again no longer empties the cache.
+	 */
 	private static String jarStamp() {
 		// Visus 0.9.4: the mod file's own path first. Under FML the code source is a union: URI whose path is the
 		// jar's root folder, so its size and time did not change with a rebuild.
 		try {
 			Path file = net.minecraftforge.fml.ModList.get().getModFileById(Visus.MODID).getFile().getFilePath();
 			if (Files.isRegularFile(file)) {
-				return Files.size(file) + "@" + Files.getLastModifiedTime(file).toMillis();
+				return contentHash(file);
 			}
 		} catch (Exception | LinkageError ignored) {
 			// not under FML (tests, tools): the code source below
 		}
 		try {
 			Path jar = Path.of(TransformCaches.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-			return Files.size(jar) + "@" + Files.getLastModifiedTime(jar).toMillis();
+			return Files.isRegularFile(jar) ? contentHash(jar)
+				: Files.size(jar) + "@" + Files.getLastModifiedTime(jar).toMillis();
 		} catch (Exception | LinkageError e) {
 			return "no-jar-stamp";
 		}
+	}
+
+	/** SHA-256 of a file; about 15 ms for the 3 MB jar, once per session. */
+	static String contentHash(Path file) throws java.io.IOException {
+		try (java.io.InputStream in = Files.newInputStream(file)) {
+			java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
+			byte[] block = new byte[1 << 16];
+			for (int n; (n = in.read(block)) > 0; ) sha.update(block, 0, n);
+			return java.util.HexFormat.of().formatHex(sha.digest());
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is required of every JDK", e);
+		}
+	}
+
+	/** The once-per-session self-check; the first transform of a session also loads the transformer's classes. */
+	public static void selfCheckTook(long nanos) {
+		SELF_CHECK_MS.set((int) (nanos / 1_000_000));
+	}
+
+	/** A program found in TransformPatcher's in-memory cache. */
+	public static void countMemoryHit() {
+		MEMORY_HITS.incrementAndGet();
 	}
 
 	public static void countHit() {
@@ -82,7 +110,10 @@ public final class TransformCaches {
 	public static void logLoad() {
 		int hits = HITS.getAndSet(0);
 		int transforms = TRANSFORMS.getAndSet(0);
-		if (hits + transforms == 0) return;
-		Visus.LOGGER.info("[cache] Shader load: {} programs from the disk cache, {} transformed", hits, transforms);
+		int memory = MEMORY_HITS.getAndSet(0);
+		int selfCheck = SELF_CHECK_MS.getAndSet(0);
+		if (hits + transforms + memory == 0) return;
+		Visus.LOGGER.info("[cache] Shader load: {} programs from the disk cache, {} transformed, {} already in memory{}", hits, transforms, memory,
+			selfCheck > 0 ? "; self-check " + selfCheck + " ms" : "");
 	}
 }

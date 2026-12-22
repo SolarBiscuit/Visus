@@ -36,6 +36,16 @@ public class ShaderStorageBuffer {
 		IrisRenderSystem.bindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, index, id);
 	}
 
+	/**
+	 * Bytes of a screen-relative buffer (Visus 0.12.0, V-53). Computed in long: the int product overflowed for large
+	 * screens and elements. At least one element, because a minimised window is 0x0 and GL refuses a buffer of 0 bytes.
+	 */
+	static long relativeSize(int width, int height, ShaderStorageInfo info) {
+		long scaledWidth = Math.max(1, (int) (width * info.scaleX()));
+		long scaledHeight = Math.max(1, (int) (height * info.scaleY()));
+		return scaledWidth * scaledHeight * info.size();
+	}
+
 	public void resizeIfRelative(int width, int height) {
 		if (!info.relative()) return;
 
@@ -44,9 +54,7 @@ public class ShaderStorageBuffer {
 		GlStateManager._glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, newId);
 
 		// Calculation time
-		int newWidth = (int) (width * info.scaleX());
-		int newHeight = (int) (height * info.scaleY());
-		int finalSize = (newHeight * newWidth) * info.size();
+		long finalSize = relativeSize(width, height, info);
 		IrisRenderSystem.bufferStorage(GL43C.GL_SHADER_STORAGE_BUFFER, finalSize, 0);
 		IrisRenderSystem.clearBufferSubData(GL43C.GL_SHADER_STORAGE_BUFFER, GL43C.GL_R8, 0, finalSize, GL43C.GL_RED, GL43C.GL_BYTE, new int[]{0});
 		IrisRenderSystem.bindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, index, newId);

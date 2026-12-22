@@ -23,8 +23,10 @@ import java.util.function.Function;
  * <p>Render thread only, like the mixins that call it.
  */
 public final class RenderIds {
+	// Visus 0.12.0: large packs register more than 4096 items, and the cache then kept starting over.
+	private static final int MAX_ITEMS = 65536;
 	private static final Cache<EntityType<?>> ENTITY = new Cache<>(RenderIds::entityId);
-	private static final Cache<Item> ITEM = new Cache<>(RenderIds::itemId);
+	private static final Cache<Item> ITEM = new Cache<>(RenderIds::itemId, MAX_ITEMS);
 	private static final Cache<String> TRIM = new Cache<>(assetName -> new NamespacedId("minecraft", "trim_" + assetName));
 
 	private RenderIds() {
@@ -66,9 +68,15 @@ public final class RenderIds {
 		static final int MAX_ENTRIES = 4096;
 		private final Reference2IntOpenHashMap<K> ids = new Reference2IntOpenHashMap<>();
 		private final Function<K, NamespacedId> idOf;
+		private final int maxEntries;
 		private Object source;
 
 		Cache(Function<K, NamespacedId> idOf) {
+			this(idOf, MAX_ENTRIES);
+		}
+
+		Cache(Function<K, NamespacedId> idOf, int maxEntries) {
+			this.maxEntries = maxEntries;
 			this.idOf = idOf;
 			ids.defaultReturnValue(MISSING);
 		}
@@ -81,7 +89,7 @@ public final class RenderIds {
 			int id = ids.getInt(key);
 			if (id == MISSING && !ids.containsKey(key)) {
 				id = map.applyAsInt(idOf.apply(key));
-				if (ids.size() >= MAX_ENTRIES) {
+				if (ids.size() >= maxEntries) {
 					ids.clear();
 				}
 				ids.put(key, id);

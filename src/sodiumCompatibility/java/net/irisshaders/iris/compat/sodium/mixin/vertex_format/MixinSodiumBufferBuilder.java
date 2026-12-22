@@ -175,10 +175,15 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 				(short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem());
 		}
 
-		this.writtenAttributes |= ATTRIBUTE_MID_TEX_COORD_BIT;
-		this.writtenAttributes |= ATTRIBUTE_TANGENT_BIT;
+		// Visus 0.12.0 (V-45): only attributes the format has (they are filled in once the primitive is complete).
+		if (this.attributeOffsetMidTexCoord != ATTRIBUTE_NOT_PRESENT) {
+			this.writtenAttributes |= ATTRIBUTE_MID_TEX_COORD_BIT;
+		}
+		if (this.attributeOffsetTangent != ATTRIBUTE_NOT_PRESENT) {
+			this.writtenAttributes |= ATTRIBUTE_TANGENT_BIT;
+		}
 
-		if (ext.iris$isTerrain()) {
+		if (ext.iris$isTerrain() && this.attributeOffsetPosition != ATTRIBUTE_NOT_PRESENT) {
 			final long offset = MemoryUtil.memAddress(this.builder.sodium$getBuffer(), this.builder.sodium$getElementOffset() + this.attributeOffsetPosition);
 			float x = PositionAttribute.getX(offset);
 			float y = PositionAttribute.getY(offset);
@@ -202,6 +207,14 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 
 		ext.iris$resetVertexCount();
 
+		// Visus 0.12.0 (V-45): a missing attribute has offset -1, which wrote into the vertex before it.
+		if (attributeOffsetPosition == ATTRIBUTE_NOT_PRESENT || attributeOffsetTexture == ATTRIBUTE_NOT_PRESENT) {
+			return;
+		}
+		boolean hasMidTexCoord = attributeOffsetMidTexCoord != ATTRIBUTE_NOT_PRESENT;
+		boolean hasNormal = attributeOffsetNormal != ATTRIBUTE_NOT_PRESENT;
+		boolean hasTangent = attributeOffsetTangent != ATTRIBUTE_NOT_PRESENT;
+
 		int stride = ext.iris$format().getVertexSize();
 
 		long ptr = MemoryUtil.memAddress(builder.sodium$getBuffer(), this.builder.sodium$getElementOffset());
@@ -222,13 +235,17 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 			// NormalHelper.computeFaceNormalTri(normal, polygon);	// Removed to enable smooth shaded triangles. Mods rendering triangles with bad normals need to recalculate their normals manually or otherwise shading might be inconsistent.
 
 			for (int vertex = 0; vertex < vertexAmount; vertex++) {
-				int packedNormal = NormalAttribute.get(ptr + attributeOffsetNormal - (long) stride * vertex); // retrieve per-vertex normal
+				if (hasMidTexCoord) {
+					MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord - (long) stride * vertex, midU);
+					MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord + 4 - (long) stride * vertex, midV);
+				}
+				if (hasNormal && hasTangent) {
+					int packedNormal = NormalAttribute.get(ptr + attributeOffsetNormal - (long) stride * vertex); // retrieve per-vertex normal
 
-				int tangent = NormalHelper.computeTangentSmooth(NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal), polygon);
+					int tangent = NormalHelper.computeTangentSmooth(NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal), polygon);
 
-				MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord - (long) stride * vertex, midU);
-				MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord + 4 - (long) stride * vertex, midV);
-				MemoryUtil.memPutInt(ptr + attributeOffsetTangent - (long) stride * vertex, tangent);
+					MemoryUtil.memPutInt(ptr + attributeOffsetTangent - (long) stride * vertex, tangent);
+				}
 			}
 		} else {
 			NormalHelper.computeFaceNormal(normal, polygon);
@@ -236,10 +253,12 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 			int tangent = NormalHelper.computeTangent(normal.x, normal.y, normal.z, polygon);
 
 			for (int vertex = 0; vertex < vertexAmount; vertex++) {
-				MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord - (long) stride * vertex, midU);
-				MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord + 4 - (long) stride * vertex, midV);
-				MemoryUtil.memPutInt(ptr + attributeOffsetNormal - (long) stride * vertex, packedNormal);
-				MemoryUtil.memPutInt(ptr + attributeOffsetTangent - (long) stride * vertex, tangent);
+				if (hasMidTexCoord) {
+					MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord - (long) stride * vertex, midU);
+					MemoryUtil.memPutFloat(ptr + attributeOffsetMidTexCoord + 4 - (long) stride * vertex, midV);
+				}
+				if (hasNormal) MemoryUtil.memPutInt(ptr + attributeOffsetNormal - (long) stride * vertex, packedNormal);
+				if (hasTangent) MemoryUtil.memPutInt(ptr + attributeOffsetTangent - (long) stride * vertex, tangent);
 			}
 		}
 	}

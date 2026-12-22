@@ -41,16 +41,20 @@ public class TextureTracker {
 		}
 		if (unit == 0) {
 			lockBindCallback = true;
-			if (bindTextureListener != null) {
-				bindTextureListener.run();
+			// Visus 0.12.0 (V-65): an exception (a broken PBR texture) must not leave the callback off for good.
+			try {
+				if (bindTextureListener != null) {
+					bindTextureListener.run();
+				}
+				WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+				if (pipeline != null) {
+					pipeline.onSetShaderTexture(id);
+				}
+				// Reset texture state
+				IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), 0, id);
+			} finally {
+				lockBindCallback = false;
 			}
-			WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
-			if (pipeline != null) {
-				pipeline.onSetShaderTexture(id);
-			}
-			// Reset texture state
-			IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), 0, id);
-			lockBindCallback = false;
 		}
 	}
 

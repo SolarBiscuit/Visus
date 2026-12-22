@@ -125,6 +125,8 @@ public class PBRTextureManager {
 	}
 
 	public void onDeleteTexture(int id) {
+		// Visus 0.12.0 (V-66): the id can be reused for another PBR texture, which then needs its own setup.
+		parametersConfigured.remove(id);
 		PBRTextureHolder holder = holders.remove(id);
 		if (holder != null) {
 			closeHolder(holder);

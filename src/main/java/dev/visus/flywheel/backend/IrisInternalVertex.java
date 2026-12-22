@@ -4,6 +4,7 @@
 package dev.visus.flywheel.backend;
 
 import dev.engine_room.flywheel.api.layout.FloatRepr;
+import dev.engine_room.flywheel.api.layout.IntegerRepr;
 import dev.engine_room.flywheel.api.layout.Layout;
 import dev.engine_room.flywheel.api.layout.LayoutBuilder;
 import dev.engine_room.flywheel.backend.LayoutAttributes;
@@ -23,7 +24,8 @@ public class IrisInternalVertex {
 //            .vector("overlay", FloatRepr.SHORT, 2)
             .vector("light", FloatRepr.UNSIGNED_SHORT, 2) // 28
             .vector("normal", FloatRepr.NORMALIZED_BYTE, 4) // 32
-            .vector("extend", FloatRepr.FLOAT, 4) // 48
+            // Visus 0.12.0 (V-69): INT. The shader reads an ivec4; a float attribute pointer for it is undefined in GL.
+            .vector("extend", IntegerRepr.INT, 4) // 48
             .vector("mc_Entity", FloatRepr.SHORT, 2) // 52
             .build();
 

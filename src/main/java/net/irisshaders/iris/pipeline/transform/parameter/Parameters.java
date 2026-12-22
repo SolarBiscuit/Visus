@@ -9,28 +9,22 @@ import net.irisshaders.iris.config.IrisConfig;
 import net.irisshaders.iris.helpers.Tri;
 import net.irisshaders.iris.pipeline.transform.Patch;
 import net.irisshaders.iris.pipeline.transform.PatchShaderType;
-import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.texture.TextureStage;
 
 public abstract class Parameters implements JobParameters {
 	public final Patch patch;
 	private final Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap;
 	public PatchShaderType type; // may only be set by TransformPatcher
-	// Visus: the two global flags the transform reads, captured when the parameters are made (right before the cache
-	// lookup and the transform), so a result cached before either changed is not reused.
-	private final boolean separateAo;
+	// Visus: a global flag every transform reads, captured when the parameters are made (right before the cache lookup
+	// and the transform), so a result cached before it changed is not reused. SodiumParameters has the other one.
 	private final boolean debugOptions;
-	// Visus (bridge API): vertex snippets and uniform blocks change the transform, so their version is in the key.
-	private final int bridgeVersion;
 	// WARNING: adding new fields requires updating hashCode and equals methods!
 
 	public Parameters(Patch patch, Object2ObjectMap<Tri<String, TextureType, TextureStage>, String> textureMap) {
 		this.patch = patch;
 		this.textureMap = textureMap;
-		this.separateAo = WorldRenderingSettings.INSTANCE.shouldUseSeparateAo();
 		IrisConfig config = Iris.getIrisConfig();
 		this.debugOptions = config != null && config.areDebugOptionsEnabled();
-		this.bridgeVersion = dev.visus.api.impl.bridge.BridgeHooks.version();
 	}
 
 	public AlphaTest getAlphaTest() {
@@ -38,11 +32,6 @@ public abstract class Parameters implements JobParameters {
 	}
 
 	/** Visus: for the transform disk cache key ({@code TransformDiskCache.parametersKey}). */
-	public boolean visus$separateAo() {
-		return separateAo;
-	}
-
-	/** Visus: for the transform disk cache key. */
 	public boolean visus$debugOptions() {
 		return debugOptions;
 	}
@@ -65,9 +54,7 @@ public abstract class Parameters implements JobParameters {
 		int result = 1;
 		result = prime * result + ((patch == null) ? 0 : patch.hashCode());
 		result = prime * result + ((textureMap == null) ? 0 : textureMap.hashCode());
-		result = prime * result + Boolean.hashCode(separateAo);
 		result = prime * result + Boolean.hashCode(debugOptions);
-		result = prime * result + bridgeVersion;
 		return result;
 	}
 
@@ -82,7 +69,7 @@ public abstract class Parameters implements JobParameters {
 		Parameters other = (Parameters) obj;
 		if (patch != other.patch)
 			return false;
-		if (separateAo != other.separateAo || debugOptions != other.debugOptions || bridgeVersion != other.bridgeVersion)
+		if (debugOptions != other.debugOptions)
 			return false;
 		if (textureMap == null) {
 			return other.textureMap == null;

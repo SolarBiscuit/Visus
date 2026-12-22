@@ -19,11 +19,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = ItemRenderer.class, priority = 1010)
 public abstract class MixinItemRenderer {
-	@Unique
-	private int previousBeValue;
-
 	@Inject(method = "render", at = @At(value = "HEAD"))
 	private void changeId(ItemStack pItemRenderer0, ItemDisplayContext pItemTransforms$TransformType1, boolean pBoolean2, PoseStack pPoseStack3, MultiBufferSource pMultiBufferSource4, int pInt5, int pInt6, BakedModel pBakedModel7, CallbackInfo ci) {
+		// Visus 0.12.0 (V-68): always saved, so the RETURN below pairs with it. The block entity id was saved for block items
+		// only but always put back, so any other item drawn by a block entity set that entity's id to 0.
+		CapturedRenderingState state = CapturedRenderingState.INSTANCE;
+		dev.visus.render.RenderIdStack.ITEM.push(state.getCurrentRenderedBlockEntity(), state.getCurrentRenderedItem());
 		iris$setupId(pItemRenderer0);
 	}
 
@@ -34,7 +35,6 @@ public abstract class MixinItemRenderer {
 		if (pItemRenderer0.getItem() instanceof BlockItem blockItem && !(pItemRenderer0.getItem() instanceof SolidBucketItem)) {
 			if (WorldRenderingSettings.INSTANCE.getBlockStateIds() == null) return;
 
-			previousBeValue = CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
 			CapturedRenderingState.INSTANCE.setCurrentBlockEntity(1);
 
 			CapturedRenderingState.INSTANCE.setCurrentRenderedItem(WorldRenderingSettings.INSTANCE.getBlockStateIds().getOrDefault(blockItem.getBlock().defaultBlockState(), 0));
@@ -46,8 +46,9 @@ public abstract class MixinItemRenderer {
 
 	@Inject(method = "render", at = @At(value = "RETURN"))
 	private void changeId3(CallbackInfo ci) {
-		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(0);
-		CapturedRenderingState.INSTANCE.setCurrentBlockEntity(previousBeValue);
-		previousBeValue = 0;
+		dev.visus.render.RenderIdStack saved = dev.visus.render.RenderIdStack.ITEM;
+		saved.pop();
+		CapturedRenderingState.INSTANCE.setCurrentBlockEntity(saved.first());
+		CapturedRenderingState.INSTANCE.setCurrentRenderedItem(saved.second());
 	}
 }

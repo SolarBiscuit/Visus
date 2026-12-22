@@ -5,7 +5,6 @@ import com.mojang.blaze3d.shaders.ProgramManager;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.GlResource;
 import net.irisshaders.iris.gl.IrisRenderSystem;
-import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shaderpack.FilledIndirectPointer;
 import org.joml.Vector2f;
 import org.joml.Vector3i;
@@ -72,9 +71,19 @@ public final class ComputeProgram extends GlResource {
 		images.update();
 	}
 
+	/**
+	 * What must be visible before a dispatch. Visus 0.12.0 (V-71): an indirect one also reads its group counts from a buffer
+	 * an earlier compute pass wrote, which only GL_COMMAND_BARRIER_BIT covers. A pack that allows concurrent compute gives
+	 * up ordering between shaders, not a valid group count, so that bit is always set.
+	 */
+	static int barriers(boolean concurrent, boolean indirect) {
+		return (concurrent ? 0 : IrisRenderSystem.PASS_BARRIER_BITS) | (indirect ? GL43C.GL_COMMAND_BARRIER_BIT : 0);
+	}
+
 	public void dispatch(float width, float height) {
-		if (!Iris.getPipelineManager().getPipeline().map(WorldRenderingPipeline::allowConcurrentCompute).orElse(false)) {
-			IrisRenderSystem.memoryBarrier(GL43C.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43C.GL_TEXTURE_FETCH_BARRIER_BIT | GL43C.GL_SHADER_STORAGE_BARRIER_BIT);
+		int barriers = barriers(Iris.getPipelineManager().getPipelineOrNoOp().allowConcurrentCompute(), indirectPointer != null);
+		if (barriers != 0) {
+			IrisRenderSystem.memoryBarrier(barriers);
 		}
 
 		if (indirectPointer != null) {

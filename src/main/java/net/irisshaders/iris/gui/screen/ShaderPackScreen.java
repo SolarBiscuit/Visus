@@ -515,6 +515,15 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 		super.removed();
 		// Visus (L3): tooltips queued during the last frame capture this screen's widgets; drop them with the screen.
 		TOP_LAYER_RENDER_QUEUE.clear();
+		// Visus 0.12.0 (V-66): the list's directory watcher stayed open after the screen closed. Showing the screen again
+		// runs init(), which builds a new list.
+		if (this.shaderPackList != null) {
+			try {
+				this.shaderPackList.close();
+			} catch (IOException e) {
+				Iris.logger.warn("Failed to close the shaderpack list", e);
+			}
+		}
 	}
 
 	@Override

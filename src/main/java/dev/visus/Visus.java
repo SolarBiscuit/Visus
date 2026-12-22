@@ -42,6 +42,9 @@ public final class Visus {
 		// covers a start-up where that hook did not run.
 		dev.visus.api.impl.VisusApiImpl.init();
 
+		net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus().addListener(
+			(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) -> dev.visus.compile.TransformWarmup.run());
+
 		// /visus cache clear
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(VisusCommands::register);
 

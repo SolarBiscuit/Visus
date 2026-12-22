@@ -231,7 +231,9 @@ public class ShaderSynthesizer {
 
 			main.append("    fogFactor = clamp(fogFactor, 0.0, 1.0);\n");
 
-			main.append("    color.rgb = mix(FogColor.rgb, color.rgb, fogFactor * FogColor.a);\n");
+			// Visus 0.12.0 (V-49): FogColor.a scales the fog, as in vanilla (mix(color, fog, fogValue * fog.a)). It scaled
+			// the unfogged part, so a fog colour with a low alpha covered the geometry instead of fading out.
+			main.append("    color.rgb = mix(color.rgb, FogColor.rgb, (1.0 - fogFactor) * FogColor.a);\n");
 		}
 
 		main.append("    fragColor = color;\n");

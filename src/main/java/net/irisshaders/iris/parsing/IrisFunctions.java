@@ -35,6 +35,7 @@ import java.util.Arrays;
 import java.util.Random;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * #   sin(x)
@@ -143,16 +144,16 @@ public class IrisFunctions {
 			IrisFunctions.<II2BFunction>addBooleanVectorizable("equals", (a, b) -> a == b);
 			IrisFunctions.<FF2BFunction>add("equals", (a, b) -> a == b);
 
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC2, false, Vector2f::equals);
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC3, false, Vector3f::equals);
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC4, false, Vector4f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("equals", VectorType.VEC2, false, Vector2f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("equals", VectorType.VEC3, false, Vector3f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("equals", VectorType.VEC4, false, Vector4f::equals);
 
 			IrisFunctions.<II2BFunction>addBooleanVectorizable("notEquals", (a, b) -> a != b);
 			IrisFunctions.<FF2BFunction>add("notEquals", (a, b) -> a != b);
 
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC2, true, Vector2f::equals);
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC3, true, Vector3f::equals);
-			IrisFunctions.addBinaryToBooleanOpJOML("equal", VectorType.VEC4, true, Vector4f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("notEquals", VectorType.VEC2, true, Vector2f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("notEquals", VectorType.VEC3, true, Vector3f::equals);
+			IrisFunctions.addBinaryToBooleanOpJOML("notEquals", VectorType.VEC4, true, Vector4f::equals);
 
 			IrisFunctions.<II2BFunction>add("lessThanOrEquals", (a, b) -> a <= b);
 			IrisFunctions.<FF2BFunction>add("lessThanOrEquals", (a, b) -> a <= b);
@@ -471,7 +472,9 @@ public class IrisFunctions {
 					{
 						// FAKE vararg
 						for (int length = 2; length <= 16; length++) {
-							for (Type.Primitive type : Type.AllPrimitives) {
+							// Visus 0.12.0 (V-47): vectors too. Their loop registered the three-argument if 15 more times, so
+							// if(c1, v1, c2, v2, v3) did not resolve.
+							for (Type type : (Iterable<Type>) Stream.<Type>concat(Arrays.stream(Type.AllPrimitives), Arrays.stream(VectorType.AllVectorTypes))::iterator) {
 								Type[] params = new Type[length * 2 + 1];
 								for (int i = 0; i < length * 2; i += 2) {
 									params[i] = Type.Boolean;
@@ -492,20 +495,6 @@ public class IrisFunctions {
 										// Visus 0.9.7: the else value once, after every condition failed. It was evaluated after each
 										// failed condition, which advanced a smooth() in it several times per update.
 										params[finalLength].evaluateTo(context, functionReturn);
-									}
-								});
-							}
-
-							for (Type type : VectorType.AllVectorTypes) {
-								add("if", new AbstractTypedFunction(type, new Type[]{Type.Boolean, type, type}) {
-									@Override
-									public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
-										params[0].evaluateTo(context, functionReturn);
-
-										params[
-											functionReturn.booleanReturn ? 1 : 2
-											].evaluateTo(context, functionReturn);
-
 									}
 								});
 							}
@@ -1185,8 +1174,10 @@ public class IrisFunctions {
 		VectorType.JOMLVector<T> type,
 		boolean inverted,
 		ObjectObject2BooleanFunction<T, T> function) {
+		// Visus 0.12.0 (V-47): returns a boolean. It was declared as the vector type under the name "equal", which no
+		// operator uses, so == and != on vectors did not resolve.
 		builder.add(name, new AbstractTypedFunction(
-			type,
+			Type.Boolean,
 			new Type[]{type, type}
 		) {
 			@SuppressWarnings("unchecked")
@@ -1198,7 +1189,7 @@ public class IrisFunctions {
 				params[1].evaluateTo(context, functionReturn);
 				T b = (T) functionReturn.objectReturn;
 
-				functionReturn.objectReturn = function.apply(a, b) != inverted;
+				functionReturn.booleanReturn = function.apply(a, b) != inverted;
 			}
 		});
 	}

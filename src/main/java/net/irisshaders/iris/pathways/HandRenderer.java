@@ -132,9 +132,10 @@ public class HandRenderer {
 
 		Minecraft.getInstance().getProfiler().pop();
 
-		gameRenderer.resetProjectionMatrix(CapturedRenderingState.INSTANCE.getGbufferProjection());
-
+		// Visus 0.12.0 (V-50): draw first, as renderSolid does. The hand's own projection was already gone.
 		bufferSource.endBatch();
+
+		gameRenderer.resetProjectionMatrix(CapturedRenderingState.INSTANCE.getGbufferProjection());
 
 		pipeline.setPhase(WorldRenderingPhase.NONE);
 

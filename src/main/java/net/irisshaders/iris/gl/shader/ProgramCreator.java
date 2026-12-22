@@ -31,6 +31,7 @@ public class ProgramCreator {
 			GlStateManager.glAttachShader(program, shader.getHandle());
 		}
 
+		long linkStart = System.nanoTime();
 		GlStateManager.glLinkProgram(program);
 
 		GLDebug.nameObject(KHRDebug.GL_PROGRAM, program, name);
@@ -47,6 +48,7 @@ public class ProgramCreator {
 		}
 
 		int result = GlStateManager.glGetProgrami(program, GL20C.GL_LINK_STATUS);
+		dev.visus.compile.LoadPhases.linked(System.nanoTime() - linkStart);
 
 		if (result != GL20C.GL_TRUE) {
 			// Visus 0.9.3: delete the program; nothing else owns it once this throws.

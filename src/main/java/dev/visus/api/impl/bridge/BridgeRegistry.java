@@ -3,8 +3,13 @@ package dev.visus.api.impl.bridge;
 import dev.visus.api.bridge.Policy;
 import dev.visus.api.bridge.VertexSnippet;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Objects;
+import java.util.function.Function;
 
 /**
  * Registrations of the bridge API (architecture §4.8). Writers are synchronized and publish copy-on-write snapshots,
@@ -27,12 +32,15 @@ public final class BridgeRegistry {
 	private static final MaterialMapping[] NO_MATERIALS = {};
 	private static final Snippet[] NO_SNIPPETS = {};
 	private static final Ubo[] NO_UBOS = {};
+	/** {@link #glslFingerprint()} while no snippet is registered: the transform then adds nothing. */
+	public static final String NO_GLSL = "none";
 
 	private volatile OptionOverride[] options = NO_OPTIONS;
 	private volatile MaterialMapping[] materials = NO_MATERIALS;
 	private volatile Snippet[] snippets = NO_SNIPPETS;
 	private volatile Ubo[] ubos = NO_UBOS;
 	private volatile int version;
+	private volatile String glslFingerprint = NO_GLSL;
 
 	/** Sets or replaces {@code owner}'s value for {@code option}. */
 	public synchronized void setOption(String owner, String option, String value, Policy policy) {
@@ -59,14 +67,18 @@ public final class BridgeRegistry {
 		version++;
 	}
 
-	/** Adds a snippet; one with the same owner and id replaces the earlier one. */
+	/**
+	 * Adds a snippet; one with the same owner and id replaces the earlier one. Kept in owner order (Visus 0.12.0), so
+	 * the GLSL does not depend on which mod loaded first.
+	 */
 	public synchronized void addSnippet(String owner, VertexSnippet snippet, Policy policy) {
 		requireOwner(owner);
 		Objects.requireNonNull(snippet, "snippet");
 		Snippet[] next = Arrays.stream(snippets)
 			.filter(s -> !(s.owner.equals(owner) && s.snippet.id().equals(snippet.id())))
 			.toArray(Snippet[]::new);
-		snippets = append(next, new Snippet(owner, snippet, Objects.requireNonNull(policy, "policy")));
+		snippets = insert(next, new Snippet(owner, snippet, Objects.requireNonNull(policy, "policy")), Snippet::owner);
+		glslFingerprint = fingerprint(snippets, ubos);
 		version++;
 	}
 
@@ -97,7 +109,8 @@ public final class BridgeRegistry {
 		if (binding < 8) {
 			throw new IllegalStateException("No uniform buffer binding left for " + owner + " (" + blockName + ")");
 		}
-		ubos = append(ubos, new Ubo(owner, blockName, declaration, binding));
+		ubos = insert(ubos, new Ubo(owner, blockName, declaration, binding), Ubo::owner);
+		glslFingerprint = fingerprint(snippets, ubos);
 		version++;
 		return binding;
 	}
@@ -118,9 +131,54 @@ public final class BridgeRegistry {
 		return ubos;
 	}
 
-	/** Changes with every registration. Part of the shader transform cache key. */
+	/** Changes with every registration. */
 	public int version() {
 		return version;
+	}
+
+	/**
+	 * Visus 0.12.0 (V-29): what the registrations add to a terrain vertex program, as a hash. Equal in every session
+	 * with the same mods, whatever order they registered in, so it can be part of the disk cache key. Options and
+	 * material ids are left out: they change the pack's sources and the block ids, not the transform.
+	 */
+	public String glslFingerprint() {
+		return glslFingerprint;
+	}
+
+	private static String fingerprint(Snippet[] snippets, Ubo[] ubos) {
+		// SnippetGlsl declares the blocks only when a snippet runs.
+		if (snippets.length == 0) {
+			return NO_GLSL;
+		}
+		MessageDigest sha;
+		try {
+			sha = MessageDigest.getInstance("SHA-256");
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is required of every JDK", e);
+		}
+		for (Snippet s : snippets) {
+			VertexSnippet v = s.snippet;
+			hash(sha, "snippet", s.owner, s.policy.name(), v.id(), v.body(), Integer.toString(v.meshMask()), v.packMarker(),
+				Integer.toString(v.declarations().size()));
+			hash(sha, v.declarations().toArray(String[]::new));
+		}
+		for (Ubo u : ubos) {
+			// Not the binding number: it is set on the linked program, never written into the source.
+			hash(sha, "block", u.owner, u.blockName, u.declaration);
+		}
+		return HexFormat.of().formatHex(sha.digest());
+	}
+
+	/** Each text with its length first, so moving characters between two fields changes the hash. */
+	private static void hash(MessageDigest sha, String... texts) {
+		for (String text : texts) {
+			byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+			sha.update((byte) (bytes.length >>> 24));
+			sha.update((byte) (bytes.length >>> 16));
+			sha.update((byte) (bytes.length >>> 8));
+			sha.update((byte) bytes.length);
+			sha.update(bytes);
+		}
 	}
 
 	private static String requireOwner(String owner) {
@@ -140,6 +198,18 @@ public final class BridgeRegistry {
 			throw new IllegalArgumentException("Expected a namespaced block id such as minecraft:oak_leaves, got " + id);
 		}
 		return id;
+	}
+
+	/** A copy with {@code element} after the last entry whose owner sorts before or equal to its own. */
+	private static <T> T[] insert(T[] array, T element, Function<T, String> owner) {
+		int at = array.length;
+		while (at > 0 && owner.apply(array[at - 1]).compareTo(owner.apply(element)) > 0) {
+			at--;
+		}
+		T[] next = Arrays.copyOf(array, array.length + 1);
+		System.arraycopy(array, at, next, at + 1, array.length - at);
+		next[at] = element;
+		return next;
 	}
 
 	private static <T> T[] append(T[] array, T element) {

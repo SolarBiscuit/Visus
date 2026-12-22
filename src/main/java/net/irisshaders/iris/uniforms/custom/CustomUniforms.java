@@ -239,7 +239,10 @@ public class CustomUniforms implements FunctionContext {
 	}
 
 	public void mapholderToPass(LocationalUniformHolder holder, Object pass) {
-		locationMap.put(pass, locationMap.remove(holder));
+		Object2IntMap<CachedUniform> locations = locationMap.remove(holder);
+		if (locations != null) { // Visus 0.12.0 (V-56): a null value broke optimise()
+			locationMap.put(pass, locations);
+		}
 		PushList list = pushLists.remove(holder);
 		if (list != null) {
 			pushLists.put(pass, list);
