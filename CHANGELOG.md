@@ -5,6 +5,13 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.12.1 (2026-12-22)
+Mod list details only; no code or shader changes.
+- The `oculus` entry is named "Oculus" (was "Visus (Oculus compatibility)").
+- Both entries have the description "Fork of Oculus & Iris with major re-writes and performance fixes."
+- Authors: SolarBiscuit (Visus), coderbot16 (Iris), IMS212 (Iris), asek3 (Oculus), douira (Iris), Justsnoopy30 (Iris).
+- The mod icon is the duotone eye used by the README banner.
+
 ## 0.12.0 (2026-12-21) "Fast load 2"
 Two parts: faster pack loading, and the small fixes from the audit of 0.11.0.
 

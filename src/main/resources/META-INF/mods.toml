@@ -4,10 +4,10 @@ issueTrackerURL="https://github.com/SolarBiscuit/Visus/issues"
 license="AGPL-3.0-only"
 
 # Visus ships two mod entries. "visus" is the real mod and carries the real version.
-# "oculus" is a compatibility alias: mods check ModList.isLoaded("oculus") / LoadingModList, and declare
-# dependencies like oculus [1.8.0,) or [1.7.0,). Until 0.3.0 the alias is exactly 1.8.0, so add-ons pinned to 1.8.0
-# (RatOptimization's oculus_shaders module) keep patching the unchanged internals; with the compile service (0.3.x) it moves to 1.8.100 and
-# those add-ons switch off because Visus takes over their work.
+# "oculus" keeps the Oculus mod id: mods check ModList.isLoaded("oculus") / LoadingModList, and declare
+# dependencies like oculus [1.8.0,) or [1.7.0,). Before 0.4.0 the alias was exactly 1.8.0, so add-ons pinned to 1.8.0
+# (RatOptimization's oculus_shaders module) kept patching the unchanged internals. Since 0.4.0 (compile service) it is 1.8.100, and
+# those add-ons switch off because Visus does their work.
 # The "oculus" entry must stay FIRST: FML's ModFileInfo.versionString() (used by ImmediatelyFast, RatOptimization and
 # others through LoadingModList) returns the first entry's version, which must read as the 1.8.x alias, not 0.1.0.
 # See docs/VISUS-ARCHITECTURE.md A§4.1.
@@ -15,11 +15,11 @@ license="AGPL-3.0-only"
 [[mods]]
 modId="oculus"
 version="${oculus_alias_version}"
-displayName="Visus (Oculus compatibility)"
+displayName="Oculus"
 logoFile="visus-logo.png"
-authors="NanoLive, dima_dencep, coderbot, IMS212, Justsnoopy30, FoundationGames"
+authors="SolarBiscuit (Visus), coderbot16 (Iris), IMS212 (Iris), asek3 (Oculus), douira (Iris), Justsnoopy30 (Iris)"
 description='''
-Compatibility alias so mods that look for Oculus keep working. It is not a separate mod: it is this same Visus jar, which reports itself as Oculus. Do not install Oculus alongside Visus.
+Fork of Oculus & Iris with major re-writes and performance fixes.
 '''
 provides = ["iris"]
 displayTest="IGNORE_ALL_VERSION"
@@ -36,9 +36,9 @@ version="${version}"
 displayName="Visus"
 # Shown in the Forge mod list (a dark screen), so this is the light-on-dark variant.
 logoFile="visus-logo.png"
-authors="SolarBiscuit; based on Oculus (NanoLive, dima_dencep) and Iris (coderbot, IMS212, Justsnoopy30, FoundationGames)"
+authors="SolarBiscuit (Visus), coderbot16 (Iris), IMS212 (Iris), asek3 (Oculus), douira (Iris), Justsnoopy30 (Iris)"
 description='''
-Shader pack loader for Forge 1.20.1. A drop-in replacement for Oculus (fork of Oculus 1.8.0, an unofficial Forge port of Iris).
+Fork of Oculus & Iris with major re-writes and performance fixes.
 '''
 displayTest="IGNORE_ALL_VERSION"
 
