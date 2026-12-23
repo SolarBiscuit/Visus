@@ -5,6 +5,12 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.13.2 (2026-12-22)
+For testing only; nothing changes in normal play.
+- **Frame probe** (`-Dvisus.frameProbe=true`): writes frame, game tick, shadow, swap and GPU time of every frame to `visus-frames.csv`.
+  `-Dvisus.probeSwitch=true` switches list reuse and fast vertices on and off every 15 s.
+- The log names the value of every Visus setting at start.
+
 ## 0.13.1 (2026-12-22)
 Mod identity fix; no code or shader changes.
 - **The jar shows as "Visus" with the Visus version again.** The `visus` entry is now first in `mods.toml`. With `oculus`

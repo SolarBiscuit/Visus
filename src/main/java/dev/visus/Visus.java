@@ -48,6 +48,8 @@ public final class Visus {
 		// /visus cache clear
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(VisusCommands::register);
 
+		if (dev.visus.render.FrameProbe.ENABLED) dev.visus.render.FrameProbeHooks.register();
+
 		// The Flywheel backend (absorbed from irisflw) only exists when Flywheel is installed. FlywheelSetup is the
 		// only class here that references Flywheel, so it is never loaded otherwise.
 		if (net.minecraftforge.fml.ModList.get().isLoaded("flywheel")) {

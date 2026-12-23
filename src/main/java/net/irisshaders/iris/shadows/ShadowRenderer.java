@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import dev.visus.config.VisusConfig;
+import dev.visus.render.FrameProbe;
 import dev.visus.render.ShadowListReuse;
 import net.irisshaders.batchedentityrendering.impl.BatchingDebugMessageHelper;
 import net.irisshaders.batchedentityrendering.impl.DrawCallTrackingRenderBuffers;
@@ -371,7 +372,7 @@ public class ShadowRenderer {
 
 	/** Visus V-37: whether the terrain list of an earlier pass can be used, and how much a new one is grown. */
 	private void visus$beginTerrainList(double cameraX, double cameraY, double cameraZ) {
-		if (!ShadowListReuse.supported || !VisusConfig.get().reuseShadowTerrainList || (shouldRenderDH && DHCompat.hasRenderingEnabled())) {
+		if (!ShadowListReuse.supported || !VisusConfig.get().reuseShadowTerrainList || !FrameProbe.reuseList || (shouldRenderDH && DHCompat.hasRenderingEnabled())) {
 			ShadowListReuse.searchAlways();
 			return;
 		}

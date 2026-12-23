@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.visus.render.ExtendedVertexData;
+import dev.visus.render.FrameProbe;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.vertices.BlockSensitiveBufferBuilder;
@@ -150,7 +151,7 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 	 */
 	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fastFormat:Z"))
 	private boolean visus$fastFormat(BufferBuilder self) {
-		return fastFormat || (visus$fastVertex = extending && !injectNormalAndUV1);
+		return fastFormat || (visus$fastVertex = extending && !injectNormalAndUV1 && (!FrameProbe.SWITCH || FrameProbe.fastVertices));
 	}
 
 	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fullFormat:Z"))

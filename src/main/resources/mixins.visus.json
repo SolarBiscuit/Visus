@@ -10,6 +10,7 @@
     "compile.UniformAttribMixin",
     "compile.WindowCloseMixin",
     "gl.ForgeRenderStageLockMixin",
+    "render.WindowSwapMixin",
     "shadow.ShadowSkipBannerPatternsMixin",
     "shadow.ShadowSkipGlintMixin",
     "shadow.ShadowSkipNameTagMixin",

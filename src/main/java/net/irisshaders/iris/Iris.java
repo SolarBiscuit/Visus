@@ -880,7 +880,7 @@ public class Iris {
 		// Visus settings (shadow skip list and batching skip, built in from CoO): config/visus.properties.
 		try {
 			dev.visus.config.VisusConfig visusConfig = dev.visus.config.VisusConfig.init(FMLPaths.CONFIGDIR.get());
-			logger.info("Visus settings loaded from " + dev.visus.config.VisusConfig.FILE_NAME + " (" + visusConfig.source + ")");
+			logger.info("Visus settings loaded from " + dev.visus.config.VisusConfig.FILE_NAME + " (" + visusConfig.source + "): " + visusConfig.values);
 		} catch (IOException e) {
 			logger.error("Failed to load " + dev.visus.config.VisusConfig.FILE_NAME + "; using defaults", e);
 		}

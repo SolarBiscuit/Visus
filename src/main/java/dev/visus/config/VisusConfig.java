@@ -113,6 +113,8 @@ public final class VisusConfig {
 	public final boolean transformDiskCache;
 	/** Where the values came from, for the log. */
 	public final String source;
+	/** Every key with its value in use, for the log. */
+	public final String values;
 
 	private VisusConfig(Properties p, String source) {
 		this.skipSignTextInShadow = bool(p, "shadow.skipSignText");
@@ -129,6 +131,7 @@ public final class VisusConfig {
 		this.sodiumDistanceBands = bool(p, "compat.sodiumDistanceBands");
 		this.transformDiskCache = bool(p, "cache.transformDisk");
 		this.source = source;
+		this.values = KEYS.stream().map(k -> k.name() + "=" + p.getProperty(k.name())).collect(java.util.stream.Collectors.joining(", "));
 	}
 
 	public static VisusConfig get() {

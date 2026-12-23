@@ -1,6 +1,7 @@
 package net.irisshaders.iris.compat.sodium.mixin.shadow_map;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.visus.render.FrameProbe;
 import dev.visus.render.ShadowListReuse;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
@@ -35,6 +36,7 @@ import java.util.SortedSet;
 public abstract class MixinSodiumWorldRenderer {
 	private static int beList = 0;
 	private static boolean renderLightsOnly;
+	private static long visus$setupStart;
 
 	static {
 		ShadowListReuse.supported = true;
@@ -109,6 +111,19 @@ public abstract class MixinSodiumWorldRenderer {
 			graph.visus$markMainList();
 		}
 		return search;
+	}
+
+	@Inject(method = "setupTerrain", at = @At("HEAD"), remap = false)
+	private void visus$beforeSetup(CallbackInfo ci) {
+		if (FrameProbe.ENABLED) visus$setupStart = System.nanoTime();
+	}
+
+	@Inject(method = "setupTerrain", at = @At("RETURN"), remap = false)
+	private void visus$afterSetup(CallbackInfo ci) {
+		if (!FrameProbe.ENABLED) return;
+		long took = System.nanoTime() - visus$setupStart;
+		if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) FrameProbe.shadowList += took;
+		else FrameProbe.mainList += took;
 	}
 
 	/** Visus V-37: the camera moved, which only the player's list depends on directly. */

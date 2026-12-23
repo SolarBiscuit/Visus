@@ -94,6 +94,7 @@ public final class ShadowListReuse {
 	}
 
 	public static void listReused() {
+		if (FrameProbe.ENABLED) FrameProbe.reused = true;
 		reused++;
 		log();
 	}
