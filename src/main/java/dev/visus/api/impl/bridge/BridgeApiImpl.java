@@ -43,7 +43,9 @@ public final class BridgeApiImpl implements BridgeApi, PackOptionOverrides, Mate
 
 	@Override
 	public void set(String owner, String option, String value, Policy policy) {
+		int before = registry.version();
 		registry.setOption(owner, option, value, policy);
+		if (registry.version() == before) return; // Visus 0.13.0: the same again; it used to reload the pack
 		Visus.LOGGER.info("[api] {} sets pack option {}={} ({})", owner, option, value, policy);
 		afterChange.accept("pack option " + option + " from " + owner);
 	}
@@ -59,14 +61,18 @@ public final class BridgeApiImpl implements BridgeApi, PackOptionOverrides, Mate
 
 	@Override
 	public void mapLike(String owner, String block, String referenceBlock, Policy policy) {
+		int before = registry.version();
 		registry.addMaterial(owner, block, referenceBlock, policy);
+		if (registry.version() == before) return;
 		Visus.LOGGER.info("[api] {} maps {} like {} ({})", owner, block, referenceBlock, policy);
 		afterChange.accept("material id for " + block + " from " + owner);
 	}
 
 	@Override
 	public void add(String owner, VertexSnippet snippet, Policy policy) {
+		int before = registry.version();
 		registry.addSnippet(owner, snippet, policy);
+		if (registry.version() == before) return;
 		Visus.LOGGER.info("[api] {} adds vertex snippet {} (mesh mask {}, {})", owner, snippet.id(), snippet.meshMask(), policy);
 		afterChange.accept("vertex snippet " + snippet.id() + " from " + owner);
 	}

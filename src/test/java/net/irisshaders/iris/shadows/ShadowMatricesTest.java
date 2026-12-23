@@ -3,6 +3,7 @@ package net.irisshaders.iris.shadows;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -12,6 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ShadowMatricesTest {
 	private static void assertMatrix(Matrix4f expected, Matrix4f actual) {
 		assertTrue(expected.equals(actual, 0.0005f), () -> "expected\n" + expected + "got\n" + actual);
+	}
+
+	@Test
+	void gridSnappingKeepsItsPrecisionFarOut() {
+		for (double cell = 0.01; cell < 2; cell += 0.13) {
+			assertEquals((float) cell, ShadowMatrices.visus$offsetInCell(5_000_000 + cell, 2), 1e-6f);
+			assertEquals((float) -cell, ShadowMatrices.visus$offsetInCell(-5_000_000 - cell, 2), 1e-6f);
+		}
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 package net.irisshaders.iris.vertices;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.visus.render.ExtendedVertexData;
 
 public interface IrisExtendedBufferBuilder { // TODO OCULUS: Deleted?
 	VertexFormat iris$format();
@@ -28,4 +29,6 @@ public interface IrisExtendedBufferBuilder { // TODO OCULUS: Deleted?
 	int iris$currentLocalPosY();
 
 	int iris$currentLocalPosZ();
+
+	ExtendedVertexData visus$extendedData();
 }

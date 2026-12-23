@@ -129,7 +129,7 @@ public class ShadowRenderTargets {
 	}
 
 	private void create(int index) {
-		if (index > size) {
+		if (index >= size) { // Visus 0.13.0: was >, so index == size failed on the array instead of with this message
 			throw new IllegalStateException("Tried to access buffer higher than allowed limit of " + size + "! If you're trying to use shadowcolor2-7, you need to activate it's feature flag!");
 		}
 
@@ -140,10 +140,6 @@ public class ShadowRenderTargets {
 			.setName("shadowcolor" + index)
 			.setPixelFormat(settings.getFormat().getPixelFormat()).build();
 		formats[index] = settings.getFormat();
-		if (settings.getClear()) {
-			buffersToBeCleared.add(index);
-		}
-
 		if (settings.getClear()) {
 			buffersToBeCleared.add(index);
 		}

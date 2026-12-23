@@ -1,5 +1,8 @@
 package net.irisshaders.iris.pipeline.programs;
 
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.irisshaders.iris.vertices.IrisVertexFormats;
 import net.minecraft.client.renderer.ShaderInstance;
 
 import java.util.function.Function;
@@ -34,5 +37,24 @@ public class ShaderMap {
 
 	public ShaderInstance getShader(ShaderKey id) {
 		return shaders[id.ordinal()];
+	}
+
+	private static boolean isExtended(VertexFormat format) {
+		return format == IrisVertexFormats.ENTITY || format == IrisVertexFormats.TERRAIN || format == IrisVertexFormats.GLYPH;
+	}
+
+	/**
+	 * Visus V-75: whether a shadow program drawn with an extended format reads the attribute. The linked programs are
+	 * asked, so an attribute that is declared but unused (the driver removes it) counts as not read.
+	 */
+	public boolean shadowReads(String attribute) {
+		for (ShaderKey key : ShaderKey.values()) {
+			ShaderInstance shader = shaders[key.ordinal()];
+			if (shader != null && key.isShadow() && isExtended(key.getVertexFormat())
+				&& GlStateManager._glGetAttribLocation(shader.getId(), attribute) != -1) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

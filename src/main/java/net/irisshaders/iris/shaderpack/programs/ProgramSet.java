@@ -313,6 +313,10 @@ public class ProgramSet implements ProgramSetInterface {
 		programs.addAll(Arrays.asList(begin));
 		programs.addAll(Arrays.asList(prepare));
 
+		// Visus 0.13.0: these three were never searched for directives. First in the list, so where programs disagree
+		// the value that was used before still wins.
+		programs.addAll(Arrays.asList(gbuffersLine, gbuffersParticles, gbuffersParticlesTrans));
+
 		programs.addAll(Arrays.asList(
 			gbuffersBasic, gbuffersBeaconBeam, gbuffersTextured, gbuffersTexturedLit, gbuffersTerrain, gbuffersTerrainSolid, gbuffersTerrainCutout,
 			gbuffersDamagedBlock, gbuffersSkyBasic, gbuffersSkyTextured, gbuffersClouds, gbuffersWeather,

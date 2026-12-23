@@ -48,6 +48,7 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	private int renderTypes;
 	private Function<RenderType, RenderType> wrappingFunction = null;
 	private boolean isReady;
+	private boolean readsMidTexCoord = true, readsTangent = true;
 	private final List<RenderType> renderOrder = new ArrayList<>();
 	private final List<RenderType> freshOrder = new ArrayList<>();
 
@@ -99,9 +100,19 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 		SegmentedBufferBuilder builder = builders[affinity];
 		if (builder == null) {
 			builder = new SegmentedBufferBuilder();
+			builder.setRead(readsMidTexCoord, readsTangent);
 			builders[affinity] = builder;
 		}
 		return builder.getBuffer(renderType);
+	}
+
+	/** Visus V-75: what the programs drawing these buffers read; for the shadow pass, whose buffers nothing else draws. */
+	public void setRead(boolean midTexCoord, boolean tangent) {
+		readsMidTexCoord = midTexCoord;
+		readsTangent = tangent;
+		for (SegmentedBufferBuilder builder : builders) {
+			if (builder != null) builder.setRead(midTexCoord, tangent);
+		}
 	}
 
 	private void removeReady() {

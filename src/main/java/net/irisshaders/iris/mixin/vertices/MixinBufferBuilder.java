@@ -7,25 +7,24 @@ import com.mojang.blaze3d.vertex.DefaultedVertexConsumer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import dev.visus.render.ExtendedVertexData;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.vertices.BlockSensitiveBufferBuilder;
-import net.irisshaders.iris.vertices.BufferBuilderPolygonView;
 import net.irisshaders.iris.vertices.ExtendedDataHelper;
 import net.irisshaders.iris.vertices.ExtendingBufferBuilder;
 import net.irisshaders.iris.vertices.IrisExtendedBufferBuilder;
 import net.irisshaders.iris.vertices.IrisVertexFormats;
-import net.irisshaders.iris.vertices.NormI8;
-import net.irisshaders.iris.vertices.NormalHelper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.nio.ByteBuffer;
@@ -36,9 +35,10 @@ import java.nio.ByteBuffer;
 @Mixin(BufferBuilder.class) // TODO OCULUS: ???
 public abstract class MixinBufferBuilder extends DefaultedVertexConsumer implements BufferVertexConsumer, BlockSensitiveBufferBuilder, ExtendingBufferBuilder, IrisExtendedBufferBuilder {
 	@Unique
-	private final BufferBuilderPolygonView polygon = new BufferBuilderPolygonView();
+	private final ExtendedVertexData visus$extendedData = new ExtendedVertexData();
+	// Visus V-74: this vertex came through vanilla's fast path, so no vertex element has been written yet.
 	@Unique
-	private final Vector3f normal = new Vector3f();
+	private boolean visus$fastVertex;
 	@Unique
 	private boolean iris$shouldNotExtend;
 	@Unique
@@ -72,6 +72,12 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 	private int nextElementByte;
 
 	@Shadow
+	private boolean fastFormat;
+
+	@Shadow
+	private boolean fullFormat;
+
+	@Shadow
 	private @Nullable VertexFormatElement currentElement;
 
 	@Shadow
@@ -103,6 +109,7 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 	private VertexFormat iris$extendFormat(VertexFormat format) {
 		// A batch that ended mid-primitive must not shift the next batch's quad boundaries.
 		vertexCount = 0;
+		visus$fastVertex = false;
 		extending = false;
 		iris$isTerrain = false;
 		injectNormalAndUV1 = false;
@@ -136,12 +143,65 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 		vertexCount = 0;
 	}
 
+	/**
+	 * Visus V-74: vanilla writes a whole vertex at once only for its own NEW_ENTITY and BLOCK formats, so every entity
+	 * vertex under a shader pack went element by element. The extended formats start with the same bytes. The field
+	 * itself stays false: Embeddium's putBulkData reads it, and its shortcut would skip the separate-AO alpha.
+	 */
+	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fastFormat:Z"))
+	private boolean visus$fastFormat(BufferBuilder self) {
+		return fastFormat || (visus$fastVertex = extending && !injectNormalAndUV1);
+	}
+
+	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fullFormat:Z"))
+	private boolean visus$fullFormat(BufferBuilder self) {
+		return fullFormat || (visus$fastVertex && !iris$isTerrain); // only the entity format has an overlay (UV1)
+	}
+
 	@Inject(method = "endVertex", at = @At("HEAD"))
 	private void iris$beforeNext(CallbackInfo ci) {
 		if (!extending) {
 			return;
 		}
 
+		if (ExtendedVertexData.COUNT) ExtendedVertexData.count(visus$fastVertex);
+		if (visus$fastVertex) {
+			visus$fastVertex = false;
+			visus$writeTail();
+		} else {
+			visus$writeTailElements();
+		}
+
+		vertexCount++;
+
+		if (mode == VertexFormat.Mode.QUADS && vertexCount == 4 || mode == VertexFormat.Mode.TRIANGLES && vertexCount == 3) {
+			visus$extendedData.fill(MemoryUtil.memAddress(buffer, 0) + nextElementByte, format.getVertexSize(), vertexCount, iris$isTerrain);
+			vertexCount = 0;
+		}
+	}
+
+	@Override
+	public ExtendedVertexData visus$extendedData() {
+		return visus$extendedData;
+	}
+
+	@Unique
+	private void visus$writeTail() {
+		long tail = MemoryUtil.memAddress(buffer, 0) + nextElementByte;
+		if (iris$isTerrain) {
+			long start = tail - 32;
+			ExtendedVertexData.terrainTail(tail, currentBlock, currentRenderType, ExtendedDataHelper.computeMidBlock(MemoryUtil.memGetFloat(start),
+				MemoryUtil.memGetFloat(start + 4), MemoryUtil.memGetFloat(start + 8), currentLocalPosX, currentLocalPosY, currentLocalPosZ));
+			nextElementByte += ExtendedVertexData.TERRAIN_TAIL;
+		} else {
+			CapturedRenderingState state = CapturedRenderingState.INSTANCE;
+			ExtendedVertexData.entityTail(tail, (short) state.getCurrentRenderedEntity(), (short) state.getCurrentRenderedBlockEntity(), (short) state.getCurrentRenderedItem());
+			nextElementByte += ExtendedVertexData.ENTITY_TAIL;
+		}
+	}
+
+	@Unique
+	private void visus$writeTailElements() {
 		if (injectNormalAndUV1 && currentElement == DefaultVertexFormat.ELEMENT_NORMAL) {
 			this.putInt(0, 0);
 			this.nextElement();
@@ -175,73 +235,6 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 			float z = buffer.getFloat(posIndex + 8);
 			this.putInt(0, ExtendedDataHelper.computeMidBlock(x, y, z, currentLocalPosX, currentLocalPosY, currentLocalPosZ));
 			this.nextElement();
-		}
-
-		vertexCount++;
-
-		if (mode == VertexFormat.Mode.QUADS && vertexCount == 4 || mode == VertexFormat.Mode.TRIANGLES && vertexCount == 3) {
-			fillExtendedData(vertexCount);
-		}
-	}
-
-	@Unique
-	private void fillExtendedData(int vertexAmount) {
-		vertexCount = 0;
-
-		int stride = format.getVertexSize();
-
-		polygon.setup(buffer, nextElementByte, stride, vertexAmount);
-
-		float midU = 0;
-		float midV = 0;
-
-		for (int vertex = 0; vertex < vertexAmount; vertex++) {
-			midU += polygon.u(vertex);
-			midV += polygon.v(vertex);
-		}
-
-		midU /= vertexAmount;
-		midV /= vertexAmount;
-
-		int midUOffset;
-		int midVOffset;
-		int normalOffset;
-		int tangentOffset;
-		if (iris$isTerrain) {
-			midUOffset = 16;
-			midVOffset = 12;
-			normalOffset = 24;
-			tangentOffset = 8;
-		} else {
-			midUOffset = 14;
-			midVOffset = 10;
-			normalOffset = 24;
-			tangentOffset = 6;
-		}
-
-		if (vertexAmount == 3) {
-			// NormalHelper.computeFaceNormalTri(normal, polygon);	// Removed to enable smooth shaded triangles. Mods rendering triangles with bad normals need to recalculate their normals manually or otherwise shading might be inconsistent.
-
-			for (int vertex = 0; vertex < vertexAmount; vertex++) {
-				int packedNormal = buffer.getInt(nextElementByte - normalOffset - stride * vertex); // retrieve per-vertex normal
-
-				int tangent = NormalHelper.computeTangentSmooth(NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal), polygon);
-
-				buffer.putFloat(nextElementByte - midUOffset - stride * vertex, midU);
-				buffer.putFloat(nextElementByte - midVOffset - stride * vertex, midV);
-				buffer.putInt(nextElementByte - tangentOffset - stride * vertex, tangent);
-			}
-		} else {
-			NormalHelper.computeFaceNormal(normal, polygon);
-			int packedNormal = NormI8.pack(normal.x, normal.y, normal.z, 0.0f);
-			int tangent = NormalHelper.computeTangent(normal.x, normal.y, normal.z, polygon);
-
-			for (int vertex = 0; vertex < vertexAmount; vertex++) {
-				buffer.putFloat(nextElementByte - midUOffset - stride * vertex, midU);
-				buffer.putFloat(nextElementByte - midVOffset - stride * vertex, midV);
-				buffer.putInt(nextElementByte - normalOffset - stride * vertex, packedNormal);
-				buffer.putInt(nextElementByte - tangentOffset - stride * vertex, tangent);
-			}
 		}
 	}
 

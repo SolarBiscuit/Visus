@@ -4,6 +4,8 @@ import com.google.common.collect.ImmutableList;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import dev.visus.config.VisusConfig;
+import dev.visus.render.ShadowListReuse;
 import net.irisshaders.batchedentityrendering.impl.BatchingDebugMessageHelper;
 import net.irisshaders.batchedentityrendering.impl.DrawCallTrackingRenderBuffers;
 import net.irisshaders.batchedentityrendering.impl.FullyBufferedMultiBufferSource;
@@ -96,6 +98,8 @@ public class ShadowRenderer {
 	// Visus 0.10.0 (A§5 L9): holders reused across frames instead of allocated in every shadow pass. Render thread only.
 	private final CelestialUniforms celestial;
 	private final Vector4f scratchLightPosition = new Vector4f();
+	private final Vector3f scratchLight = new Vector3f();
+	private final ShadowListReuse terrainList = new ShadowListReuse();
 	private final List<BlockEntity> visibleBlockEntitiesScratch = new ArrayList<>();
 	private final List<Entity> renderedEntitiesScratch = new ArrayList<>(32);
 	private PoseStack shadowModelView = new PoseStack();
@@ -158,6 +162,13 @@ public class ShadowRenderer {
 		}
 
 		configureSamplingSettings(shadowDirectives);
+	}
+
+	/** Visus V-75: the shadow buffers are drawn by the shadow programs only, so what none of them reads is not computed. */
+	public void setProgramsRead(boolean midTexCoord, boolean tangent) {
+		if (renderBuffersExt != null) {
+			renderBuffersExt.visus$setRead(midTexCoord, tangent);
+		}
 	}
 
 	public static PoseStack createShadowModelView(float sunPathRotation, float intervalSize) {
@@ -358,9 +369,27 @@ public class ShadowRenderer {
 		RenderSystem.viewport(0, 0, resolution, resolution);
 	}
 
+	/** Visus V-37: whether the terrain list of an earlier pass can be used, and how much a new one is grown. */
+	private void visus$beginTerrainList(double cameraX, double cameraY, double cameraZ) {
+		if (!ShadowListReuse.supported || !VisusConfig.get().reuseShadowTerrainList || (shouldRenderDH && DHCompat.hasRenderingEnabled())) {
+			ShadowListReuse.searchAlways();
+			return;
+		}
+
+		int renderDistanceBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16;
+		ClientLevel level = getLevel();
+		double across = Math.sqrt(2.0) * (renderDistanceBlocks + 16);
+		double up = Math.max(Math.abs(cameraY - level.getMinBuildHeight()), Math.abs(cameraY - level.getMaxBuildHeight()));
+		Vector4f light = celestial.getShadowLightPositionInWorldSpace(scratchLightPosition);
+		terrainList.begin(CapturedRenderingState.INSTANCE.getGbufferModelView(), CapturedRenderingState.INSTANCE.getGbufferProjection(),
+			cameraX, cameraY, cameraZ, scratchLight.set(light.x(), light.y(), light.z()).normalize(), (float) Math.sqrt(across * across + up * up),
+			renderDistanceBlocks * 4096.0 + IrisVideoSettings.shadowDistance);
+	}
+
 	/** Visus 0.9.4: puts the state renderShadows changes back after an exception in the pass. */
 	private void visus$abortShadowPass(LevelRendererAccessor levelRenderer, RenderBuffers playerBuffers, boolean smartCull, boolean cullingStateSaved) {
 		ACTIVE = false;
+		ShadowListReuse.searchAlways();
 		visibleBlockEntities = null;
 		dev.visus.flywheel.flywheel.RenderLayerEventStateManager.setRenderingShadow(false);
 		// Visus 0.12.0 (V-51): occlusion culling, the player's projection and the shadow batches were left as they were.
@@ -451,6 +480,7 @@ public class ShadowRenderer {
 
 			// Center the frustum on the player camera position
 			terrainFrustumHolder.getFrustum().prepare(cameraX, cameraY, cameraZ);
+			visus$beginTerrainList(cameraX, cameraY, cameraZ);
 
 			levelRenderer.getLevel().getProfiler().pop();
 
@@ -460,16 +490,19 @@ public class ShadowRenderer {
 			// TODO: Get chunk occlusion working with shadows
 			client.smartCull = false;
 
-			// Always schedule a terrain update
-			// TODO: Only schedule a terrain update if the sun / moon is moving, or the shadow map camera moved.
+			// Always schedule a terrain update with vanilla's renderer. The Sodium family has a list of its own for this pass
+			// and asks ShadowListReuse (Visus V-37).
 			// We have to ensure that we don't regenerate clouds every frame, since that's what needsUpdate ends up doing.
 			// This took up to 10% of the frame time before we applied this fix! That's really bad!
 			boolean regenerateClouds = levelRenderer.shouldRegenerateClouds();
-			((LevelRenderer) levelRenderer).needsUpdate();
+			if (!ShadowListReuse.supported) {
+				((LevelRenderer) levelRenderer).needsUpdate();
+			}
 			levelRenderer.setShouldRegenerateClouds(regenerateClouds);
 
 			// Execute the vanilla terrain setup / culling routines using our shadow frustum.
 			levelRenderer.invokeSetupRender(playerCamera, terrainFrustumHolder.getFrustum(), false, false);
+			ShadowListReuse.searchAlways();
 
 			// Don't forget to increment the frame counter! This variable is arbitrary and only used in terrain setup,
 			// and if it's not incremented, the vanilla culling code will get confused and think that it's already seen
@@ -771,7 +804,8 @@ public class ShadowRenderer {
 			messages.add("[" + Iris.MODNAME + "] Shadow Distance Terrain: " + terrainFrustumHolder.getDistanceInfo() + " Entity: " + entityFrustumHolder.getDistanceInfo());
 			messages.add("[" + Iris.MODNAME + "] Shadow Culling Terrain: " + terrainFrustumHolder.getCullingInfo() + " Entity: " + entityFrustumHolder.getCullingInfo());
 			messages.add("[" + Iris.MODNAME + "] Shadow Terrain: " + debugStringTerrain
-				+ (shouldRenderTerrain ? "" : " (no terrain) ") + (shouldRenderTranslucent ? "" : "(no translucent)"));
+				+ (shouldRenderTerrain ? "" : " (no terrain) ") + (shouldRenderTranslucent ? "" : "(no translucent)")
+				+ (ShadowListReuse.supported ? ", " + ShadowListReuse.debugText() : ""));
 			messages.add("[" + Iris.MODNAME + "] Shadow Entities: " + getEntitiesDebugString());
 			messages.add("[" + Iris.MODNAME + "] Shadow Block Entities: " + getBlockEntitiesDebugString());
 

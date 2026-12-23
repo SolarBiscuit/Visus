@@ -140,7 +140,10 @@ public class GlslTransformerVertPatcher {
         tree.injectNodes(ASTInjectionPoint.BEFORE_DECLARATIONS, predefinesStats);
         tree.prependMainFunctionBody(prependMainStats);
 
-        root.replaceReferenceExpressions(transformer, "gl_Vertex", String.format(Locale.ROOT, "inverse(gl_ProjectionMatrix*gl_ModelViewMatrix)* flw_viewProjection * %s", FLW_VERTEX_POS_DECL));
+        // Visus V-38: the inverse is a uniform (IrisFlwCompatGlProgram.bind); it was computed for every vertex.
+        if (root.replaceReferenceExpressionsReport(transformer, "gl_Vertex", String.format(Locale.ROOT, "visus_InvMVP * flw_viewProjection * %s", FLW_VERTEX_POS_DECL))) {
+            tree.parseAndInjectNode(transformer, ASTInjectionPoint.BEFORE_DECLARATIONS, "uniform mat4 visus_InvMVP;");
+        }
         root.replaceReferenceExpressions(transformer, "gl_MultiTexCoord0", String.format(Locale.ROOT, "vec4(%s,0,1)", flw_vertexTexCoord));
         root.replaceReferenceExpressions(transformer, "gl_Normal", flw_vertexNormal);
         if(parameter.getUseLightLut())

@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableMap;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import dev.visus.render.ExtendedVertexData;
 import net.irisshaders.iris.Iris;
 
 public class IrisVertexFormats {
@@ -76,6 +77,12 @@ public class IrisVertexFormats {
 		ENTITY = new VertexFormat(entityElements.build());
 		GLYPH = new VertexFormat(glyphElements.build());
 		CLOUDS = new VertexFormat(cloudsElements.build());
+
+		// Visus V-74: these vertices are written with vanilla's code for the vanilla part, then our tail at a fixed offset.
+		if (ENTITY.getVertexSize() != 36 + ExtendedVertexData.ENTITY_TAIL || DefaultVertexFormat.NEW_ENTITY.getVertexSize() != 36
+			|| TERRAIN.getVertexSize() != 32 + ExtendedVertexData.TERRAIN_TAIL || DefaultVertexFormat.BLOCK.getVertexSize() != 32) {
+			throw new IllegalStateException("Extended vertex formats do not start with the vanilla ones: " + ENTITY + ", " + TERRAIN);
+		}
 	}
 
 	private static void debug(VertexFormat format) {

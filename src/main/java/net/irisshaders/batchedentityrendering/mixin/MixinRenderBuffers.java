@@ -139,6 +139,11 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	}
 
 	@Override
+	public void visus$setRead(boolean midTexCoord, boolean tangent) {
+		buffered.setRead(midTexCoord, tangent);
+	}
+
+	@Override
 	public void visus$forgetRenderOrder() {
 		buffered.forgetRenderOrder();
 	}

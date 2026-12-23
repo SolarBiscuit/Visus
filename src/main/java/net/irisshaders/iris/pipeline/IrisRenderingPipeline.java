@@ -488,6 +488,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			if (programSet.getPackDirectives().getShadowDirectives().isShadowEnabled().orElse(true)) {
 				this.shadowRenderer = new ShadowRenderer(programSet.getShadow().orElse(null),
 					programSet.getPackDirectives(), shadowRenderTargets, shadowCompositeRenderer, customUniforms, programSet.getPack().hasFeature(FeatureFlags.SEPARATE_HARDWARE_SAMPLERS));
+				this.shadowRenderer.setProgramsRead(shaderMap.shadowReads("mc_midTexCoord"), shaderMap.shadowReads("at_tangent"));
 			} else {
 				shadowRenderer = null;
 			}
@@ -1296,6 +1297,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 	@Override
 	public void destroy() {
+		// Visus 0.13.0: PipelineManager forgets its pipelines only after all are destroyed, so if one throws the others come here twice.
+		if (destroyed) return;
 		destroyed = true;
 
 		destroyShaders();

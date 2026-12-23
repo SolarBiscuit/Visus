@@ -3,6 +3,7 @@ package net.irisshaders.iris.compat.sodium.mixin.shadow_map.frustum;
 import me.jellysquid.mods.sodium.client.render.viewport.Viewport;
 import me.jellysquid.mods.sodium.client.render.viewport.ViewportProvider;
 import me.jellysquid.mods.sodium.client.render.viewport.frustum.Frustum;
+import net.irisshaders.iris.compat.sodium.impl.PaddedFrustum;
 import net.irisshaders.iris.shadows.frustum.BoxCuller;
 import net.irisshaders.iris.shadows.frustum.advanced.AdvancedShadowCullingFrustum;
 import org.joml.Vector3d;
@@ -35,6 +36,6 @@ public abstract class MixinAdvancedShadowCullingFrustum implements ViewportProvi
 
 	@Override
 	public Viewport sodium$createViewport() {
-		return new Viewport(this, position.set(x, y, z));
+		return new Viewport(PaddedFrustum.of(this), position.set(x, y, z));
 	}
 }

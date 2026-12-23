@@ -66,6 +66,14 @@ public class ShadowMatrices {
 		target.mulPose(Axis.XP.rotationDegrees(sunPathRotation));
 	}
 
+	/**
+	 * Visus 0.13.0: the remainder is taken in double. A million blocks out a float holds the camera position only to 1/16
+	 * block, and shadows jumped by that much as the camera moved.
+	 */
+	static float visus$offsetInCell(double camera, float interval) {
+		return (float) (camera % interval);
+	}
+
 	public static void snapModelViewToGrid(PoseStack target, float shadowIntervalSize, double cameraX, double cameraY, double cameraZ) {
 		if (Math.abs(shadowIntervalSize) == 0.0F) {
 			// Avoid a division by zero - semantically, this just means that the snapping does not take place,
@@ -78,9 +86,9 @@ public class ShadowMatrices {
 		//
 		// It looks like it's intended for these to be within the range [0, shadowIntervalSize), however since the
 		// expression (-2.0f % 32.0f) returns -2.0f, negative inputs will result in negative outputs.
-		float offsetX = (float) cameraX % shadowIntervalSize;
-		float offsetY = (float) cameraY % shadowIntervalSize;
-		float offsetZ = (float) cameraZ % shadowIntervalSize;
+		float offsetX = visus$offsetInCell(cameraX, shadowIntervalSize);
+		float offsetY = visus$offsetInCell(cameraY, shadowIntervalSize);
+		float offsetZ = visus$offsetInCell(cameraZ, shadowIntervalSize);
 
 		// Halve the size of each grid cell in order to move to the center of it.
 		float halfIntervalSize = shadowIntervalSize / 2.0f;

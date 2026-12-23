@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.mixin.RenderTypeAccessor;
+import net.irisshaders.iris.vertices.IrisExtendedBufferBuilder;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 
@@ -24,6 +25,11 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 		// 2 MB initial allocation
 		this.buffer = new BufferBuilder(512 * 1024);
 		this.currentType = null;
+	}
+
+	/** Visus V-75: see {@link dev.visus.render.ExtendedVertexData#setRead}. */
+	void setRead(boolean midTexCoord, boolean tangent) {
+		((IrisExtendedBufferBuilder) buffer).visus$extendedData().setRead(midTexCoord, tangent);
 	}
 
 	private static boolean shouldSortOnUpload(RenderType type) {

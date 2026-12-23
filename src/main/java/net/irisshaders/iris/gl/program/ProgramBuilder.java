@@ -34,35 +34,31 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 									   @Nullable String fragmentSource, ImmutableSet<Integer> reservedTextureUnits) {
 		RenderSystem.assertOnRenderThread();
 
-		GlShader vertex;
-		GlShader geometry;
-		GlShader fragment;
-
-		vertex = buildShader(ShaderType.VERTEX, name + ".vsh", vertexSource);
-
-		if (geometrySource != null) {
-			geometry = buildShader(ShaderType.GEOMETRY, name + ".gsh", geometrySource);
-		} else {
-			geometry = null;
-		}
-
-		fragment = buildShader(ShaderType.FRAGMENT, name + ".fsh", fragmentSource);
-
+		GlShader vertex = null;
+		GlShader geometry = null;
+		GlShader fragment = null;
 		int programId;
 
-		if (geometry != null) {
-			programId = ProgramCreator.create(name, vertex, geometry, fragment);
-		} else {
-			programId = ProgramCreator.create(name, vertex, fragment);
+		// Visus 0.13.0: the shaders are freed when a later one fails to compile or the program to link; they leaked.
+		try {
+			vertex = buildShader(ShaderType.VERTEX, name + ".vsh", vertexSource);
+
+			if (geometrySource != null) {
+				geometry = buildShader(ShaderType.GEOMETRY, name + ".gsh", geometrySource);
+			}
+
+			fragment = buildShader(ShaderType.FRAGMENT, name + ".fsh", fragmentSource);
+
+			if (geometry != null) {
+				programId = ProgramCreator.create(name, vertex, geometry, fragment);
+			} else {
+				programId = ProgramCreator.create(name, vertex, fragment);
+			}
+		} finally {
+			if (vertex != null) vertex.destroy();
+			if (geometry != null) geometry.destroy();
+			if (fragment != null) fragment.destroy();
 		}
-
-		vertex.destroy();
-
-		if (geometry != null) {
-			geometry.destroy();
-		}
-
-		fragment.destroy();
 
 		return new ProgramBuilder(name, programId, reservedTextureUnits);
 	}
@@ -76,9 +72,13 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 
 		GlShader compute = buildShader(ShaderType.COMPUTE, name + ".csh", source);
 
-		int programId = ProgramCreator.create(name, compute);
+		int programId;
 
-		compute.destroy();
+		try {
+			programId = ProgramCreator.create(name, compute);
+		} finally {
+			compute.destroy();
+		}
 
 		return new ProgramBuilder(name, programId, reservedTextureUnits);
 	}

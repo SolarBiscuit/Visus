@@ -21,6 +21,8 @@ public class IrisFlwCompatGlProgram extends IrisFlwCompatGlProgramBase {
     //protected GlUniformMcMatrix4f uniformModelViewMat;
     protected GlUniformMcMatrix3f uniformNormalMatrix;
     protected GlUniformMcMatrix4f uniformModelViewProjMat;
+    private final GlUniformMcMatrix4f uniformInvMvp;
+    private static final InverseMvp MAIN_INVERSE = new InverseMvp(), SHADOW_INVERSE = new InverseMvp();
     private final Matrix4f scratchNormal4 = new Matrix4f();
     private final Matrix3f scratchNormal3 = new Matrix3f();
 
@@ -39,17 +41,26 @@ public class IrisFlwCompatGlProgram extends IrisFlwCompatGlProgramBase {
         uniformIrisProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "iris_ProjMat"));
         iris_uniformModelViewMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "iris_ModelViewMat"));
         uniformNormalMatrix = new GlUniformMcMatrix3f(GL20.glGetUniformLocation(progId, "iris_NormalMat"));
+        int invMvp = GL20.glGetUniformLocation(progId, "visus_InvMVP");
+        uniformInvMvp = invMvp == -1 ? null : new GlUniformMcMatrix4f(invMvp);
         uniformModelViewProjMat = new GlUniformMcMatrix4f(GL20.glGetUniformLocation(progId, "flw_ModelViewProjMat"));
     }
 
     public void bind() {
         shader.apply();
         if (RenderLayerEventStateManager.isRenderingShadow()) {
-            setProjectionMatrix(ShadowRenderer.PROJECTION);
-            setModelViewMatrix(ShadowRenderer.MODELVIEW);
+            setMatrices(ShadowRenderer.PROJECTION, ShadowRenderer.MODELVIEW, SHADOW_INVERSE);
         } else {
-            setProjectionMatrix((Matrix4f) CapturedRenderingState.INSTANCE.getGbufferProjection());
-            setModelViewMatrix((Matrix4f) CapturedRenderingState.INSTANCE.getGbufferModelView());
+            setMatrices((Matrix4f) CapturedRenderingState.INSTANCE.getGbufferProjection(),
+                (Matrix4f) CapturedRenderingState.INSTANCE.getGbufferModelView(), MAIN_INVERSE);
+        }
+    }
+
+    private void setMatrices(Matrix4f projection, Matrix4f modelView, InverseMvp inverse) {
+        setProjectionMatrix(projection);
+        setModelViewMatrix(modelView);
+        if (uniformInvMvp != null) {
+            uniformInvMvp.set(inverse.of(projection, modelView)); // Visus V-38
         }
     }
 

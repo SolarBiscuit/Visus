@@ -1,10 +1,12 @@
 package net.irisshaders.iris.compat.sodium.mixin.shadow_map;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.visus.render.ShadowListReuse;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager;
+import net.irisshaders.iris.compat.sodium.impl.ShadowGraphState;
 import net.irisshaders.iris.shadows.ShadowRenderingState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -27,8 +29,7 @@ import java.util.SortedSet;
  * Ensures that the state of the chunk render visibility graph gets properly swapped when in the shadow map pass,
  * because we must maintain one visibility graph for the shadow camera and one visibility graph for the player camera.
  * <p>
- * Also ensures that the visibility graph is always rebuilt in the shadow pass, since the shadow camera is generally
- * always moving.
+ * Also decides when the shadow graph has to be searched again (V-37, see ShadowListReuse).
  */
 @Mixin(SodiumWorldRenderer.class)
 public abstract class MixinSodiumWorldRenderer {
@@ -36,6 +37,7 @@ public abstract class MixinSodiumWorldRenderer {
 	private static boolean renderLightsOnly;
 
 	static {
+		ShadowListReuse.supported = true;
 		ShadowRenderingState.setBlockEntityRenderFunction((shadowRenderer, bufferSource, modelView, camera, cameraX, cameraY, cameraZ, tickDelta, hasEntityFrustum, lightsOnly) -> {
 			// This isn't thread safe - too bad!
 
@@ -90,11 +92,31 @@ public abstract class MixinSodiumWorldRenderer {
 			target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;needsUpdate()Z",
 			remap = false))
 	private boolean iris$forceChunkGraphRebuildInShadowPass(RenderSectionManager instance) {
-		if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
-			// TODO: Detect when the sun/moon isn't moving
-			return true;
-		} else {
+		ShadowGraphState graph = (ShadowGraphState) instance;
+		if (!ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+			graph.visus$beginMainPass();
 			return instance.needsUpdate();
 		}
+		boolean terrainChanged = graph.visus$beginShadowPass();
+		boolean search = terrainChanged || ShadowListReuse.viewOutgrown;
+		if (search) {
+			ShadowListReuse.listBuilt(terrainChanged);
+		} else {
+			ShadowListReuse.listReused();
+		}
+		if (search || ShadowListReuse.viewChanged) {
+			// Searching the graph empties the shared build queue, so the player's list has to be made again after it.
+			graph.visus$markMainList();
+		}
+		return search;
+	}
+
+	/** Visus V-37: the camera moved, which only the player's list depends on directly. */
+	@Redirect(method = "setupTerrain", remap = false,
+		at = @At(value = "INVOKE",
+			target = "Lme/jellysquid/mods/sodium/client/render/chunk/RenderSectionManager;markGraphDirty()V",
+			remap = false))
+	private void visus$cameraMoved(RenderSectionManager instance) {
+		((ShadowGraphState) instance).visus$markMainList();
 	}
 }

@@ -46,6 +46,8 @@ public final class BridgeRegistry {
 	public synchronized void setOption(String owner, String option, String value, Policy policy) {
 		OptionOverride entry = new OptionOverride(requireOwner(owner), requireText(option, "option"),
 			Objects.requireNonNull(value, "value"), Objects.requireNonNull(policy, "policy"));
+		// Visus 0.13.0: the same registration again changes nothing; here and below.
+		if (Arrays.asList(options).contains(entry)) return;
 		OptionOverride[] next = Arrays.stream(options)
 			.filter(o -> !(o.owner.equals(owner) && o.option.equals(option)))
 			.toArray(OptionOverride[]::new);
@@ -62,8 +64,10 @@ public final class BridgeRegistry {
 	}
 
 	public synchronized void addMaterial(String owner, String block, String referenceBlock, Policy policy) {
-		materials = append(materials, new MaterialMapping(requireOwner(owner), requireId(block), requireId(referenceBlock),
-			Objects.requireNonNull(policy, "policy")));
+		MaterialMapping entry = new MaterialMapping(requireOwner(owner), requireId(block), requireId(referenceBlock),
+			Objects.requireNonNull(policy, "policy"));
+		if (Arrays.asList(materials).contains(entry)) return;
+		materials = append(materials, entry);
 		version++;
 	}
 
@@ -74,6 +78,7 @@ public final class BridgeRegistry {
 	public synchronized void addSnippet(String owner, VertexSnippet snippet, Policy policy) {
 		requireOwner(owner);
 		Objects.requireNonNull(snippet, "snippet");
+		if (Arrays.asList(snippets).contains(new Snippet(owner, snippet, policy))) return;
 		Snippet[] next = Arrays.stream(snippets)
 			.filter(s -> !(s.owner.equals(owner) && s.snippet.id().equals(snippet.id())))
 			.toArray(Snippet[]::new);

@@ -4,6 +4,7 @@ import dev.visus.api.bridge.Policy;
 import dev.visus.api.bridge.VertexSnippet;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +30,23 @@ class BridgeRegistryTest {
 
 		assertNotEquals(v0, v1);
 		assertNotEquals(v1, v2);
+	}
+
+	@Test
+	void theSameRegistrationAgainIsNoChange() { // each change reloads the pack
+		BridgeRegistry registry = new BridgeRegistry();
+		List<String> reloads = new ArrayList<>();
+		BridgeApiImpl api = new BridgeApiImpl(registry, reloads::add);
+		for (int i = 0; i < 2; i++) {
+			api.set("gale", "WAVING", "true", Policy.ASSIST);
+			api.mapLike("gale", "gale:reed", "minecraft:sugar_cane", Policy.ASSIST);
+			api.add("gale", snippet("waves"), Policy.ASSIST);
+		}
+		assertEquals(3, reloads.size(), reloads.toString());
+		assertEquals(1, registry.materials().length);
+		api.set("gale", "WAVING", "false", Policy.ASSIST);
+		assertEquals(4, reloads.size());
+		assertEquals(1, registry.options().length);
 	}
 
 	private static final String ATMOS = "layout(std140) uniform AtmosFrame { vec4 atmos_time; };";

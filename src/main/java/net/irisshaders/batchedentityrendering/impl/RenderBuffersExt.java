@@ -15,6 +15,10 @@ public interface RenderBuffersExt {
 		return false;
 	}
 
+	/** Visus V-75: which extended attributes the programs drawing these buffers read. */
+	default void visus$setRead(boolean midTexCoord, boolean tangent) {
+	}
+
 	/** Visus 0.11.0 (V-43): see FullyBufferedMultiBufferSource. */
 	default void visus$forgetRenderOrder() {
 	}

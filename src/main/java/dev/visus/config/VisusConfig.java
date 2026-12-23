@@ -68,6 +68,7 @@ public final class VisusConfig {
 		new Key("shadow.skipGlint", Source.COO, "oculus", "skipGlintInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipNameTags", Source.COO, "oculus", "skipNameTagsInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipBannerPatterns", Source.COO, "oculus", "skipBannerPatternsInShadowPass", "true", Kind.BOOL),
+		new Key("shadow.reuseTerrainList", Source.NONE, null, null, "true", Kind.BOOL),
 		new Key("batching.skipWithoutShaders", Source.COO, "oculus", "skipBatchingWithoutShaders", "true", Kind.BOOL),
 		new Key("compile.parallelLink", Source.RATOPT, "oculus_shaders", "parallel_link", "true", Kind.BOOL),
 		new Key("compile.parallelContexts", Source.RATOPT, "oculus_shaders", "parallel_contexts", "auto", Kind.MODE),
@@ -89,6 +90,8 @@ public final class VisusConfig {
 	public final boolean skipNameTagsInShadow;
 	/** Skip banner pattern layers in the shadow pass, keeping the base cloth. */
 	public final boolean skipBannerPatternsInShadow;
+	/** Keep the shadow pass's terrain list while it still covers the view (V-37). Off searches the chunks every frame. */
+	public final boolean reuseShadowTerrainList;
 	/** Use the vanilla entity buffer source while no shader pack is in use. */
 	public final boolean skipBatchingWithoutShaders;
 	/** Compile service: warm up pipeline links on the driver's own compiler threads (KHR/ARB_parallel_shader_compile). */
@@ -116,6 +119,7 @@ public final class VisusConfig {
 		this.skipGlintInShadow = bool(p, "shadow.skipGlint");
 		this.skipNameTagsInShadow = bool(p, "shadow.skipNameTags");
 		this.skipBannerPatternsInShadow = bool(p, "shadow.skipBannerPatterns");
+		this.reuseShadowTerrainList = bool(p, "shadow.reuseTerrainList");
 		this.skipBatchingWithoutShaders = bool(p, "batching.skipWithoutShaders");
 		this.compileParallelLink = bool(p, "compile.parallelLink");
 		this.compileParallelContexts = Mode.parse(p.getProperty("compile.parallelContexts"));

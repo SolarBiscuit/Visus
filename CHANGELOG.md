@@ -5,6 +5,31 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.13.0 (2026-12-22) "Shadow cost"
+Less CPU work in the shadow pass and for every entity vertex. No shadow or image should look different.
+- **Entity vertices are written the fast way again** (V-74). Vanilla has a fast path for them, but only for its own vertex format, so
+  with a shader pack on every vertex of most mods went value by value. The extra data packs need is now written in one go.
+- **The shadow pass skips tangents and mid-texture coordinates that no shadow program of the pack reads** (V-75).
+- **The list of chunks in the shadow pass is reused** (V-37). It was rebuilt every frame, and the main view's list with it. It is now made
+  a little larger than needed and kept until the camera, the view, the sun or the terrain has changed enough to matter.
+  - New option `shadow.reuseTerrainList` in the Visus config.
+  - The shadow pass and the main view each have their own list (V-66b).
+- **Flywheel:** a matrix inverse computed for every vertex is now computed once (V-38). Listed in `golden/CHANGES.md`.
+- **Fixes:**
+  - Shadows no longer jitter far from the world's origin: the camera position was rounded before it was snapped to the shadow grid.
+  - Settings in `gbuffers_line` and `gbuffers_particles*` programs (`const` directives) are read; they were ignored.
+  - A mod that registers the same option, material or snippet twice through the Visus API no longer reloads the pack.
+  - Shader stages are freed when a later stage does not compile or the program does not link.
+  - A pipeline is not destroyed twice when destroying another one failed.
+- **For testing:** `-Dvisus.countVertices=true` logs how many vertices took the fast path and how often the list was reused.
+- **Measured** (0.13.1 jar, same code; Linux host, RTX 2080 Ti, driver 595.80, 2560×1296):
+  - **T4 on Photon against 0.11.0, 6 pairs: FAIL.** `base` p95 +3.4 % and p99 +3.0 % (about 0.8 ms). `base` p50 −3.7 % and fps +2.0 %, not proven (the
+    interval includes 0). `overview` unchanged. The slow frames are the game-tick frames: a game tick takes 0.86 ms longer than on 0.11.0. The cause
+    is not proven.
+  - Same runs: shadow-pass CPU −15.0 % (`base`) and −25.0 % (`overview`), entity vertices in the shadow pass −85 %.
+  - T1 (Glimmer): only the V-38 change. T3 PASS on a repeat run. T5: no crash or GL error, one new unrelated sound message.
+  - MakeUp: quick check only (on/off, pack switch, reloads: no errors). Its speed was not measured.
+
 ## 0.12.1 (2026-12-22)
 Mod list details only; no code or shader changes.
 - The `oculus` entry is named "Oculus" (was "Visus (Oculus compatibility)").
@@ -38,7 +63,13 @@ Two parts: faster pack loading, and the small fixes from the audit of 0.11.0.
   - Shader stages are freed when a later stage of the same terrain program does not compile.
   - A custom texture path without a file extension, or with characters that are not allowed, no longer stops the pack.
 - **Removed:** a Flywheel mixin that did nothing (V-73).
-- **Measured:** not recorded yet.
+- **Measured** (Linux host, RTX 2080 Ti, driver 595.80, 2560×1296):
+  - Joining a world with a pack seen before, against part 1: Photon 2.42 → 0.61 s (−75 %), MakeUp 1.02 → 0.38 s (−62 %).
+  - T1 (Glimmer): GLSL as in Oculus 1.8.0 apart from listed changes. T3, T5 and the reload storm: PASS.
+  - T4 against 0.11.0, MakeUp (2026-12-22, 5 clean pairs): **undecided.** Base p50 +1.3 % (95 % interval -2.6 to +5.3 %), overview p50
+    -0.3 % (-4.0 to +3.5 %). A regression of 3 % is neither shown nor ruled out. The +8.4 % first measured on 2026-12-21 did not
+    repeat; other programs' CPU load had differed between those runs.
+  - T4, Photon: no valid result yet; only one pair was clean.
 
 ### Part 1: audit fixes
 The fixes for V-44…V-69. Tested in game on the Linux host on 2026-12-20; see "Measured".
@@ -82,7 +113,8 @@ The fixes for V-44…V-69. Tested in game on the Linux host on 2026-12-20; see "
     reviewed: far-terrain load timing (both directions, nest4#0 at 11.2 % as in 0.11.0), a waving banner, particles.
   - T4 against 0.11.0, 3 pairs each: Photon PASS (p50 -0.6 %, p99 -6.1 % base; -0.5 % / -0.9 % overview). MakeUp: the
     gate printed FAIL for overview p99 +3.9 %, but its 95 % interval is -5.4 to +13.9 %, the pairs point both ways and the
-    figure is under the ±5–6 % noise floor: no result. Base p50 -7.3 % (one outlier pair). A 4-pair rerun is open.
+    figure is under the ±5–6 % noise floor: no result. Base p50 -7.3 % (one outlier pair). These runs also had the T5 script playing (see the
+    correction below); the T4 results under part 2 replace them.
 
 - **Correction to the T4 figures of 0.9.9, 0.10.0 and 0.11.0:** the scripted timeline of the T5 test was still in the test world
   and played during these runs. Both sides had it, so the comparisons are like for like, but the camera was not on the scenes
