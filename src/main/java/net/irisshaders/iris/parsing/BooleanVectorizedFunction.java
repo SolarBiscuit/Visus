@@ -37,6 +37,11 @@ public class BooleanVectorizedFunction implements TypedFunction {
 	}
 
 	@Override
+	public boolean isPure() {
+		return inner.isPure();
+	}
+
+	@Override
 	public Parameter[] getParameters() {
 		return this.parameters;
 	}

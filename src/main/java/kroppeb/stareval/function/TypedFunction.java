@@ -34,6 +34,26 @@ public interface TypedFunction {
 		return 0;
 	}
 
+	/** Visus 0.14.0: what this function does, for the few the compiler writes out instead of calling. */
+	enum Inline {
+		/** Not written out: called through {@link #evaluateTo}, or {@code eval} for the primitive interfaces. */
+		NONE,
+		/** {@code if(condition, value, …, else)} */
+		IF,
+		/** {@code Math.min} over two or more arguments of the return type */
+		MIN,
+		/** {@code Math.max} over two or more arguments of the return type */
+		MAX,
+		/** {@code in(value, a, b, …)}: true if a float equals any of the others */
+		IN,
+		INT_TO_FLOAT,
+		FLOAT_TO_INT
+	}
+
+	default Inline inline() {
+		return Inline.NONE;
+	}
+
 	class Parameter {
 		private final Type type;
 		private final boolean isConstant;

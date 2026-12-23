@@ -34,6 +34,11 @@ public class FloatCachedUniform extends CachedUniform {
 		functionReturn.floatReturn = this.cached;
 	}
 
+	/** Visus 0.14.0: the current value, for compiled expressions. */
+	public float value() {
+		return this.cached;
+	}
+
 	@Override
 	public Type getType() {
 		return Type.Float;

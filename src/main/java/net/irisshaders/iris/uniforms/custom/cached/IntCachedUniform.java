@@ -34,6 +34,11 @@ public class IntCachedUniform extends CachedUniform {
 		functionReturn.intReturn = this.cached;
 	}
 
+	/** Visus 0.14.0: the current value, for compiled expressions. */
+	public int value() {
+		return this.cached;
+	}
+
 	@Override
 	public Type getType() {
 		return Type.Int;

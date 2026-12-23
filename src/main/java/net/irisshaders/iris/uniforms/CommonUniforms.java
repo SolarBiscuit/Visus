@@ -129,7 +129,7 @@ public final class CommonUniforms {
 		new CelestialUniforms(directives.getSunPathRotation()).addCelestialUniforms(uniforms);
 		IrisExclusiveUniforms.addIrisExclusiveUniforms(uniforms);
 		IrisTimeUniforms.addTimeUniforms(uniforms);
-		MatrixUniforms.addMatrixUniforms(uniforms, directives);
+		MatrixUniforms.addMatrixUniforms(uniforms, directives, updateNotifier.visus$frameState());
 		IdMapUniforms.addIdMapUniforms(updateNotifier, uniforms, idMap, directives.isOldHandLight());
 		CommonUniforms.generalCommonUniforms(uniforms, updateNotifier, directives);
 	}
@@ -137,7 +137,13 @@ public final class CommonUniforms {
 	public static void generalCommonUniforms(UniformHolder uniforms, FrameUpdateNotifier updateNotifier, PackDirectives directives) {
 		ExternallyManagedUniforms.addExternallyManagedUniforms117(uniforms);
 
-		SmoothedVec2f eyeBrightnessSmooth = new SmoothedVec2f(directives.getEyeBrightnessHalfLife(), directives.getEyeBrightnessHalfLife(), CommonUniforms::getEyeBrightness, updateNotifier);
+		// Visus 0.14.0: one pair of smoothed values per pipeline (it was one per program).
+		SmoothedVec2f eyeBrightnessSmooth = updateNotifier.visus$frameState().shared(
+			new SmoothingKey("eyeBrightnessSmooth", directives.getEyeBrightnessHalfLife(), directives.getEyeBrightnessHalfLife()),
+			() -> new SmoothedVec2f(directives.getEyeBrightnessHalfLife(), directives.getEyeBrightnessHalfLife(), CommonUniforms::getEyeBrightness, updateNotifier));
+		SmoothedFloat wetness = updateNotifier.visus$frameState().shared(
+			new SmoothingKey("wetness", directives.getWetnessHalfLife(), directives.getDrynessHalfLife()),
+			() -> new SmoothedFloat(directives.getWetnessHalfLife(), directives.getDrynessHalfLife(), CommonUniforms::getRainStrength, updateNotifier));
 		Vector2i eyeBrightnessSmoothValue = new Vector2i();
 
 		uniforms
@@ -170,7 +176,7 @@ public final class CommonUniforms {
 				return eyeBrightnessSmoothValue.set((int) smoothed.x(), (int) smoothed.y());
 			})
 			.uniform1f(PER_TICK, "rainStrength", CommonUniforms::getRainStrength)
-			.uniform1f(PER_TICK, "wetness", new SmoothedFloat(directives.getWetnessHalfLife(), directives.getDrynessHalfLife(), CommonUniforms::getRainStrength, updateNotifier))
+			.uniform1f(PER_TICK, "wetness", wetness)
 			.uniform3d(PER_FRAME, "skyColor", CommonUniforms::getSkyColor);
 
 		// Visus: the dh* defaults step aside for an API contributor that adds them (the Distant Horizons adapter while
@@ -178,6 +184,9 @@ public final class CommonUniforms {
 		if (!dev.visus.api.impl.LodHooks.isClaimed("dhFarPlane")) uniforms.uniform1f(PER_FRAME, "dhFarPlane", DHCompat::getFarPlane);
 		if (!dev.visus.api.impl.LodHooks.isClaimed("dhNearPlane")) uniforms.uniform1f(PER_FRAME, "dhNearPlane", DHCompat::getNearPlane);
 		if (!dev.visus.api.impl.LodHooks.isClaimed("dhRenderDistance")) uniforms.uniform1i(PER_FRAME, "dhRenderDistance", DHCompat::getRenderDistance);
+	}
+
+	private record SmoothingKey(String name, float up, float down) {
 	}
 
 	private static boolean isOnGround() {

@@ -101,6 +101,12 @@ public class BiomeUniforms {
 	private static long memoTime = Long.MIN_VALUE;
 	private static Holder<Biome> memoBiome;
 
+	/** Visus 0.14.0: on a world change; a biome holder keeps the registries of the world it came from. */
+	public static void visus$forgetBiome() {
+		memoBiome = null;
+		memoLevel = new java.lang.ref.WeakReference<>(null);
+	}
+
 	static Holder<Biome> biomeAt(LocalPlayer player) {
 		net.minecraft.world.level.Level level = player.level();
 		long pos = player.blockPosition().asLong();

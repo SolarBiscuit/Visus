@@ -55,8 +55,6 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.system.Configuration;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.FileSystems;
@@ -352,9 +350,16 @@ public class Iris {
 			return false;
 		}
 
-		Map<String, String> changedConfigs = tryReadConfigProperties(shaderPackConfigTxt)
-			.map(properties -> (Map<String, String>) (Object) properties)
-			.orElse(new HashMap<>());
+		// Visus 0.14.0 (V-76): a file that could not be read counted as "no settings", and was then deleted or overwritten.
+		Map<String, String> changedConfigs;
+		boolean settingsRead = true;
+		try {
+			changedConfigs = (Map<String, String>) (Object) dev.visus.util.SettingsFiles.read(shaderPackConfigTxt);
+		} catch (IOException e) {
+			logger.error("Could not read the shader pack settings {}; the pack loads without them and the file is left alone", shaderPackConfigTxt, e);
+			changedConfigs = new HashMap<>();
+			settingsRead = false;
+		}
 
 		changedConfigs.putAll(shaderPackOptionQueue);
 		clearShaderPackOptionQueue();
@@ -382,7 +387,9 @@ public class Iris {
 			changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
 			dev.visus.api.impl.bridge.OptionOverrides.restorePlayerValues(configsToSave, changedConfigs, modOptions.applied());
 
-			tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
+			if (settingsRead) {
+				tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
+			}
 		} catch (Exception e) {
 			logger.error("Failed to load the shaderpack \"{}\"!", name);
 			logger.error("", e);
@@ -469,39 +476,16 @@ public class Iris {
 		}
 	}
 
-	private static Optional<Properties> tryReadConfigProperties(Path path) {
-		Properties properties = new Properties();
-
-		if (Files.exists(path)) {
-			try (InputStream is = Files.newInputStream(path)) {
-				// NB: config properties are specified to be encoded with ISO-8859-1 by OptiFine,
-				//     so we don't need to do the UTF-8 workaround here.
-				properties.load(is);
-			} catch (IOException e) {
-				// TODO: Better error handling
-				return Optional.empty();
-			}
-		}
-
-		return Optional.of(properties);
-	}
-
 	private static void tryUpdateConfigPropertiesFile(Path path, Properties properties) {
 		try {
 			if (properties.isEmpty()) {
 				// Delete the file or don't create it if there are no changed configs
-				if (Files.exists(path)) {
-					Files.delete(path);
-				}
-
-				return;
-			}
-
-			try (OutputStream out = Files.newOutputStream(path)) {
-				properties.store(out, null);
+				Files.deleteIfExists(path);
+			} else {
+				dev.visus.util.SettingsFiles.write(path, properties, null);
 			}
 		} catch (IOException e) {
-			// TODO: Better error handling
+			logger.error("Could not save the shader pack settings to {}; the file is as it was", path, e);
 		}
 	}
 

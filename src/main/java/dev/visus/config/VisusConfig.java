@@ -58,7 +58,7 @@ public final class VisusConfig {
 	/** Where a missing key is migrated from. NONE: a Visus-only key, taken from the default. */
 	private enum Source { COO, RATOPT, NONE }
 
-	private enum Kind { BOOL, MODE, CONTEXTS }
+	private enum Kind { BOOL, MODE, CONTEXTS, ORDER }
 
 	private record Key(String name, Source source, String section, String sourceKey, String def, Kind kind) {
 	}
@@ -70,6 +70,8 @@ public final class VisusConfig {
 		new Key("shadow.skipBannerPatterns", Source.COO, "oculus", "skipBannerPatternsInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.reuseTerrainList", Source.NONE, null, null, "false", Kind.BOOL),
 		new Key("batching.skipWithoutShaders", Source.COO, "oculus", "skipBatchingWithoutShaders", "true", Kind.BOOL),
+		new Key("batching.order", Source.NONE, null, null, "sortkey", Kind.ORDER),
+		new Key("uniforms.compiled", Source.NONE, null, null, "true", Kind.BOOL),
 		new Key("compile.parallelLink", Source.RATOPT, "oculus_shaders", "parallel_link", "true", Kind.BOOL),
 		new Key("compile.parallelContexts", Source.RATOPT, "oculus_shaders", "parallel_contexts", "auto", Kind.MODE),
 		new Key("compile.contexts", Source.RATOPT, "oculus_shaders", "compile_contexts", "4", Kind.CONTEXTS),
@@ -94,6 +96,10 @@ public final class VisusConfig {
 	public final boolean reuseShadowTerrainList;
 	/** Use the vanilla entity buffer source while no shader pack is in use. */
 	public final boolean skipBatchingWithoutShaders;
+	/** Order entity draws with the graph library, as before 0.14.0. The result is the same; this is for comparing. */
+	public final boolean graphOrder;
+	/** Compile a pack's custom uniforms to bytecode. Off evaluates the expression tree each frame. */
+	public final boolean compiledUniforms;
 	/** Compile service: warm up pipeline links on the driver's own compiler threads (KHR/ARB_parallel_shader_compile). */
 	public final boolean compileParallelLink;
 	/** Compile service: compile and link copies on hidden shared GL contexts. */
@@ -123,6 +129,8 @@ public final class VisusConfig {
 		this.skipBannerPatternsInShadow = bool(p, "shadow.skipBannerPatterns");
 		this.reuseShadowTerrainList = bool(p, "shadow.reuseTerrainList");
 		this.skipBatchingWithoutShaders = bool(p, "batching.skipWithoutShaders");
+		this.graphOrder = p.getProperty("batching.order").equals("graph");
+		this.compiledUniforms = bool(p, "uniforms.compiled");
 		this.compileParallelLink = bool(p, "compile.parallelLink");
 		this.compileParallelContexts = Mode.parse(p.getProperty("compile.parallelContexts"));
 		this.compileContexts = Integer.parseInt(p.getProperty("compile.contexts"));
@@ -225,6 +233,7 @@ public final class VisusConfig {
 		String t = v.trim().toLowerCase(Locale.ROOT);
 		return switch (k.kind()) {
 			case BOOL -> t.equals("true") || t.equals("false") ? t : null;
+			case ORDER -> t.equals("sortkey") || t.equals("graph") ? t : null;
 			case MODE -> {
 				Mode m = Mode.parse(t);
 				yield m == null ? null : m.id();
@@ -248,6 +257,8 @@ public final class VisusConfig {
 			w.write("# Shadow pass: skip sign text, enchantment glint, name tags and banner pattern layers. They are rarely\n");
 			w.write("# visible in shadows and cost draw calls.\n");
 			w.write("# batching.skipWithoutShaders: use the vanilla entity buffers while no shader pack is in use.\n");
+			w.write("# batching.order: sortkey | graph. How entity draws are ordered; graph is the older, slower way to the same order.\n");
+			w.write("# uniforms.compiled: compile a pack's custom uniforms to bytecode. false evaluates them step by step.\n");
 			w.write("#\n");
 			w.write("# Compile service (pack load and apply):\n");
 			w.write("#   compile.parallelLink: warm up the pipeline's program links on the driver's compiler threads.\n");
@@ -287,7 +298,8 @@ public final class VisusConfig {
 			int eq = line.indexOf('=');
 			if (in && eq > 0) {
 				String value = line.substring(eq + 1).trim();
-				int hash = value.indexOf('#');
+				int quote = value.startsWith("\"") ? value.indexOf('"', 1) : -1;
+				int hash = value.indexOf('#', quote + 1); // Visus 0.14.0: a # inside the quotes is part of the value
 				if (hash >= 0) {
 					value = value.substring(0, hash).trim();
 				}

@@ -21,10 +21,8 @@ public final class IdMapUniforms {
 	}
 
 	public static void addIdMapUniforms(FrameUpdateNotifier notifier, UniformHolder uniforms, IdMap idMap, boolean isOldHandLight) {
-		HeldItemSupplier mainHandSupplier = new HeldItemSupplier(InteractionHand.MAIN_HAND, idMap.getItemIdMap(), isOldHandLight);
-		HeldItemSupplier offHandSupplier = new HeldItemSupplier(InteractionHand.OFF_HAND, idMap.getItemIdMap(), false);
-		notifier.addListener(mainHandSupplier::update);
-		notifier.addListener(offHandSupplier::update);
+		HeldItemSupplier mainHandSupplier = heldItem(notifier, InteractionHand.MAIN_HAND, idMap, isOldHandLight);
+		HeldItemSupplier offHandSupplier = heldItem(notifier, InteractionHand.OFF_HAND, idMap, false);
 
 		uniforms
 			.uniform1i(UniformUpdateFrequency.PER_FRAME, "heldItemId", mainHandSupplier::getIntID)
@@ -33,6 +31,28 @@ public final class IdMapUniforms {
 			.uniform1i(PER_FRAME, "heldBlockLightValue2", offHandSupplier::getLightValue)
 			.uniform3f(PER_FRAME, "heldBlockLightColor", mainHandSupplier::getLightColor)
 			.uniform3f(PER_FRAME, "heldBlockLightColor2", offHandSupplier::getLightColor);
+	}
+
+	/** Visus 0.14.0: one per hand and pipeline (it was one per hand and program). */
+	private static HeldItemSupplier heldItem(FrameUpdateNotifier notifier, InteractionHand hand, IdMap idMap, boolean isOldHandLight) {
+		return notifier.visus$frameState().shared(new HeldItemKey(hand, System.identityHashCode(idMap), idMap, isOldHandLight), () -> {
+			HeldItemSupplier supplier = new HeldItemSupplier(hand, idMap.getItemIdMap(), isOldHandLight);
+			notifier.addListener(supplier::update);
+			return supplier;
+		});
+	}
+
+	private record HeldItemKey(InteractionHand hand, int identity, IdMap idMap, boolean oldHandLight) {
+		// The id map by identity: IdMap.equals compares whole maps.
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof HeldItemKey k && k.hand == hand && k.idMap == idMap && k.oldHandLight == oldHandLight;
+		}
+
+		@Override
+		public int hashCode() {
+			return identity * 31 + hand.ordinal() * 2 + (oldHandLight ? 1 : 0);
+		}
 	}
 
 	/**

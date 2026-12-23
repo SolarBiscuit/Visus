@@ -5,6 +5,20 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.14.0 (2026-12-23) "Uniforms & batching"
+Less CPU work for custom uniforms and for sorting entity draws. The image should not change, except where a fix below says so.
+- **Custom uniforms are compiled** (`uniforms.compiled`, on by default). If that fails, they are evaluated as before.
+- **Programs share camera, held-item, smoothing and inverse-matrix state** instead of each keeping its own.
+- **New entity draw sorter** (`batching.order=sortkey|graph`): same order as the old graph, which still handles cycles.
+- **Entity buffers shrink again** after a peak.
+- **Fixes:**
+  - Shader pack settings are no longer lost when their file cannot be read or a save is interrupted (V-76).
+  - Custom uniforms nothing uses are no longer evaluated; one that only a late program reads (Distant Horizons, Flywheel) is no longer 0 (V-56).
+  - Division by zero and an empty `randomInt` range in a pack's expressions no longer stop the frame. `random` and `randomInt` are marked as never constant.
+  - A `#` inside quotes in the Visus config is kept. The last biome is forgotten on a world change.
+- **For testing:** `-Dvisus.uniforms.verify=true` and `-Dvisus.order.verify=true` compare the new code with the old in game.
+- **Not measured.** The areas changed are about 2 % of render-thread time. T1, T3, T4 and T5 are left for Concordance.
+
 ## 0.13.3 (2026-12-22)
 - **Shadow chunk list reuse is off by default** (V-37, `shadow.reuseTerrainList=false`). It saves nothing while the camera moves.
 - **Measured** (0.13.2 jar, Photon, 3 launches, each feature switched on and off every 15 s, no profiler; Linux host, RTX 2080 Ti, 2560×1296):

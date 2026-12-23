@@ -3,6 +3,7 @@ package net.irisshaders.batchedentityrendering.impl;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.visus.render.BufferShrink;
 import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.mixin.RenderTypeAccessor;
 import net.irisshaders.iris.vertices.IrisExtendedBufferBuilder;
@@ -20,10 +21,13 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 	private final List<BufferBuilder.RenderedBuffer> segmentBuffers = new ArrayList<>();
 	private final List<RenderType> segmentTypes = new ArrayList<>();
 	private RenderType currentType;
+	private static final int INITIAL_SIZE = 512 * 1024;
+	// Visus 0.14.0: gives memory back after a peak. The new size waits for a moment when nothing in the buffer is needed.
+	private final BufferShrink shrink = new BufferShrink(INITIAL_SIZE);
+	private int shrinkTo;
 
 	public SegmentedBufferBuilder() {
-		// 2 MB initial allocation
-		this.buffer = new BufferBuilder(512 * 1024);
+		this.buffer = new BufferBuilder(INITIAL_SIZE);
 		this.currentType = null;
 	}
 
@@ -41,6 +45,8 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 		if (!Objects.equals(currentType, renderType)) {
 			if (currentType != null) {
 				finishCurrent();
+			} else if (shrinkTo != 0) {
+				applyShrink();
 			}
 
 			buffer.begin(renderType.mode(), renderType.format());
@@ -94,11 +100,24 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 	 * segments, same order, and the same "nothing if no type was started" rule.
 	 */
 	public void drainSegmentsInto(PooledLists<RenderType, BufferBuilder.RenderedBuffer> out) {
+		MemoryTrackingBuffer memory = (MemoryTrackingBuffer) buffer;
+
 		if (currentType == null) {
+			// Not used since the last time. Nothing will come through getBuffer to shrink it, so it happens here.
+			int size = shrink.use(memory.getAllocatedSize(), 0);
+			if (size != 0) {
+				shrinkTo = size;
+				applyShrink();
+			}
 			return;
 		}
 
 		finishCurrent();
+
+		int size = shrink.use(memory.getAllocatedSize(), memory.visus$pendingBytes());
+		if (size != 0) {
+			shrinkTo = size;
+		}
 
 		for (int i = 0, n = segmentTypes.size(); i < n; i++) {
 			out.add(segmentTypes.get(i), segmentBuffers.get(i));
@@ -106,6 +125,12 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 
 		segmentBuffers.clear();
 		segmentTypes.clear();
+	}
+
+	/** Does nothing while the buffer is in use; the next decision comes after another window. */
+	private void applyShrink() {
+		((MemoryTrackingBuffer) buffer).visus$shrink(shrinkTo);
+		shrinkTo = 0;
 	}
 
 	/** Visus 0.12.0 (V-65): drops the segments and whatever is being built, without drawing. */

@@ -42,6 +42,13 @@ public class CustomUniforms implements FunctionContext {
 	// Visus 0.10.0: what push(pass) walks: flat arrays in uniformOrder, with the version last pushed to each location.
 	private final Map<Object, PushList> pushLists = new Object2ObjectOpenHashMap<>();
 
+	// Visus 0.14.0 (V-56): uniformOrder before optimise() dropped the unused ones.
+	private final List<CachedUniform> fullOrder;
+	// Visus 0.14.0: custom uniforms not compiled yet; update() compiles and removes those in use.
+	private final Map<CachedUniform, dev.visus.uniforms.UniformExpression> expressions = new Object2ObjectOpenHashMap<>();
+	private boolean compilePending = true;
+	private boolean updated;
+
 	private static final class PushList {
 		final CachedUniform[] uniforms;
 		final int[] locations;
@@ -75,9 +82,12 @@ public class CustomUniforms implements FunctionContext {
 		for (Builder.Variable variable : variables.values()) {
 			try {
 				Expression expression = resolver.resolveExpression(variable.type, variable.expression);
+				dev.visus.uniforms.UniformExpression evaluated =
+					new dev.visus.uniforms.UniformExpression(variable.name, variable.type, expression);
 				CachedUniform cachedUniform = CachedUniform
-					.forExpression(variable.name, variable.type, expression, this);
+					.forExpression(variable.name, variable.type, evaluated, this);
 				this.addVariable(expression, cachedUniform);
+				this.expressions.put(cachedUniform, evaluated);
 				if (variable.uniform) {
 					this.uniforms.add(cachedUniform);
 				}
@@ -188,6 +198,7 @@ public class CustomUniforms implements FunctionContext {
 			}
 
 			this.uniformOrder = ordered;
+			this.fullOrder = List.copyOf(ordered);
 		}
 	}
 
@@ -204,7 +215,9 @@ public class CustomUniforms implements FunctionContext {
 
 	public void assignTo(LocationalUniformHolder targetHolder) {
 		Object2IntMap<CachedUniform> locations = new Object2IntOpenHashMap<>();
-		for (CachedUniform uniform : this.uniformOrder) {
+		// Visus 0.14.0 (V-56): all of them, also those optimise() dropped. Distant Horizons, Flywheel and API programs
+		// are built after it, and a uniform only they read stayed at 0.
+		for (CachedUniform uniform : this.fullOrder) {
 			try {
 				OptionalInt location = targetHolder.location(uniform.getName(), Type.convert(uniform.getType()));
 				if (location.isPresent()) {
@@ -215,6 +228,7 @@ public class CustomUniforms implements FunctionContext {
 			}
 		}
 		this.locationMap.put(targetHolder, locations);
+		visus$restore(locations.keySet());
 
 		CachedUniform[] pushUniforms = new CachedUniform[locations.size()];
 		int[] pushLocations = new int[locations.size()];
@@ -250,10 +264,61 @@ public class CustomUniforms implements FunctionContext {
 	}
 
 
+	/** Visus 0.14.0 (V-56): puts dropped uniforms a late program reads back in their place, with all they depend on. */
+	private void visus$restore(Set<CachedUniform> wanted) {
+		if (this.uniformOrder.size() == this.fullOrder.size()) {
+			return; // nothing was dropped
+		}
+		Set<CachedUniform> active = new ObjectOpenHashSet<>(this.uniformOrder);
+		Set<CachedUniform> restored = new ObjectOpenHashSet<>();
+		List<CachedUniform> open = new ArrayList<>(wanted);
+		while (!open.isEmpty()) {
+			CachedUniform uniform = open.remove(open.size() - 1);
+			if (active.add(uniform)) {
+				restored.add(uniform);
+				open.addAll(this.dependsOn.getOrDefault(uniform, List.of()));
+			}
+		}
+		if (restored.isEmpty()) {
+			return;
+		}
+		this.uniformOrder.clear();
+		for (CachedUniform uniform : this.fullOrder) {
+			if (active.contains(uniform)) {
+				this.uniformOrder.add(uniform);
+				if (this.updated && restored.contains(uniform)) {
+					uniform.update(); // the program may draw before the next frame's update()
+				}
+			}
+		}
+		this.compilePending = true;
+	}
+
 	public void update() {
+		if (this.compilePending) {
+			compile();
+		}
+		this.updated = true;
+
 		for (CachedUniform value : this.uniformOrder) {
 			value.update();
 		}
+	}
+
+	/** Visus 0.14.0: on the first update, so after {@link #optimise()} has dropped the unused ones, and after a restore. */
+	private void compile() {
+		this.compilePending = false;
+		if (!dev.visus.config.VisusConfig.get().compiledUniforms) {
+			return;
+		}
+		List<dev.visus.uniforms.UniformExpression> used = new ArrayList<>();
+		for (CachedUniform uniform : this.uniformOrder) {
+			dev.visus.uniforms.UniformExpression expression = this.expressions.remove(uniform); // each is compiled once
+			if (expression != null) {
+				used.add(expression);
+			}
+		}
+		dev.visus.uniforms.UniformExpression.compileAll(used, this, dev.visus.uniforms.UniformExpression.VERIFY);
 	}
 
 	public void push(Object pass) {
@@ -324,8 +389,9 @@ public class CustomUniforms implements FunctionContext {
 				List<CachedUniform> dependencies = this.dependsOn.get(uniform);
 				if (dependencies != null) {
 					for (CachedUniform dependency : dependencies) {
-						// reduce count by 1
-						dependedByCount.computeIntIfPresent(dependency, (key, value) -> value - 1);
+						// reduce count by 1. Visus 0.14.0 (V-56): null at 0 removes it; a 0 that stayed kept whole unused
+						// chains alive, evaluated every frame.
+						dependedByCount.computeIntIfPresent(dependency, (key, value) -> value > 1 ? value - 1 : null);
 					}
 				}
 			}

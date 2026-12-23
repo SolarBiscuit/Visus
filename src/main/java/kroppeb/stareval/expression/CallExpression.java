@@ -15,6 +15,16 @@ public class CallExpression implements Expression {
 		this.arguments = arguments;
 	}
 
+	/** Visus 0.14.0: for the expression compiler. */
+	public TypedFunction getFunction() {
+		return function;
+	}
+
+	/** Visus 0.14.0: for the expression compiler, which does not change the array. */
+	public Expression[] getArguments() {
+		return arguments;
+	}
+
 	@Override
 	public void evaluateTo(FunctionContext context, FunctionReturn functionReturn) {
 		this.function.evaluateTo(this.arguments, context, functionReturn);

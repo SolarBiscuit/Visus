@@ -133,4 +133,26 @@ class VisusConfigTest {
 		assertTrue(c.skipGlintInShadow);
 		assertFalse(c.skipNameTagsInShadow);
 	}
+
+	@Test
+	void entityOrderAndCompiledUniforms(@TempDir Path dir) throws Exception {
+		Path file = dir.resolve("visus.properties");
+		VisusConfig c = VisusConfig.load(file, null);
+		assertFalse(c.graphOrder);
+		assertTrue(c.compiledUniforms);
+
+		Files.writeString(file, "batching.order=Graph\nuniforms.compiled=false\n", StandardCharsets.UTF_8);
+		c = VisusConfig.load(file, null);
+		assertTrue(c.graphOrder);
+		assertFalse(c.compiledUniforms);
+
+		Files.writeString(file, "batching.order=fastest\n", StandardCharsets.UTF_8);
+		assertFalse(VisusConfig.load(file, null).graphOrder, "an unknown order is the default");
+	}
+
+	@Test
+	void aHashInsideQuotesIsPartOfTheValue() {
+		var section = VisusConfig.readTomlSection(java.util.List.of("[oculus]", "a = \"x # y\" # note", "b = 3 # note", "c = \"z\""), "oculus");
+		assertEquals(java.util.Map.of("a", "x # y", "b", "3", "c", "z"), section);
+	}
 }

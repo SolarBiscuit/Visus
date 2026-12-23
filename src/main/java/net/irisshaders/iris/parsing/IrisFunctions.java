@@ -132,7 +132,8 @@ public class IrisFunctions {
 
 			{
 				// remainder
-				IrisFunctions.<II2IFunction>addVectorizable("remainder", (a, b) -> a % b);
+				// Visus 0.14.0: 0 for a zero divisor (undefined in GLSL). It threw ArithmeticException, which ended the frame.
+				IrisFunctions.<II2IFunction>addVectorizable("remainder", (a, b) -> b == 0 ? 0 : a % b);
 				IrisFunctions.<FF2FFunction>add("remainder", (a, b) -> a % b);
 
 				// IrisFunctions.addBinaryOpJOML("multiply", VectorType.VEC2, Vector2f::??);
@@ -305,6 +306,11 @@ public class IrisFunctions {
 							Arrays.fill(inputs, Type.Float);
 							IrisFunctions.add("min", new AbstractTypedFunction(Type.Float, inputs) {
 								@Override
+								public Inline inline() {
+									return Inline.MIN;
+								}
+
+								@Override
 								public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 									params[0].evaluateTo(context, functionReturn);
 									float min = functionReturn.floatReturn;
@@ -321,6 +327,11 @@ public class IrisFunctions {
 							Type[] inputs = new Type[length];
 							Arrays.fill(inputs, Type.Float);
 							IrisFunctions.add("max", new AbstractTypedFunction(Type.Float, inputs) {
+								@Override
+								public Inline inline() {
+									return Inline.MAX;
+								}
+
 								@Override
 								public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 									params[0].evaluateTo(context, functionReturn);
@@ -339,6 +350,11 @@ public class IrisFunctions {
 							Arrays.fill(inputs, Type.Int);
 							IrisFunctions.addVectorizable("min", new AbstractTypedFunction(Type.Int, inputs) {
 								@Override
+								public Inline inline() {
+									return Inline.MIN;
+								}
+
+								@Override
 								public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 									params[0].evaluateTo(context, functionReturn);
 									int min = functionReturn.intReturn;
@@ -355,6 +371,11 @@ public class IrisFunctions {
 							Type[] inputs = new Type[length];
 							Arrays.fill(inputs, Type.Int);
 							IrisFunctions.addVectorizable("max", new AbstractTypedFunction(Type.Int, inputs) {
+								@Override
+								public Inline inline() {
+									return Inline.MAX;
+								}
+
 								@Override
 								public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 									params[0].evaluateTo(context, functionReturn);
@@ -420,20 +441,70 @@ public class IrisFunctions {
 			{
 				{
 					// fmod
-					IrisFunctions.<II2IFunction>addVectorizable("fmod", Math::floorMod);
+					IrisFunctions.<II2IFunction>addVectorizable("fmod", (a, b) -> b == 0 ? 0 : Math.floorMod(a, b)); // Visus 0.14.0: as remainder
 					IrisFunctions.<FF2FFunction>add("fmod", (a, b) -> (a % b + b) % b);
 				}
 				{
 					Random random = new Random();
 					// randomInt(), randomInt(int bound), randomInt(int inclusiveMin, int exclusiveMax)
-					IrisFunctions.<V2IFunction>addVectorizable("randomInt", random::nextInt);
-					IrisFunctions.<I2IFunction>addVectorizable("randomInt", random::nextInt);
-					IrisFunctions.<II2IFunction>addVectorizable("randomInt", (a, b) -> random.nextInt(b - a) + a);
+					// Visus 0.14.0: not pure, and an empty range gives its lower end (it threw during the frame).
+					addVectorizable("randomInt", new V2IFunction() {
+						@Override
+						public int eval() {
+							return random.nextInt();
+						}
+
+						@Override
+						public boolean isPure() {
+							return false;
+						}
+					});
+					addVectorizable("randomInt", new I2IFunction() {
+						@Override
+						public int eval(int bound) {
+							return bound > 0 ? random.nextInt(bound) : 0;
+						}
+
+						@Override
+						public boolean isPure() {
+							return false;
+						}
+					});
+					addVectorizable("randomInt", new II2IFunction() {
+						@Override
+						public int eval(int min, int max) {
+							return min < max ? random.nextInt(min, max) : min;
+						}
+
+						@Override
+						public boolean isPure() {
+							return false;
+						}
+					});
 
 					// random, random(float min, float max)
-					IrisFunctions.<V2FFunction>add("random", random::nextFloat);
-					IrisFunctions.<FF2FFunction>add("random", (min, max) ->
-						min + random.nextFloat() * (max - min));
+					add("random", new V2FFunction() {
+						@Override
+						public float eval() {
+							return random.nextFloat();
+						}
+
+						@Override
+						public boolean isPure() {
+							return false;
+						}
+					});
+					add("random", new FF2FFunction() {
+						@Override
+						public float eval(float min, float max) {
+							return min + random.nextFloat() * (max - min);
+						}
+
+						@Override
+						public boolean isPure() {
+							return false;
+						}
+					});
 				}
 				{
 					// IF
@@ -443,6 +514,11 @@ public class IrisFunctions {
 					// TODO: optifine requires vararg
 					for (Type.Primitive type : Type.AllPrimitives) {
 						add("if", new AbstractTypedFunction(type, new Type[]{Type.Boolean, type, type}) {
+							@Override
+							public Inline inline() {
+								return Inline.IF;
+							}
+
 							@Override
 							public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 								params[0].evaluateTo(context, functionReturn);
@@ -457,6 +533,11 @@ public class IrisFunctions {
 
 					for (Type type : VectorType.AllVectorTypes) {
 						add("if", new AbstractTypedFunction(type, new Type[]{Type.Boolean, type, type}) {
+							@Override
+							public Inline inline() {
+								return Inline.IF;
+							}
+
 							@Override
 							public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 								params[0].evaluateTo(context, functionReturn);
@@ -483,6 +564,11 @@ public class IrisFunctions {
 								params[length * 2] = type;
 								int finalLength = length * 2;
 								add("if", new AbstractTypedFunction(type, params) {
+									@Override
+									public Inline inline() {
+										return Inline.IF;
+									}
+
 									@Override
 									public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 										for (int i = 0; i < finalLength; i += 2) {
@@ -682,11 +768,11 @@ public class IrisFunctions {
 
 		// casts
 		{
-			addImplicitCast(Type.Int, Type.Float, r -> {
+			addImplicitCast(Type.Int, Type.Float, TypedFunction.Inline.INT_TO_FLOAT, r -> {
 				r.floatReturn = r.intReturn;
 			});
 			// this is actually done by round i think
-			addExplicitCast(Type.Float, Type.Int, r -> {
+			addExplicitCast(Type.Float, Type.Int, TypedFunction.Inline.FLOAT_TO_INT, r -> {
 				r.intReturn = (int) r.floatReturn;
 			});
 		}
@@ -710,6 +796,11 @@ public class IrisFunctions {
 						Type.Boolean,
 						params
 					) {
+						@Override
+						public Inline inline() {
+							return Inline.IN;
+						}
+
 						@Override
 						public void evaluateTo(Expression[] params, FunctionContext context, FunctionReturn functionReturn) {
 							params[0].evaluateTo(context, functionReturn);
@@ -1198,8 +1289,13 @@ public class IrisFunctions {
 		builder.add(name, function);
 	}
 
-	static void addCast(final String name, final Type from, final Type to, final Consumer<FunctionReturn> function) {
+	static void addCast(final String name, final Type from, final Type to, final TypedFunction.Inline inline, final Consumer<FunctionReturn> function) {
 		add(name, new TypedFunction() {
+			@Override
+			public Inline inline() {
+				return inline;
+			}
+
 			@Override
 			public Type getReturnType() {
 				return to;
@@ -1218,13 +1314,13 @@ public class IrisFunctions {
 		});
 	}
 
-	static void addImplicitCast(final Type from, final Type to, final Consumer<FunctionReturn> function) {
-		addCast("<cast>", from, to, function);
-		addExplicitCast(from, to, function);
+	static void addImplicitCast(final Type from, final Type to, final TypedFunction.Inline inline, final Consumer<FunctionReturn> function) {
+		addCast("<cast>", from, to, inline, function);
+		addExplicitCast(from, to, inline, function);
 	}
 
-	static void addExplicitCast(final Type from, final Type to, final Consumer<FunctionReturn> function) {
-		addCast("to" + to.getClass().getSimpleName(), from, to, function);
+	static void addExplicitCast(final Type from, final Type to, final TypedFunction.Inline inline, final Consumer<FunctionReturn> function) {
+		addCast("to" + to.getClass().getSimpleName(), from, to, inline, function);
 	}
 
 	public static void main(String[] args) {

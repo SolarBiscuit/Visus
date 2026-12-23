@@ -6,6 +6,8 @@ import dev.visus.render.PendingOrder;
 import dev.visus.render.PooledLists;
 import net.irisshaders.batchedentityrendering.impl.ordering.GraphTranslucencyRenderOrderManager;
 import net.irisshaders.batchedentityrendering.impl.ordering.RenderOrderManager;
+import net.irisshaders.batchedentityrendering.impl.ordering.SortKeyRenderOrderManager;
+import net.irisshaders.batchedentityrendering.impl.ordering.VerifyingRenderOrderManager;
 import net.irisshaders.iris.layer.WrappingMultiBufferSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -55,7 +57,9 @@ public class FullyBufferedMultiBufferSource extends MultiBufferSource.BufferSour
 	public FullyBufferedMultiBufferSource() {
 		super(new BufferBuilder(0), Collections.emptyMap());
 
-		this.renderOrderManager = new GraphTranslucencyRenderOrderManager();
+		this.renderOrderManager = VerifyingRenderOrderManager.ENABLED ? new VerifyingRenderOrderManager()
+			: dev.visus.config.VisusConfig.get().graphOrder ? new GraphTranslucencyRenderOrderManager()
+			: new SortKeyRenderOrderManager();
 		this.builders = new SegmentedBufferBuilder[NUM_BUFFERS];
 
 		// Visus 0.9.3: builders are created on first use (affinities are handed out from 0 up). Each holds 512 KB of

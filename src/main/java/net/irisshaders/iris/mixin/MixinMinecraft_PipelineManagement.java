@@ -54,6 +54,7 @@ public class MixinMinecraft_PipelineManagement {
 	 */
 	@Inject(method = "updateLevelInEngines", at = @At("HEAD"))
 	private void iris$resetPipeline(@Nullable ClientLevel level, CallbackInfo ci) {
+		net.irisshaders.iris.uniforms.BiomeUniforms.visus$forgetBiome();
 		// Visus (V-20): compare by value. With != this was always true while a level was set, so every world join threw
 		// away the pipeline built at the title screen (or kept from the last visit) and built it again.
 		if (!Objects.equals(Iris.getCurrentDimension(), Iris.lastDimension)) {

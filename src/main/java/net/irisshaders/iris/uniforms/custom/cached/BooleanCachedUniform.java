@@ -34,6 +34,11 @@ public class BooleanCachedUniform extends CachedUniform {
 		functionReturn.booleanReturn = this.cached;
 	}
 
+	/** Visus 0.14.0: the current value, for compiled expressions. */
+	public boolean value() {
+		return this.cached;
+	}
+
 	@Override
 	public Type getType() {
 		return Type.Boolean;

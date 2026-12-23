@@ -5,8 +5,6 @@ import net.irisshaders.iris.gui.option.IrisVideoSettings;
 import net.irisshaders.iris.pathways.colorspace.ColorSpace;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -124,11 +122,8 @@ public class IrisConfig {
 			return;
 		}
 
-		Properties properties = new Properties();
 		// NB: This uses ISO-8859-1 with unicode escapes as the encoding
-		try (InputStream is = Files.newInputStream(propertiesPath)) {
-			properties.load(is);
-		}
+		Properties properties = dev.visus.util.SettingsFiles.read(propertiesPath);
 		shaderPackName = properties.getProperty("shaderPack");
 		enableShaders = !"false".equals(properties.getProperty("enableShaders"));
 		enableDebugOptions = "true".equals(properties.getProperty("enableDebugOptions"));
@@ -164,8 +159,6 @@ public class IrisConfig {
 		properties.setProperty("maxShadowRenderDistance", String.valueOf(IrisVideoSettings.shadowDistance));
 		properties.setProperty("colorSpace", IrisVideoSettings.colorSpace.name());
 		// NB: This uses ISO-8859-1 with unicode escapes as the encoding
-		try (OutputStream os = Files.newOutputStream(propertiesPath)) {
-			properties.store(os, COMMENT);
-		}
+		dev.visus.util.SettingsFiles.write(propertiesPath, properties, COMMENT);
 	}
 }

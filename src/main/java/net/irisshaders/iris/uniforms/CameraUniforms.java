@@ -20,7 +20,7 @@ public class CameraUniforms {
 	}
 
 	public static void addCameraUniforms(UniformHolder uniforms, FrameUpdateNotifier notifier) {
-		CameraPositionTracker tracker = new CameraPositionTracker(notifier);
+		CameraPositionTracker tracker = notifier.visus$frameState().shared("camera", () -> new CameraPositionTracker(notifier));
 
 		uniforms
 			.uniform1f(ONCE, "near", () -> 0.05)
@@ -95,10 +95,11 @@ public class CameraUniforms {
 		private static final double WALK_RANGE = 30000;
 		private static final double TP_RANGE = 1000;
 		private final Vector3d shift = new Vector3d();
-		private Vector3d previousCameraPosition = new Vector3d();
-		private Vector3d currentCameraPosition = new Vector3d();
-		private Vector3d previousCameraPositionUnshifted = new Vector3d();
-		private Vector3d currentCameraPositionUnshifted = new Vector3d();
+		// Visus 0.14.0: overwritten each frame (4 new vectors per program before). Every consumer copies what it reads.
+		private final Vector3d previousCameraPosition = new Vector3d();
+		private final Vector3d currentCameraPosition = new Vector3d();
+		private final Vector3d previousCameraPositionUnshifted = new Vector3d();
+		private final Vector3d currentCameraPositionUnshifted = new Vector3d();
 
 		CameraPositionTracker(FrameUpdateNotifier notifier) {
 			notifier.addListener(this::update);
@@ -114,10 +115,17 @@ public class CameraUniforms {
 		}
 
 		private void update() {
-			previousCameraPosition = currentCameraPosition;
-			previousCameraPositionUnshifted = currentCameraPositionUnshifted;
-			currentCameraPosition = getUnshiftedCameraPosition().add(shift);
-			currentCameraPositionUnshifted = getUnshiftedCameraPosition();
+			update(unshiftedCameraPosition(position));
+		}
+
+		private final Vector3d position = new Vector3d();
+
+		/** One frame with the camera at {@code unshifted}. */
+		void update(Vector3d unshifted) {
+			previousCameraPosition.set(currentCameraPosition);
+			previousCameraPositionUnshifted.set(currentCameraPositionUnshifted);
+			currentCameraPosition.set(unshifted).add(shift);
+			currentCameraPositionUnshifted.set(unshifted);
 
 			updateShift();
 		}
