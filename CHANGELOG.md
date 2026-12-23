@@ -5,6 +5,14 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.13.1 (2026-12-22)
+Mod identity fix; no code or shader changes.
+- **The jar shows as "Visus" with the Visus version again.** The `visus` entry is now first in `mods.toml`. With `oculus`
+  first, launchers showed "Oculus 1.8.100".
+- The `oculus` 1.8.100 entry is still there, so mods that require Oculus still load. The in-game mod list shows both.
+- Forge takes the jar's module name from the first entry too, so it is now `visus` (was `oculus`).
+- **Tests:** `ModsTomlTest` fails if `visus` is not first.
+
 ## 0.13.0 (2026-12-22) "Shadow cost"
 Less CPU work in the shadow pass and for every entity vertex. No shadow or image should look different.
 - **Entity vertices are written the fast way again** (V-74). Vanilla has a fast path for them, but only for its own vertex format, so
