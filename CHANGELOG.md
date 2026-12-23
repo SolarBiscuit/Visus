@@ -5,6 +5,15 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.13.3 (2026-12-22)
+- **Shadow chunk list reuse is off by default** (V-37, `shadow.reuseTerrainList=false`). It saves nothing while the camera moves.
+- **Measured** (0.13.2 jar, Photon, 3 launches, each feature switched on and off every 15 s, no profiler; Linux host, RTX 2080 Ti, 2560×1296):
+  - List reuse, moving camera: chunk search 0.00 ms per frame (−0.04 to +0.05), typical frame +0.26 ms (+0.05 to +0.48, slower). The list was reused in 9 % of
+    the frames. Still camera: reused in 61 %, chunk search −0.27 ms (−0.33 to −0.22), no change in frame time.
+  - Fast entity vertices (V-74): shadow pass −0.26 ms (−0.49 to −0.03) still, −0.24 ms (−0.41 to −0.06) moving. Frame time unchanged: the
+    graphics card sets the pace there.
+  - Neither one changes the game tick (within ±0.5 ms per tick, no trend), so neither is shown to cause the T4 FAIL of 0.13.1.
+
 ## 0.13.2 (2026-12-22)
 For testing only; nothing changes in normal play.
 - **Frame probe** (`-Dvisus.frameProbe=true`): writes frame, game tick, shadow, swap and GPU time of every frame to `visus-frames.csv`.
@@ -26,7 +35,7 @@ Less CPU work in the shadow pass and for every entity vertex. No shadow or image
 - **The shadow pass skips tangents and mid-texture coordinates that no shadow program of the pack reads** (V-75).
 - **The list of chunks in the shadow pass is reused** (V-37). It was rebuilt every frame, and the main view's list with it. It is now made
   a little larger than needed and kept until the camera, the view, the sun or the terrain has changed enough to matter.
-  - New option `shadow.reuseTerrainList` in the Visus config.
+  - New option `shadow.reuseTerrainList` in the Visus config (off by default since 0.13.3).
   - The shadow pass and the main view each have their own list (V-66b).
 - **Flywheel:** a matrix inverse computed for every vertex is now computed once (V-38). Listed in `golden/CHANGES.md`.
 - **Fixes:**

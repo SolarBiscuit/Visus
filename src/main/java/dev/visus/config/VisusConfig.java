@@ -68,7 +68,7 @@ public final class VisusConfig {
 		new Key("shadow.skipGlint", Source.COO, "oculus", "skipGlintInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipNameTags", Source.COO, "oculus", "skipNameTagsInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipBannerPatterns", Source.COO, "oculus", "skipBannerPatternsInShadowPass", "true", Kind.BOOL),
-		new Key("shadow.reuseTerrainList", Source.NONE, null, null, "true", Kind.BOOL),
+		new Key("shadow.reuseTerrainList", Source.NONE, null, null, "false", Kind.BOOL),
 		new Key("batching.skipWithoutShaders", Source.COO, "oculus", "skipBatchingWithoutShaders", "true", Kind.BOOL),
 		new Key("compile.parallelLink", Source.RATOPT, "oculus_shaders", "parallel_link", "true", Kind.BOOL),
 		new Key("compile.parallelContexts", Source.RATOPT, "oculus_shaders", "parallel_contexts", "auto", Kind.MODE),
