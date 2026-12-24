@@ -680,15 +680,13 @@ public class ShaderProperties {
 		if (key.startsWith(prefix)) {
 			String pass = key.substring(prefix.length());
 
-			handler.accept(pass);
+			visus$guarded(key, value, () -> handler.accept(pass));
 		}
 	}
 
 	private static void handleProgramEnabledDirective(String prefix, String key, String value, Consumer<String> handler) {
 		if (key.startsWith(prefix)) {
-			String program = key.substring(prefix.length(), key.indexOf(".", prefix.length()));
-
-			handler.accept(program);
+			visus$guarded(key, value, () -> handler.accept(key.substring(prefix.length(), key.indexOf(".", prefix.length()))));
 		}
 	}
 
@@ -713,11 +711,25 @@ public class ShaderProperties {
 
 	private static void handleTwoArgDirective(String prefix, String key, String value, BiConsumer<String, String> handler) {
 		if (key.startsWith(prefix)) {
-			int endOfPassIndex = key.indexOf(".", prefix.length());
-			String stage = key.substring(prefix.length(), endOfPassIndex);
-			String sampler = key.substring(endOfPassIndex + 1);
+			visus$guarded(key, value, () -> {
+				int endOfPassIndex = key.indexOf(".", prefix.length());
+				String stage = key.substring(prefix.length(), endOfPassIndex);
+				String sampler = key.substring(endOfPassIndex + 1);
 
-			handler.accept(stage, sampler);
+				handler.accept(stage, sampler);
+			});
+		}
+	}
+
+	/**
+	 * Visus 0.15.0: a line with too few words or an unknown one is ignored with a message. It stopped the whole pack from
+	 * loading, with an error that did not name the line. What Iris refuses on purpose (a plain RuntimeException) still does.
+	 */
+	private static void visus$guarded(String key, String value, Runnable parse) {
+		try {
+			parse.run();
+		} catch (IndexOutOfBoundsException | IllegalArgumentException | java.util.NoSuchElementException e) {
+			Iris.logger.error("Ignoring a line of shaders.properties that cannot be read: " + key + " = " + value + " (" + e + ")");
 		}
 	}
 

@@ -45,7 +45,7 @@ public class LanguageMap {
 				// This is needed since shader language files are specified to be in UTF-8.
 				try (InputStreamReader isr = new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8)) {
 					properties.load(isr);
-				} catch (IOException e) {
+				} catch (IOException | IllegalArgumentException e) { // the latter for a broken Unicode escape
 					Iris.logger.error("Failed to parse shader pack language file " + path, e);
 				}
 

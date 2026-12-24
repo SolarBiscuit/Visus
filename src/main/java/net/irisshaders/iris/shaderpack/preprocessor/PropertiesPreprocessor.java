@@ -46,7 +46,12 @@ public class PropertiesPreprocessor {
 				}
 			});
 
-			return process(pp, source);
+			// Visus: the same macros in the same order, for the preprocessor that needs no jcpp.
+			List<StringPair> defines = new ArrayList<>();
+			booleanValues.forEach(value -> defines.add(new StringPair(value, "1")));
+			environmentDefines.forEach(defines::add);
+			stringValues.forEach((name, value) -> defines.add(new StringPair(name, value)));
+			return process(pp, defines, source);
 		} catch (IOException e) {
 			throw new RuntimeException("Unexpected IOException while processing macros", e);
 		} catch (LexerException e) {
@@ -69,14 +74,10 @@ public class PropertiesPreprocessor {
 			Iris.logger.fatal("Failed to preprocess property file!", e);
 		}
 
-		return process(preprocessor, source);
+		return process(preprocessor, environmentDefines, source);
 	}
 
-	private static String process(Preprocessor preprocessor, String source) {
-		preprocessor.setListener(new PropertiesCommentListener());
-		PropertyCollectingListener listener = new PropertyCollectingListener();
-		preprocessor.setListener(listener);
-
+	private static String process(Preprocessor preprocessor, Iterable<StringPair> defines, String source) {
 		// Not super efficient, but this removes trailing whitespace on lines, fixing an issue with whitespace after
 		// line continuations (see PreprocessorTest#testWeirdPropertiesLineContinuation)
 		// Required for Voyager Shader
@@ -98,6 +99,17 @@ public class PropertiesPreprocessor {
 		// TODO: This is a horrible fix to trick the preprocessor into not seeing the backslashes during processing. We need a better way to do this.
 		source = source.replace("\\", "IRIS_PASSTHROUGHBACKSLASH");
 
+		// Visus 0.15.0: as for shader files, jcpp only gets what the own preprocessor does not take.
+		String prepared = source;
+		return dev.visus.glsl.ShaderPreprocessor.properties(prepared, defines, () -> jcpp(preprocessor, prepared))
+			.replace("IRIS_PASSTHROUGHBACKSLASH", "\\");
+	}
+
+	private static String jcpp(Preprocessor preprocessor, String source) {
+		preprocessor.setListener(new PropertiesCommentListener());
+		PropertyCollectingListener listener = new PropertyCollectingListener();
+		preprocessor.setListener(listener);
+
 		preprocessor.addInput(new StringLexerSource(source, true));
 		preprocessor.addFeature(Feature.KEEPCOMMENTS);
 
@@ -116,7 +128,7 @@ public class PropertiesPreprocessor {
 
 		source = builder.toString();
 
-		return (listener.collectLines() + source).replace("IRIS_PASSTHROUGHBACKSLASH", "\\");
+		return listener.collectLines() + source;
 	}
 
 	private static List<String> getBooleanValues(ShaderPackOptions shaderPackOptions) {

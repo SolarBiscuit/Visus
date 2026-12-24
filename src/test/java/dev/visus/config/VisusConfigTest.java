@@ -155,4 +155,14 @@ class VisusConfigTest {
 		var section = VisusConfig.readTomlSection(java.util.List.of("[oculus]", "a = \"x # y\" # note", "b = 3 # note", "c = \"z\""), "oculus");
 		assertEquals(java.util.Map.of("a", "x # y", "b", "3", "c", "z"), section);
 	}
+
+	@Test
+	void preprocessorIsChosenByName(@TempDir Path dir) throws Exception {
+		Path file = dir.resolve("visus.properties");
+		assertTrue(VisusConfig.load(file, dir.resolve("coo.toml")).streamingPreprocessor);
+		Files.writeString(file, "loading.preprocessor=jcpp\n");
+		assertFalse(VisusConfig.load(file, dir.resolve("coo.toml")).streamingPreprocessor);
+		Files.writeString(file, "loading.preprocessor=other\n");
+		assertTrue(VisusConfig.load(file, dir.resolve("coo.toml")).streamingPreprocessor);
+	}
 }

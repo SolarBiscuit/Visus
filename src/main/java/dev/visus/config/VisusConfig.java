@@ -58,7 +58,7 @@ public final class VisusConfig {
 	/** Where a missing key is migrated from. NONE: a Visus-only key, taken from the default. */
 	private enum Source { COO, RATOPT, NONE }
 
-	private enum Kind { BOOL, MODE, CONTEXTS, ORDER }
+	private enum Kind { BOOL, MODE, CONTEXTS, ORDER, PREPROCESSOR }
 
 	private record Key(String name, Source source, String section, String sourceKey, String def, Kind kind) {
 	}
@@ -78,7 +78,8 @@ public final class VisusConfig {
 		new Key("compile.auditMixins", Source.RATOPT, "oculus_shaders", "audit_mixins", "true", Kind.BOOL),
 		new Key("compile.linkLog", Source.RATOPT, "oculus_shaders", "link_log", "false", Kind.BOOL),
 		new Key("compat.sodiumDistanceBands", Source.NONE, null, null, "true", Kind.BOOL),
-		new Key("cache.transformDisk", Source.NONE, null, null, "true", Kind.BOOL)
+		new Key("cache.transformDisk", Source.NONE, null, null, "true", Kind.BOOL),
+		new Key("loading.preprocessor", Source.NONE, null, null, "visus", Kind.PREPROCESSOR)
 	);
 
 	private static volatile VisusConfig instance = new VisusConfig(defaults(), "defaults");
@@ -117,6 +118,8 @@ public final class VisusConfig {
 	public final boolean sodiumDistanceBands;
 	/** Keep transformed GLSL on disk between sessions (Fast load, Tier 1). */
 	public final boolean transformDiskCache;
+	/** Preprocess shader files with {@link dev.visus.glsl.StreamingPreprocessor}; jcpp only for what it does not take. */
+	public final boolean streamingPreprocessor;
 	/** Where the values came from, for the log. */
 	public final String source;
 	/** Every key with its value in use, for the log. */
@@ -138,6 +141,7 @@ public final class VisusConfig {
 		this.compileLinkLog = bool(p, "compile.linkLog");
 		this.sodiumDistanceBands = bool(p, "compat.sodiumDistanceBands");
 		this.transformDiskCache = bool(p, "cache.transformDisk");
+		this.streamingPreprocessor = p.getProperty("loading.preprocessor").equals("visus");
 		this.source = source;
 		this.values = KEYS.stream().map(k -> k.name() + "=" + p.getProperty(k.name())).collect(java.util.stream.Collectors.joining(", "));
 	}
@@ -234,6 +238,7 @@ public final class VisusConfig {
 		return switch (k.kind()) {
 			case BOOL -> t.equals("true") || t.equals("false") ? t : null;
 			case ORDER -> t.equals("sortkey") || t.equals("graph") ? t : null;
+			case PREPROCESSOR -> t.equals("visus") || t.equals("jcpp") ? t : null;
 			case MODE -> {
 				Mode m = Mode.parse(t);
 				yield m == null ? null : m.id();
@@ -273,6 +278,8 @@ public final class VisusConfig {
 			w.write("#   pack (more draw calls, less overdraw). false draws each terrain layer once.\n");
 			w.write("# cache.transformDisk: keep transformed shader sources in .minecraft/cache/visus/t1 (512 MB, oldest\n");
 			w.write("#   dropped first) so the first apply after a launch skips the transform. /visus cache clear empties it.\n");
+			w.write("# loading.preprocessor: visus | jcpp. What reads the #if and #define lines of a pack; jcpp is the older, slower\n");
+			w.write("#   one with the same result.\n");
 			for (Key k : KEYS) {
 				w.write(k.name() + "=" + p.getProperty(k.name()) + "\n");
 			}

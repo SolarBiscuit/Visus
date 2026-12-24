@@ -108,6 +108,7 @@ public final class TransformCaches {
 
 	/** Logs and resets this load's counts; called at the end of a shader reload. */
 	public static void logLoad() {
+		if (dev.visus.glsl.rewrite.RewriterShadow.ON) dev.visus.glsl.rewrite.RewriterShadow.logLoad();
 		int hits = HITS.getAndSet(0);
 		int transforms = TRANSFORMS.getAndSet(0);
 		int memory = MEMORY_HITS.getAndSet(0);

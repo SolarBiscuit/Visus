@@ -8,8 +8,20 @@ import org.anarres.cpp.StringLexerSource;
 import org.anarres.cpp.Token;
 
 public class JcppProcessor {
-	// Derived from GlShader from Canvas, licenced under LGPL
+	/**
+	 * Visus 0.15.0: preprocesses one shader file with the preprocessor the settings name. For many files with the same
+	 * defines, keep a {@link dev.visus.glsl.ShaderPreprocessor} instead.
+	 */
 	public static String glslPreprocessSource(String source, Iterable<StringPair> environmentDefines) {
+		return new dev.visus.glsl.ShaderPreprocessor(environmentDefines).process(source);
+	}
+
+	/**
+	 * Preprocesses with jcpp: what every file got before Visus 0.15.0, and what {@link dev.visus.glsl.StreamingPreprocessor}
+	 * must reproduce. Still used for the files that one does not take.
+	 */
+	// Derived from GlShader from Canvas, licenced under LGPL
+	public static String jcpp(String source, Iterable<StringPair> environmentDefines) {
 		if (source.contains(GlslCollectingListener.VERSION_MARKER)
 			|| source.contains(GlslCollectingListener.EXTENSION_MARKER)) {
 			throw new RuntimeException("Some shader author is trying to exploit internal Iris implementation details, stop!");

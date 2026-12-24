@@ -117,28 +117,8 @@ public class DispatchingDirectiveHolder implements DirectiveHolder {
 			Consumer<Vector2f> consumer = vec2ConstVariables.get(key);
 
 			if (consumer != null) {
-				if (!value.startsWith("vec2")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid vec2 constructor");
-				}
-
-				String vec2Args = value.substring("vec2".length()).trim();
-
-				if (!vec2Args.startsWith("(") || !vec2Args.endsWith(")")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid vec2 constructor");
-				}
-
-				vec2Args = vec2Args.substring(1, vec2Args.length() - 1);
-
-				String[] parts = vec2Args.split(",");
-
-				for (int i = 0; i < parts.length; i++) {
-					parts[i] = parts[i].trim();
-				}
-
-				if (parts.length != 2) {
-					Iris.logger.error("Failed to process " + directive +
-						": expected 2 arguments to a vec2 constructor, got " + parts.length);
-				}
+				String[] parts = dev.visus.util.ConstructorArguments.of(directive, value, "vec2", 2);
+				if (parts == null) return;
 
 				try {
 					consumer.accept(new Vector2f(
@@ -160,28 +140,8 @@ public class DispatchingDirectiveHolder implements DirectiveHolder {
 			Consumer<Vector3i> consumer = ivec3ConstVariables.get(key);
 
 			if (consumer != null) {
-				if (!value.startsWith("ivec3")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid ivec3 constructor");
-				}
-
-				String ivec3Args = value.substring("ivec3".length()).trim();
-
-				if (!ivec3Args.startsWith("(") || !ivec3Args.endsWith(")")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid ivec3 constructor");
-				}
-
-				ivec3Args = ivec3Args.substring(1, ivec3Args.length() - 1);
-
-				String[] parts = ivec3Args.split(",");
-
-				for (int i = 0; i < parts.length; i++) {
-					parts[i] = parts[i].trim();
-				}
-
-				if (parts.length != 3) {
-					Iris.logger.error("Failed to process " + directive +
-						": expected 3 arguments to a ivec3 constructor, got " + parts.length);
-				}
+				String[] parts = dev.visus.util.ConstructorArguments.of(directive, value, "ivec3", 3);
+				if (parts == null) return;
 
 				try {
 					consumer.accept(new Vector3i(
@@ -204,28 +164,8 @@ public class DispatchingDirectiveHolder implements DirectiveHolder {
 			Consumer<Vector4f> consumer = vec4ConstVariables.get(key);
 
 			if (consumer != null) {
-				if (!value.startsWith("vec4")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid vec4 constructor");
-				}
-
-				String vec4Args = value.substring("vec4".length()).trim();
-
-				if (!vec4Args.startsWith("(") || !vec4Args.endsWith(")")) {
-					Iris.logger.error("Failed to process " + directive + ": value was not a valid vec4 constructor");
-				}
-
-				vec4Args = vec4Args.substring(1, vec4Args.length() - 1);
-
-				String[] parts = vec4Args.split(",");
-
-				for (int i = 0; i < parts.length; i++) {
-					parts[i] = parts[i].trim();
-				}
-
-				if (parts.length != 4) {
-					Iris.logger.error("Failed to process " + directive +
-						": expected 4 arguments to a vec4 constructor, got " + parts.length);
-				}
+				String[] parts = dev.visus.util.ConstructorArguments.of(directive, value, "vec4", 4);
+				if (parts == null) return;
 
 				try {
 					consumer.accept(new Vector4f(

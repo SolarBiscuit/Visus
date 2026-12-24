@@ -28,7 +28,6 @@ import net.irisshaders.iris.shaderpack.option.ShaderPackOptions;
 import net.irisshaders.iris.shaderpack.option.menu.OptionMenuContainer;
 import net.irisshaders.iris.shaderpack.option.values.MutableOptionValues;
 import net.irisshaders.iris.shaderpack.option.values.OptionValues;
-import net.irisshaders.iris.shaderpack.preprocessor.JcppProcessor;
 import net.irisshaders.iris.shaderpack.preprocessor.PropertiesPreprocessor;
 import net.irisshaders.iris.shaderpack.programs.ProgramSet;
 import net.irisshaders.iris.shaderpack.programs.ProgramSetInterface;
@@ -82,6 +81,7 @@ public class ShaderPack {
 	private final List<ImageInformation> irisCustomImages;
 	private final Set<FeatureFlags> activeFeatures;
 	private final dev.visus.compile.PreparedSources<AbsolutePackPath, ImmutableList<String>> sourceProvider;
+	private final dev.visus.glsl.ShaderPreprocessor visus$preprocessor;
 	// Visus 0.12.0: every program file of the pack, and the folder the base set was read from.
 	private final List<AbsolutePackPath> visus$sources;
 	private final String visus$baseFolder;
@@ -273,7 +273,13 @@ public class ShaderPack {
 		IncludeProcessor includeProcessor = new IncludeProcessor(graph);
 
 		// Set up our source provider for creating ProgramSets
-		Iterable<StringPair> finalEnvironmentDefines1 = environmentDefines;
+		// Visus 0.15.0: one preprocessor for all files of the pack; it reads the lines, so they are not joined first.
+		//
+		// This uses similar techniques to the *.properties preprocessor to avoid actually putting
+		// #define statements in the actual source - instead, we tell the preprocessor about them
+		// directly. This removes one obstacle to accurate reporting of line numbers for errors,
+		// though there exist many more (such as relocating all #extension directives and similar things)
+		this.visus$preprocessor = new dev.visus.glsl.ShaderPreprocessor(environmentDefines);
 		this.sourceProvider = new dev.visus.compile.PreparedSources<>((path) -> {
 			String pathString = path.getPathString();
 			// Removes the first "/" in the path if present, and the file
@@ -286,25 +292,7 @@ public class ShaderPack {
 			}
 
 			return includeProcessor.getIncludedFile(path);
-		}, (lines) -> {
-			StringBuilder builder = new StringBuilder();
-
-			for (String line : lines) {
-				builder.append(line);
-				builder.append('\n');
-			}
-
-			// Apply GLSL preprocessor to source, while making environment defines available.
-			//
-			// This uses similar techniques to the *.properties preprocessor to avoid actually putting
-			// #define statements in the actual source - instead, we tell the preprocessor about them
-			// directly. This removes one obstacle to accurate reporting of line numbers for errors,
-			// though there exist many more (such as relocating all #extension directives and similar things)
-			String source = builder.toString();
-			source = JcppProcessor.glslPreprocessSource(source, finalEnvironmentDefines1);
-
-			return source;
-		});
+		}, this.visus$preprocessor::process);
 
 		this.visus$baseFolder = dimensionMap.getOrDefault(new NamespacedId("*", "*"), "");
 		this.base = visus$readProgramSet(visus$baseFolder);
@@ -475,6 +463,8 @@ public class ShaderPack {
 
 			if (parts.length > 2) {
 				Iris.logger.warn("Resource location " + path + " contained more than two parts?");
+			} else if (parts.length < 2) {
+				throw new IOException("not a resource location: " + path); // Visus: the callers log it; it was an index error
 			}
 
 			if (parts[0].equals("minecraft") && (parts[1].equals("dynamic/lightmap_1") || parts[1].equals("dynamic/light_map_1"))) {
@@ -545,8 +535,10 @@ public class ShaderPack {
 
 	private ProgramSet visus$readProgramSet(String folder) {
 		AbsolutePackPath directory = AbsolutePackPath.fromAbsolutePath("/" + folder);
-		return sourceProvider.with(visus$programFiles(visus$sources, directory),
+		ProgramSet programs = sourceProvider.with(visus$programFiles(visus$sources, directory),
 			() -> new ProgramSet(directory, sourceProvider, shaderProperties, this));
+		visus$preprocessor.logSummary();
+		return programs;
 	}
 
 	/** The files directly in {@code directory} that are a stage of a program. */

@@ -103,7 +103,9 @@ public class TransformPatcher {
 				}
 				transformer.getLexer().version = Version.fromNumber(version);
 
-				return super.parseTranslationUnit(rootInstance, input);
+				TranslationUnit tree = super.parseTranslationUnit(rootInstance, input);
+				if (dev.visus.glsl.rewrite.RewriterShadow.ON) dev.visus.glsl.rewrite.RewriterShadow.compare(input, tree);
+				return tree;
 			}
 		};
 		transformer.setTransformation((trees, parameters) -> {

@@ -5,6 +5,24 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.0 (2026-12-23) "Preprocessor"
+Shader packs are read faster and with much less memory churn. The image does not change.
+- **Own preprocessor** for shader packs (`#if`, `#define` and so on) instead of the jcpp library, with exactly the same output. A few rare files still go to
+  jcpp; the log says how many. `loading.preprocessor=jcpp` turns it off.
+- **Fixes:**
+  - The game starts again with Gale and few other mods (V-77). Since 0.13.1 it could stop at start with a `VerifyError`, depending on the order of the mods.
+  - A mistake in one line of a shader pack no longer stops the whole pack from loading; the line is logged and ignored (V-78). This covers empty
+    `#include` lines, wrong `const vec2`/`ivec3`/`vec4` values and incomplete lines in `shaders.properties`.
+- **Started:** an own GLSL rewriter that will replace glsl-transformer in 1.x. It only runs with a test flag and changes nothing.
+- **For testing:** `-Dvisus.preproc.verify=true` and `-Dvisus.rewriter.shadow=true` compare the new code with the old.
+- **Measured** (0.15.0 against 0.13.3; Linux host, RTX 2080 Ti):
+  - Reading a pack, relaunch, median of 3: Photon 519 ms instead of 880 ms (−41 %), MakeUp 229 ms instead of 365 ms (−37 %). The rest of the load is unchanged: Photon
+    611 ms (was 599 ms), MakeUp 325 ms (was 374 ms).
+  - Allocated by preprocessing during a Photon load: about 21 MB instead of 660 MB; the whole load, all threads and mods: 1.9 GB instead of 2.7 GB (one run each).
+  - Frame rate unchanged, Photon, 4 pairs: mean frame time +0.2 % (−0.5 to +0.9) and −0.4 % (−1.1 to +0.4) in the two scenes. This includes 0.14.0.
+  - Images against 0.13.3, Photon and Complementary: still scenes differ by 0.15 to 0.51 % of the pixels (limit 1 %).
+  - Same output: 51 offline dumps of 17 packs identical to 0.14.0; 3,751 preprocessed files compared with jcpp, 0 different.
+
 ## 0.14.0 (2026-12-23) "Uniforms & batching"
 Less CPU work for custom uniforms and for sorting entity draws. The image should not change, except where a fix below says so.
 - **Custom uniforms are compiled** (`uniforms.compiled`, on by default). If that fails, they are evaluated as before.

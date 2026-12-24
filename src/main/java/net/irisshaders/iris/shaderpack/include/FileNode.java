@@ -2,6 +2,7 @@ package net.irisshaders.iris.shaderpack.include;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.shaderpack.transform.line.LineTransform;
 
 import java.util.Objects;
@@ -27,10 +28,10 @@ public class FileNode {
 		AbsolutePackPath currentDirectory = path.parent().orElseThrow(
 			() -> new IllegalArgumentException("Not a valid shader file name: " + path));
 
-		this.includes = findIncludes(currentDirectory, lines);
+		this.includes = findIncludes(path, currentDirectory, lines);
 	}
 
-	private static ImmutableMap<Integer, AbsolutePackPath> findIncludes(AbsolutePackPath currentDirectory,
+	private static ImmutableMap<Integer, AbsolutePackPath> findIncludes(AbsolutePackPath path, AbsolutePackPath currentDirectory,
 																		ImmutableList<String> lines) {
 		ImmutableMap.Builder<Integer, AbsolutePackPath> foundIncludes = ImmutableMap.builder();
 
@@ -42,7 +43,7 @@ public class FileNode {
 			}
 
 			// Remove the "#include " part so that we just have the file path
-			String target = line.substring("#include ".length()).trim();
+			String target = line.length() < "#include ".length() ? "" : line.substring("#include ".length()).trim();
 
 			// Remove quotes if they're present
 			// All include directives should have quotes, but I'm not sure whether they're required to.
@@ -56,6 +57,12 @@ public class FileNode {
 
 			if (target.endsWith("\"")) {
 				target = target.substring(0, target.length() - 1);
+			}
+
+			// Visus 0.15.0: "#include" without a file stopped the pack from loading with an index error.
+			if (target.isEmpty()) {
+				Iris.logger.error("Ignoring an #include without a file in " + path.getPathString() + ", line " + (i + 1));
+				continue;
 			}
 
 			foundIncludes.put(i, currentDirectory.resolve(target));

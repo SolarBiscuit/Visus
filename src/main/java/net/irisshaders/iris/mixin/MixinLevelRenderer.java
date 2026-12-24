@@ -247,7 +247,14 @@ public class MixinLevelRenderer {
 		return depthMaskEnabled;
 	}
 
-	@Inject(method = RENDER_WEATHER, at = @At("RETURN"))
+	// Visus 0.15.0 (V-77): one hook per exit. For one hook on both, Mixin keeps its CallbackInfo in a local variable, and Gale's
+	// argument hooks take the same slot when they are applied after this mixin: VerifyError at start.
+	@Inject(method = RENDER_WEATHER, at = @At(value = "RETURN", ordinal = 0))
+	private void visus$endCustomWeather(LightTexture arg, float tickDelta, double x, double y, double z, CallbackInfo callback) {
+		visus$pipeline().setPhase(WorldRenderingPhase.NONE);
+	}
+
+	@Inject(method = RENDER_WEATHER, at = @At("TAIL"))
 	private void iris$endWeather(LightTexture arg, float tickDelta, double x, double y, double z, CallbackInfo callback) {
 		visus$pipeline().setPhase(WorldRenderingPhase.NONE);
 	}

@@ -147,6 +147,8 @@ public final class OfflineShaderDump {
 			error = t.toString();
 			t.printStackTrace();
 		}
+		dev.visus.glsl.rewrite.RewriterShadow.logLoad();
+		dev.visus.glsl.ShaderPreprocessor.logVerified();
 		dump.writeSummary(pack, ok, error, (System.nanoTime() - start) / 1_000_000L);
 		System.exit(ok ? 0 : 1);
 	}
