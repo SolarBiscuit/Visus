@@ -5,6 +5,14 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.6 (2026-12-24) "Hot paths"
+Two small savings from an audit of the 10 biggest hot paths. Nothing visible changes.
+- **Entity and text vertices are copied without a call into Java's general copy routine.** For 36 and 28 bytes the call cost more than the copy.
+- **Normals and tangents read their quad straight from memory.** They went through an interface with so many implementations that Java could not inline it.
+- `QuadViewEntity` is gone; nothing used it any more.
+- Measured (Java 17, a small benchmark outside the game, best of 12 rounds, results bit-identical): copy 3.0 -> 1.8 ns per vertex, tangent 51 -> 21 ns per quad. **Not measured in the game**: by the
+  profile the two together save at most about 1.6 % of the render thread, less than a game test can show.
+
 ## 0.15.5 (2026-12-24) "Shadow cost"
 Two ways to make the shadow pass cheaper, **both off by default**: they work, but the slowest frames got longer on MakeUp. Nothing changes unless you turn one on.
 - **Chunks for the shadow map are found region by region** (V-87). Embeddium's search spreads from section to section and looks at every one, empty or not. Now a whole region

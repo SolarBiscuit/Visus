@@ -2,7 +2,6 @@ package net.irisshaders.iris.compat.sodium.impl.vertex_format;
 
 import dev.visus.render.SelectiveVertexSerializer;
 import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializer;
-import net.irisshaders.iris.compat.sodium.impl.vertex_format.entity_xhfp.QuadViewEntity;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.irisshaders.iris.vertices.NormI8;
 import net.irisshaders.iris.vertices.NormalHelper;
@@ -17,7 +16,6 @@ public class GlyphExtVertexSerializer implements VertexSerializer, SelectiveVert
 	private static final int OFFSET_LIGHT = 24;
 	private static final int OFFSET_NORMAL = 28;
 	private static final int OFFSET_TANGENT = 46;
-	private static final QuadViewEntity.QuadViewEntityUnsafe quad = new QuadViewEntity.QuadViewEntityUnsafe();
 	private static final Vector3f saveNormal = new Vector3f();
 	// Literal (checked against IrisVertexFormats.GLYPH where the serializer is registered), so T0 can run this.
 	public static final int STRIDE = 52;
@@ -27,17 +25,16 @@ public class GlyphExtVertexSerializer implements VertexSerializer, SelectiveVert
 		uSum = readsMid ? uSum * 0.25f : 0;
 		vSum = readsMid ? vSum * 0.25f : 0;
 
-		quad.setup(dst, STRIDE);
-
+		long first = dst - 3L * STRIDE;
 		float normalX, normalY, normalZ;
 
-		NormalHelper.computeFaceNormal(saveNormal, quad);
+		NormalHelper.computeFaceNormal(saveNormal, first, STRIDE);
 		normalX = saveNormal.x;
 		normalY = saveNormal.y;
 		normalZ = saveNormal.z;
 		int normal = NormI8.pack(saveNormal);
 
-		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, first, STRIDE);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutFloat(dst + OFFSET_MID_TEXTURE - STRIDE * vertex, uSum);
@@ -77,7 +74,11 @@ public class GlyphExtVertexSerializer implements VertexSerializer, SelectiveVert
 			float u = MemoryUtil.memGetFloat(src + OFFSET_TEXTURE);
 			float v = MemoryUtil.memGetFloat(src + OFFSET_TEXTURE + 4);
 
-			MemoryUtil.memCopy(src, dst, 28);
+			// Visus 0.15.6: 28 bytes; memCopy costs a call for each vertex.
+			MemoryUtil.memPutLong(dst, MemoryUtil.memGetLong(src));
+			MemoryUtil.memPutLong(dst + 8, MemoryUtil.memGetLong(src + 8));
+			MemoryUtil.memPutLong(dst + 16, MemoryUtil.memGetLong(src + 16));
+			MemoryUtil.memPutInt(dst + 24, MemoryUtil.memGetInt(src + 24));
 
 			MemoryUtil.memPutShort(dst + 32, entity);
 			MemoryUtil.memPutShort(dst + 34, blockEntity);

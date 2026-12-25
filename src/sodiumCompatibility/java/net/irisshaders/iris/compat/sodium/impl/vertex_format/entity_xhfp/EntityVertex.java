@@ -33,7 +33,6 @@ public final class EntityVertex {
 	private static final int OFFSET_TANGENT = 50;
 
 	private static final Vector3f lastNormal = new Vector3f();
-	private static final QuadViewEntity.QuadViewEntityUnsafe quadView = new QuadViewEntity.QuadViewEntityUnsafe();
 
 	public static void write(long ptr,
 							 float x, float y, float z, int color, float u, float v, float midU, float midV, int light, int overlay, int normal, int tangent) {
@@ -168,9 +167,7 @@ public final class EntityVertex {
 	}
 
 	private static void endQuad(long ptr, float normalX, float normalY, float normalZ, boolean readsTangent) {
-		quadView.setup(ptr, STRIDE);
-
-		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quadView);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, ptr - 3L * STRIDE, STRIDE);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutInt(ptr + 50 - STRIDE * vertex, tangent);

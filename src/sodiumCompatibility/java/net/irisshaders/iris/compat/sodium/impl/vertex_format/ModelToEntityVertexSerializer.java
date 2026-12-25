@@ -49,7 +49,12 @@ public class ModelToEntityVertexSerializer implements VertexSerializer, Selectiv
 			}
 
 			for (int j = 0; j < 4; j++) {
-				MemoryUtil.memCopy(src, dst, 36);
+				// Visus 0.15.6: 36 bytes. memCopy costs a call for each vertex.
+				MemoryUtil.memPutLong(dst, MemoryUtil.memGetLong(src));
+				MemoryUtil.memPutLong(dst + 8, MemoryUtil.memGetLong(src + 8));
+				MemoryUtil.memPutLong(dst + 16, MemoryUtil.memGetLong(src + 16));
+				MemoryUtil.memPutLong(dst + 24, MemoryUtil.memGetLong(src + 24));
+				MemoryUtil.memPutInt(dst + 32, MemoryUtil.memGetInt(src + 32));
 				MemoryUtil.memPutShort(dst + 36, entity);
 				MemoryUtil.memPutShort(dst + 38, blockEntity);
 				MemoryUtil.memPutShort(dst + 40, item);

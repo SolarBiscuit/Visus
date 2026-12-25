@@ -20,6 +20,7 @@ import net.irisshaders.iris.vertices.views.QuadView;
 import net.irisshaders.iris.vertices.views.TriView;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
+import org.lwjgl.system.MemoryUtil;
 
 public abstract class NormalHelper {
 	private NormalHelper() {
@@ -44,19 +45,23 @@ public abstract class NormalHelper {
 	 * Expects convex quads with all points co-planar.
 	 */
 	public static void computeFaceNormal(@NotNull Vector3f saveTo, QuadView q) {
-		final float x0 = q.x(0);
-		final float y0 = q.y(0);
-		final float z0 = q.z(0);
-		final float x1 = q.x(1);
-		final float y1 = q.y(1);
-		final float z1 = q.z(1);
-		final float x2 = q.x(2);
-		final float y2 = q.y(2);
-		final float z2 = q.z(2);
-		final float x3 = q.x(3);
-		final float y3 = q.y(3);
-		final float z3 = q.z(3);
+		computeFaceNormal(saveTo, q.x(0), q.y(0), q.z(0), q.x(1), q.y(1), q.z(1), q.x(2), q.y(2), q.z(2), q.x(3), q.y(3), q.z(3));
+	}
 
+	/**
+	 * Visus 0.15.6: a quad in native memory, with the position at the start of each vertex. {@link QuadView} has so many
+	 * implementations that Java cannot inline its methods, and the calls cost more than the math.
+	 */
+	public static void computeFaceNormal(@NotNull Vector3f saveTo, long first, int stride) {
+		long b = first + stride, c = b + stride, d = c + stride;
+		computeFaceNormal(saveTo, MemoryUtil.memGetFloat(first), MemoryUtil.memGetFloat(first + 4), MemoryUtil.memGetFloat(first + 8),
+			MemoryUtil.memGetFloat(b), MemoryUtil.memGetFloat(b + 4), MemoryUtil.memGetFloat(b + 8),
+			MemoryUtil.memGetFloat(c), MemoryUtil.memGetFloat(c + 4), MemoryUtil.memGetFloat(c + 8),
+			MemoryUtil.memGetFloat(d), MemoryUtil.memGetFloat(d + 4), MemoryUtil.memGetFloat(d + 8));
+	}
+
+	private static void computeFaceNormal(Vector3f saveTo, float x0, float y0, float z0, float x1, float y1, float z1,
+										  float x2, float y2, float z2, float x3, float y3, float z3) {
 		final float dx0 = x2 - x0;
 		final float dy0 = y2 - y0;
 		final float dz0 = z2 - z0;
@@ -277,94 +282,17 @@ public abstract class NormalHelper {
 	}
 
 	public static int computeTangent(float normalX, float normalY, float normalZ, TriView t) {
-		// Capture all of the relevant vertex positions
-		float x0 = t.x(0);
-		float y0 = t.y(0);
-		float z0 = t.z(0);
+		return computeTangent(normalX, normalY, normalZ, t.x(0), t.y(0), t.z(0), t.u(0), t.v(0),
+			t.x(1), t.y(1), t.z(1), t.u(1), t.v(1), t.x(2), t.y(2), t.z(2), t.u(2), t.v(2));
+	}
 
-		float x1 = t.x(1);
-		float y1 = t.y(1);
-		float z1 = t.z(1);
-
-		float x2 = t.x(2);
-		float y2 = t.y(2);
-		float z2 = t.z(2);
-
-		float edge1x = x1 - x0;
-		float edge1y = y1 - y0;
-		float edge1z = z1 - z0;
-
-		float edge2x = x2 - x0;
-		float edge2y = y2 - y0;
-		float edge2z = z2 - z0;
-
-		float u0 = t.u(0);
-		float v0 = t.v(0);
-
-		float u1 = t.u(1);
-		float v1 = t.v(1);
-
-		float u2 = t.u(2);
-		float v2 = t.v(2);
-
-		float deltaU1 = u1 - u0;
-		float deltaV1 = v1 - v0;
-		float deltaU2 = u2 - u0;
-		float deltaV2 = v2 - v0;
-
-		float fdenom = deltaU1 * deltaV2 - deltaU2 * deltaV1;
-		float f;
-
-		if (fdenom == 0.0) {
-			f = 1.0f;
-		} else {
-			f = 1.0f / fdenom;
-		}
-
-		float tangentx = f * (deltaV2 * edge1x - deltaV1 * edge2x);
-		float tangenty = f * (deltaV2 * edge1y - deltaV1 * edge2y);
-		float tangentz = f * (deltaV2 * edge1z - deltaV1 * edge2z);
-		float tangentLengthSq = tangentx * tangentx + tangenty * tangenty + tangentz * tangentz;
-		if (isDegenerateTangent(tangentLengthSq)) {
-			return fallbackTangent(normalX, normalY, normalZ);
-		}
-		float tcoeff = rsqrt(tangentLengthSq);
-		tangentx *= tcoeff;
-		tangenty *= tcoeff;
-		tangentz *= tcoeff;
-
-		float bitangentx = f * (-deltaU2 * edge1x + deltaU1 * edge2x);
-		float bitangenty = f * (-deltaU2 * edge1y + deltaU1 * edge2y);
-		float bitangentz = f * (-deltaU2 * edge1z + deltaU1 * edge2z);
-		float bitcoeff = rsqrt(bitangentx * bitangentx + bitangenty * bitangenty + bitangentz * bitangentz);
-		bitangentx *= bitcoeff;
-		bitangenty *= bitcoeff;
-		bitangentz *= bitcoeff;
-
-		// predicted bitangent = tangent × normal
-		// Compute the determinant of the following matrix to get the cross product
-		//  i  j  k
-		// tx ty tz
-		// nx ny nz
-
-		// Be very careful when writing out complex multi-step calculations
-		// such as vector cross products! The calculation for pbitangentz
-		// used to be broken because it multiplied values in the wrong order.
-
-		float pbitangentx = tangenty * normalZ - tangentz * normalY;
-		float pbitangenty = tangentz * normalX - tangentx * normalZ;
-		float pbitangentz = tangentx * normalY - tangenty * normalX;
-
-		float dot = (bitangentx * pbitangentx) + (bitangenty * pbitangenty) + (bitangentz * pbitangentz);
-		float tangentW;
-
-		if (dot < 0) {
-			tangentW = -1.0F;
-		} else {
-			tangentW = 1.0F;
-		}
-
-		return NormI8.pack(tangentx, tangenty, tangentz, tangentW);
+	/** Visus 0.15.6: as above, with the texture coordinates 16 bytes into each vertex (the entity, text and extended block formats). */
+	public static int computeTangent(float normalX, float normalY, float normalZ, long first, int stride) {
+		long b = first + stride, c = b + stride;
+		return computeTangent(normalX, normalY, normalZ,
+			MemoryUtil.memGetFloat(first), MemoryUtil.memGetFloat(first + 4), MemoryUtil.memGetFloat(first + 8), MemoryUtil.memGetFloat(first + 16), MemoryUtil.memGetFloat(first + 20),
+			MemoryUtil.memGetFloat(b), MemoryUtil.memGetFloat(b + 4), MemoryUtil.memGetFloat(b + 8), MemoryUtil.memGetFloat(b + 16), MemoryUtil.memGetFloat(b + 20),
+			MemoryUtil.memGetFloat(c), MemoryUtil.memGetFloat(c + 4), MemoryUtil.memGetFloat(c + 8), MemoryUtil.memGetFloat(c + 16), MemoryUtil.memGetFloat(c + 20));
 	}
 
 	public static int computeTangent(float normalX, float normalY, float normalZ, float x0, float y0, float z0, float u0, float v0,

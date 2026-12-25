@@ -28,10 +28,8 @@ public final class GlyphVertexExt {
 	private static final int OFFSET_TANGENT = 46;
 
 
-	private static final QuadViewEntity.QuadViewEntityUnsafe quad = new QuadViewEntity.QuadViewEntityUnsafe();
 	private static final Vector3f saveNormal = new Vector3f();
 	private static final Vector3f lastNormal = new Vector3f();
-	private static final QuadViewEntity.QuadViewEntityUnsafe quadView = new QuadViewEntity.QuadViewEntityUnsafe();
 	private static int vertexCount;
 	private static float uSum;
 	private static float vSum;
@@ -74,17 +72,16 @@ public final class GlyphVertexExt {
 		uSum *= readsMid ? 0.25 : 0;
 		vSum *= readsMid ? 0.25 : 0;
 
-		quad.setup(ptr, STRIDE);
-
+		long first = ptr - 3L * STRIDE;
 		float normalX, normalY, normalZ;
 
-		NormalHelper.computeFaceNormal(saveNormal, quad);
+		NormalHelper.computeFaceNormal(saveNormal, first, STRIDE);
 		normalX = saveNormal.x;
 		normalY = saveNormal.y;
 		normalZ = saveNormal.z;
 		int normal = NormI8.pack(saveNormal);
 
-		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, first, STRIDE);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutFloat(ptr + OFFSET_MID_TEXTURE - STRIDE * vertex, uSum);
@@ -141,9 +138,7 @@ public final class GlyphVertexExt {
 	}
 
 	private static void endQuad(long ptr, float normalX, float normalY, float normalZ) {
-		quadView.setup(ptr, STRIDE);
-
-		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, quadView);
+		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, ptr - 3L * STRIDE, STRIDE);
 
 		// Visus 0.9.2: was ptr + 44, which wrote over the high half of midV (42-46) and left half the tangent stale.
 		for (long vertex = 0; vertex < 4; vertex++) {

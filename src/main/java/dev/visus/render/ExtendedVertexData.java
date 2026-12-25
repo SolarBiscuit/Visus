@@ -147,9 +147,9 @@ public final class ExtendedVertexData implements QuadView {
 			return;
 		}
 
-		NormalHelper.computeFaceNormal(normal, this);
+		NormalHelper.computeFaceNormal(normal, first, stride);
 		int packedNormal = NormI8.pack(normal.x, normal.y, normal.z, 0.0f);
-		int packedTangent = tangent ? NormalHelper.computeTangent(normal.x, normal.y, normal.z, this) : 0;
+		int packedTangent = tangent ? NormalHelper.computeTangent(normal.x, normal.y, normal.z, first, stride) : 0;
 		for (long p = end; p > first; p -= stride) {
 			MemoryUtil.memPutInt(p - NORMAL, packedNormal);
 			if (tangent) {
