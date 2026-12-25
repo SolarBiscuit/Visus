@@ -6,6 +6,7 @@ import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.texture.InternalTextureFormat;
 import net.irisshaders.iris.gl.texture.PixelFormat;
 import net.irisshaders.iris.gl.texture.PixelType;
+import net.irisshaders.iris.mixin.GlStateManagerAccessor;
 import org.joml.Vector2i;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL13C;
@@ -19,7 +20,10 @@ public class RenderTarget {
 	private final PixelFormat format;
 	private final PixelType type;
 	private final int mainTexture;
-	private final int altTexture;
+	private final String name;
+	// Visus 0.15.2 (V-80): 0 until something uses it. Many packs never write a second copy of some of their buffers.
+	private int altTexture;
+	private boolean altUncleared;
 	private int width;
 	private int height;
 	private boolean isValid;
@@ -34,20 +38,8 @@ public class RenderTarget {
 		this.width = builder.width;
 		this.height = builder.height;
 
-		int[] textures = new int[2];
-		GlStateManager._genTextures(textures);
-
-		this.mainTexture = textures[0];
-		this.altTexture = textures[1];
-
-		boolean isPixelFormatInteger = builder.internalFormat.getPixelFormat().isInteger();
-		setupTexture(mainTexture, builder.width, builder.height, !isPixelFormatInteger);
-		setupTexture(altTexture, builder.width, builder.height, !isPixelFormatInteger);
-
-		if (builder.name != null) {
-			GLDebug.nameObject(GL43C.GL_TEXTURE, mainTexture, builder.name + " main");
-			GLDebug.nameObject(GL43C.GL_TEXTURE, mainTexture, builder.name + " alt");
-		}
+		this.name = builder.name;
+		this.mainTexture = createTexture("main");
 
 		// Clean up after ourselves
 		// This is strictly defensive to ensure that other buggy code doesn't tamper with our textures
@@ -56,6 +48,17 @@ public class RenderTarget {
 
 	public static Builder builder() {
 		return new Builder();
+	}
+
+	private int createTexture(String variant) {
+		int texture = GlStateManager._genTexture();
+		setupTexture(texture, width, height, !internalFormat.getPixelFormat().isInteger());
+
+		if (name != null) {
+			GLDebug.nameObject(GL43C.GL_TEXTURE, texture, name + " " + variant);
+		}
+
+		return texture;
 	}
 
 	private void setupTexture(int texture, int width, int height, boolean allowsLinear) {
@@ -84,7 +87,9 @@ public class RenderTarget {
 
 		resizeTexture(mainTexture, width, height);
 
-		resizeTexture(altTexture, width, height);
+		if (altTexture != 0) {
+			resizeTexture(altTexture, width, height);
+		}
 	}
 
 	public InternalTextureFormat getInternalFormat() {
@@ -100,7 +105,30 @@ public class RenderTarget {
 	public int getAltTexture() {
 		requireValid();
 
+		if (altTexture == 0) {
+			// This can run while textures are being bound for a draw, so the active unit keeps its texture.
+			int bound = GlStateManagerAccessor.getTEXTURES()[GlStateManagerAccessor.getActiveTexture()].binding;
+			altTexture = createTexture("alt");
+			altUncleared = true;
+			GlStateManager._bindTexture(bound);
+		}
+
 		return altTexture;
+	}
+
+	/** Visus 0.15.2: whether the second copy exists. Asking for it with {@link #getAltTexture} creates it. */
+	public boolean visus$hasAlt() {
+		return altTexture != 0;
+	}
+
+	/** Visus 0.15.2: whether the second copy is new and still holds undefined data. */
+	public boolean visus$isAltUncleared() {
+		return altUncleared;
+	}
+
+	/** A clear that covers the second copy is done or certain to follow. */
+	public void visus$onAltCleared() {
+		altUncleared = false;
 	}
 
 	public int getWidth() {
@@ -115,7 +143,10 @@ public class RenderTarget {
 		requireValid();
 		isValid = false;
 
-		GlStateManager._deleteTextures(new int[]{mainTexture, altTexture});
+		GlStateManager._deleteTexture(mainTexture);
+		if (altTexture != 0) {
+			GlStateManager._deleteTexture(altTexture);
+		}
 	}
 
 	private void requireValid() {

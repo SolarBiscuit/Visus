@@ -7,12 +7,14 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 
 public class BufferFlipper {
 	private final IntSet flippedBuffers;
+	private final IntSet everFlipped = new IntOpenHashSet();
 
 	public BufferFlipper() {
 		this.flippedBuffers = new IntOpenHashSet();
 	}
 
 	public void flip(int target) {
+		everFlipped.add(target);
 		if (!flippedBuffers.remove(target)) {
 			// If the target wasn't in the set, add it to the set.
 			flippedBuffers.add(target);
@@ -28,6 +30,11 @@ public class BufferFlipper {
 	 */
 	public boolean isFlipped(int target) {
 		return flippedBuffers.contains(target);
+	}
+
+	/** Visus 0.15.2: every buffer that was flipped at some point, so whose second copy is read or written. */
+	public IntSet visus$everFlipped() {
+		return everFlipped;
 	}
 
 	public IntIterator getFlippedBuffers() {

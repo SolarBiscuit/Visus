@@ -83,6 +83,14 @@ public class ShadowRenderTargets {
 	// TODO: Actually flip. This is required for shadow composites!
 	public void flip(int target) {
 		flipped[target] = !flipped[target];
+		visus$createAltIfFlipped(target);
+	}
+
+	/** Visus 0.15.2 (V-80): a flipped buffer is read from its second copy; without shadow composites none is ever made. */
+	private void visus$createAltIfFlipped(int index) {
+		if (flipped[index] && targets[index] != null) {
+			targets[index].getAltTexture();
+		}
 	}
 
 	public boolean isFlipped(int target) {
@@ -144,6 +152,7 @@ public class ShadowRenderTargets {
 			buffersToBeCleared.add(index);
 		}
 
+		visus$createAltIfFlipped(index);
 		fullClearRequired = true;
 	}
 
@@ -189,11 +198,24 @@ public class ShadowRenderTargets {
 	}
 
 	public boolean isFullClearRequired() {
-		return fullClearRequired;
+		if (fullClearRequired) {
+			return true;
+		}
+		for (RenderTarget target : targets) {
+			if (target != null && target.visus$isAltUncleared()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public void onFullClear() {
 		fullClearRequired = false;
+		for (RenderTarget target : targets) {
+			if (target != null) {
+				target.visus$onAltCleared();
+			}
+		}
 	}
 
 	public GlFramebuffer createFramebufferWritingToMain(int[] drawBuffers) {

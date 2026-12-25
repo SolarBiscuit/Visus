@@ -221,8 +221,10 @@ public class IrisSamplers {
 			"gdepthtex", "depthtex0");
 		samplers.addDynamicSampler(renderTargets.getDepthTextureNoTranslucents()::getTextureId,
 			"depthtex1");
-		samplers.addDynamicSampler(renderTargets.getDepthTextureNoHand()::getTextureId,
-			"depthtex2");
+		// Visus 0.15.2 (V-81): the texture, and the depth copy that fills it each frame, only for a pack that reads it.
+		if (samplers.addDynamicSampler(() -> renderTargets.getDepthTextureNoHand().getTextureId(), "depthtex2")) {
+			renderTargets.getDepthTextureNoHand();
+		}
 	}
 
 	public static void addCustomTextures(SamplerHolder samplers, Object2ObjectMap<String, TextureAccess> irisCustomTextures) {

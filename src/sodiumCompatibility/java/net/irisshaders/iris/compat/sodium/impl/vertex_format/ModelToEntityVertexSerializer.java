@@ -13,6 +13,11 @@ public class ModelToEntityVertexSerializer implements VertexSerializer {
 	public void serialize(long src, long dst, int vertexCount) {
 		// Only accept quads, to be safe
 		int quadCount = vertexCount / 4;
+		// Visus 0.15.2: the same for the whole call; they were read again for every vertex.
+		short entity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
+		short blockEntity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
+		short item = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem();
+		int stride = IrisVertexFormats.ENTITY.getVertexSize();
 		for (int i = 0; i < quadCount; i++) {
 			int normal = MemoryUtil.memGetInt(src + 32);
 			int tangent = NormalHelper.computeTangent(NormI8.unpackX(normal), NormI8.unpackY(normal), NormI8.unpackZ(normal), MemoryUtil.memGetFloat(src), MemoryUtil.memGetFloat(src + 4), MemoryUtil.memGetFloat(src + 8), MemoryUtil.memGetFloat(src + 16), MemoryUtil.memGetFloat(src + 20),
@@ -29,15 +34,15 @@ public class ModelToEntityVertexSerializer implements VertexSerializer {
 
 			for (int j = 0; j < 4; j++) {
 				MemoryUtil.memCopy(src, dst, 36);
-				MemoryUtil.memPutShort(dst + 36, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedEntity());
-				MemoryUtil.memPutShort(dst + 38, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity());
-				MemoryUtil.memPutShort(dst + 40, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem());
+				MemoryUtil.memPutShort(dst + 36, entity);
+				MemoryUtil.memPutShort(dst + 38, blockEntity);
+				MemoryUtil.memPutShort(dst + 40, item);
 				MemoryUtil.memPutFloat(dst + 42, midU);
 				MemoryUtil.memPutFloat(dst + 46, midV);
 				MemoryUtil.memPutInt(dst + 50, tangent);
 
 				src += ModelVertex.STRIDE;
-				dst += IrisVertexFormats.ENTITY.getVertexSize();
+				dst += stride;
 			}
 		}
 	}

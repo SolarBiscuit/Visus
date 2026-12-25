@@ -5,6 +5,20 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.2 (2026-12-23) "Performance and memory audit"
+Shader packs take less memory, in RAM and on the graphics card. The image does not change.
+- **Parsed shader programs are released** after a pack has loaded (V-83). They stayed until the game closed, also after shaders were turned off.
+- **Second copies of colour buffers** are only made when the pack uses them (V-80), and `depthtex2` only when the pack reads it (V-81).
+- **28.5 MB of unused buffers** in the shadow renderer are given back (V-82), and joined include files after a load (V-84).
+- **Measured** (0.15.2 against 0.15.0; Linux host, RTX 2080 Ti, 2560x1296):
+  - Memory of Visus objects with the pack on, one launch per pack and version: Photon 29 MB instead of 193, Complementary 31 instead of 191, Glimmer 28 instead of 131,
+    Solas 17 instead of 65, MakeUp 14 instead of 16.
+  - Textures on the graphics card: 36 to 76 MB less per pack.
+  - Frame time on MakeUp: undecided. Five clean pairs on a busy machine: typical frame -3.1 % (-5.6 to -0.6) and -2.1 % (-6.8 to +2.8) in the two scenes, but a slower
+    95th percentile could not be ruled out (-1.3 %, -9.3 to +7.3). Photon was not measured: the machine was too busy.
+  - Allocation while playing: no answer, the recording held 2 to 4 samples per scene.
+  - Images: no new errors, still scenes within the limit. 51 offline dumps of 17 packs identical to 0.15.0.
+
 ## 0.15.1 (2026-12-23)
 - **Fix: shader packs get the item id of armor trims again** (V-79). Packs that give trims an effect of their own (`trim_gold`, `trim_redstone` and so on in
   `item.properties`), such as Complementary and Solas, saw the armor's id instead. Forge draws trims with a method of its own, and Visus was hooked to the

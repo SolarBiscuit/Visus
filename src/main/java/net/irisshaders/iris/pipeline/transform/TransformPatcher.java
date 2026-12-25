@@ -73,6 +73,7 @@ public class TransformPatcher {
 		new WeightedLruCache<>(400, 32L << 20, CacheKey::weight, TransformPatcher::outputWeight);
 	private static final List<String> internalPrefixes = List.of("iris_", "irisMain", "moj_import");
 	private static final EnumASTTransformer<Parameters, PatchShaderType> transformer;
+	private static final int PARSED_PROGRAMS = 400; // the library's own default
 	static Logger LOGGER = LogManager.getLogger(TransformPatcher.class);
 	// TODO: Only do the NewLines patches if the source code isn't from
 	// gbuffers_lines (what does this mean?)
@@ -244,6 +245,23 @@ public class TransformPatcher {
 		return result;
 	}
 
+	private static boolean holdsParsedPrograms;
+
+	/**
+	 * Visus 0.15.2 (V-83): the library keeps the syntax trees of the last 400 programs it parsed. During a load that saves
+	 * work, because one source is patched for several vertex formats. Afterwards nothing reads them, and they took 48 to 160 MB
+	 * of heap until the game closed. Render thread, after a load and at the start of a frame.
+	 */
+	public static void visus$releaseParsedPrograms() {
+		if (!holdsParsedPrograms) {
+			return;
+		}
+		holdsParsedPrograms = false;
+		transformer.setParseCacheSizeAndClear(PARSED_PROGRAMS);
+		// The parser itself still points at the last program: give it a tiny one.
+		transformer.parseSeparateExpression("0");
+	}
+
 	/** For {@code TransformWarmup}: one small program through the parser, the patches and the printer; the result is dropped. */
 	public static void visus$warmUp() {
 		Map<PatchShaderType, String> inputs = new EnumMap<>(PatchShaderType.class);
@@ -272,6 +290,7 @@ public class TransformPatcher {
 		dev.visus.compile.TransformWarmup.await();
 		transformer.setPrintType(Iris.getIrisConfig().areDebugOptionsEnabled() ? PrintType.INDENTED : PrintType.SIMPLE);
 		dev.visus.compile.TransformCaches.countTransform();
+		holdsParsedPrograms = true;
 		try {
 			return transformer.transform(inputs, parameters);
 		} catch (TransformationException | ParsingException | IllegalStateException | IllegalArgumentException e) {

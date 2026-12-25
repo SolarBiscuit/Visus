@@ -24,6 +24,8 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	@Unique
 	private final OutlineBufferSource outlineBufferSource = new OutlineBufferSource(buffered);
 	@Unique
+	private static final int VISUS$SMALL_BUFFER = 4096;
+	@Unique
 	private int begins = 0;
 	@Unique
 	private int maxBegins = 0;
@@ -141,6 +143,12 @@ public class MixinRenderBuffers implements RenderBuffersExt, MemoryTrackingRende
 	@Override
 	public void visus$setRead(boolean midTexCoord, boolean tangent) {
 		buffered.setRead(midTexCoord, tangent);
+	}
+
+	@Override
+	public void visus$shrinkVanillaBuffers() {
+		((ChunkBufferBuilderPackAccessor) this.fixedBufferPack).getBuilders().values().forEach(builder -> ((MemoryTrackingBuffer) builder).visus$shrink(VISUS$SMALL_BUFFER));
+		((BufferSourceAccessor) bufferSource).getFixedBuffers().values().forEach(builder -> ((MemoryTrackingBuffer) builder).visus$shrink(VISUS$SMALL_BUFFER));
 	}
 
 	@Override

@@ -156,4 +156,28 @@ class TransformDeterminismTest {
 		assertEquals(expected, manifest.toString(),
 			"transformed GLSL changed: list the change in golden/CHANGES.md and replace src/test/resources/determinism/manifest.sha256");
 	}
+
+	/** V-83: after a load the parser must not keep the programs, and the next load must give the same text. */
+	@Test
+	void releasingTheParsedProgramsEmptiesTheParserAndChangesNoOutput() throws Exception {
+		Case some = cases().get(0);
+		TransformPatcher.clearCache();
+		Map<PatchShaderType, String> before = some.run().get();
+		assertEquals(true, parseCache().size() >= 2, "a vertex and a fragment program were parsed");
+		TransformPatcher.visus$releaseParsedPrograms();
+		assertEquals(1, parseCache().size(), "only the tiny expression is left");
+		TransformPatcher.clearCache();
+		assertEquals(before, some.run().get());
+	}
+
+	private static Map<?, ?> parseCache() throws Exception {
+		Field transformer = TransformPatcher.class.getDeclaredField("transformer");
+		transformer.setAccessible(true);
+		Field parser = io.github.douira.glsl_transformer.ast.transform.ASTParser.class.getDeclaredField("parser");
+		parser.setAccessible(true);
+		Object caching = parser.get(transformer.get(null));
+		Field cache = caching.getClass().getDeclaredField("parseCache");
+		cache.setAccessible(true);
+		return (Map<?, ?>) cache.get(caching);
+	}
 }

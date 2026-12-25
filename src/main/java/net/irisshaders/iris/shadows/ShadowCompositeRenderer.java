@@ -174,7 +174,9 @@ public class ShadowCompositeRenderer {
 		}
 
 		IrisRenderSystem.texParameteri(target.getMainTexture(), GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
-		IrisRenderSystem.texParameteri(target.getAltTexture(), GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
+		if (target.visus$hasAlt()) {
+			IrisRenderSystem.texParameteri(target.getAltTexture(), GL20C.GL_TEXTURE_2D, GL20C.GL_TEXTURE_MIN_FILTER, filter);
+		}
 	}
 
 	public ImmutableSet<Integer> getFlippedAtLeastOnceFinal() {

@@ -81,6 +81,7 @@ public class ShaderPack {
 	private final List<ImageInformation> irisCustomImages;
 	private final Set<FeatureFlags> activeFeatures;
 	private final dev.visus.compile.PreparedSources<AbsolutePackPath, ImmutableList<String>> sourceProvider;
+	private final IncludeProcessor visus$includes;
 	private final dev.visus.glsl.ShaderPreprocessor visus$preprocessor;
 	// Visus 0.12.0: every program file of the pack, and the folder the base set was read from.
 	private final List<AbsolutePackPath> visus$sources;
@@ -271,6 +272,7 @@ public class ShaderPack {
 
 		// Prepare our include processor
 		IncludeProcessor includeProcessor = new IncludeProcessor(graph);
+		this.visus$includes = includeProcessor;
 
 		// Set up our source provider for creating ProgramSets
 		// Visus 0.15.0: one preprocessor for all files of the pack; it reads the lines, so they are not joined first.
@@ -537,6 +539,7 @@ public class ShaderPack {
 		AbsolutePackPath directory = AbsolutePackPath.fromAbsolutePath("/" + folder);
 		ProgramSet programs = sourceProvider.with(visus$programFiles(visus$sources, directory),
 			() -> new ProgramSet(directory, sourceProvider, shaderProperties, this));
+		visus$includes.visus$clear();
 		visus$preprocessor.logSummary();
 		return programs;
 	}

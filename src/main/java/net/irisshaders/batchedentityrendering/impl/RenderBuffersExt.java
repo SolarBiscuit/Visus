@@ -19,6 +19,10 @@ public interface RenderBuffersExt {
 	default void visus$setRead(boolean midTexCoord, boolean tangent) {
 	}
 
+	/** Visus 0.15.2 (V-82): gives back the memory of vanilla's own buffers, for a set that only draws batched. They still work. */
+	default void visus$shrinkVanillaBuffers() {
+	}
+
 	/** Visus 0.11.0 (V-43): see FullyBufferedMultiBufferSource. */
 	default void visus$forgetRenderOrder() {
 	}

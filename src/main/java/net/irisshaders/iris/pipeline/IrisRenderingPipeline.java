@@ -518,10 +518,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		dev.visus.api.impl.LodHooks.endRetention(this.customUniforms, visusRetention);
 		boolean hasRun = false;
 
-		this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true,
-			programSet.getPackDirectives().getRenderTargetDirectives());
-		this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false,
-			programSet.getPackDirectives().getRenderTargetDirectives());
+		renderTargets.visus$createAlts(flipper.visus$everFlipped());
+		visus$createClearPasses();
 
 		for (ComputeProgram program : setup) {
 			if (program != null) {
@@ -955,6 +953,18 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		}
 	}
 
+	private void visus$createClearPasses() {
+		this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true, packDirectives.getRenderTargetDirectives());
+		this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false, packDirectives.getRenderTargetDirectives());
+		renderTargets.visus$onAltsCleared();
+	}
+
+	private void visus$destroyClearPasses(ImmutableList<ClearPass> passes) {
+		for (int i = 0, n = passes.size(); i < n; i++) {
+			renderTargets.destroyFramebuffer(passes.get(i).getFramebuffer());
+		}
+	}
+
 	/**
 	 * Visus 0.12.0 (V-66c): the first passes are made before every shadow colour target exists, so a full clear needs new ones.
 	 * The old framebuffers used to stay until the pipeline was destroyed.
@@ -970,6 +980,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	public void beginLevelRendering() {
 		// Visus (V-13): LOD listeners, before any pack pass (and before the activeTexture call NeoVoxy 1.43 targets).
 		dev.visus.api.impl.LodHooks.onBeginLevel(this);
+		// Visus 0.15.2 (V-83): also for programs patched after the load, on first use. One check of a flag otherwise.
+		TransformPatcher.visus$releaseParsedPrograms();
 		isRenderingWorld = true;
 
 		// Make sure we're using texture unit 0 for this.
@@ -1054,18 +1066,24 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 			customImages.forEach(image -> image.updateNewSize(main.width, main.height));
 
-			this.clearPassesFull.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
-			this.clearPasses.forEach(clearPass -> renderTargets.destroyFramebuffer(clearPass.getFramebuffer()));
-
-			this.clearPassesFull = ClearPassCreator.createClearPasses(renderTargets, true,
-				packDirectives.getRenderTargetDirectives());
-			this.clearPasses = ClearPassCreator.createClearPasses(renderTargets, false,
-				packDirectives.getRenderTargetDirectives());
+			visus$destroyClearPasses(clearPassesFull);
+			visus$destroyClearPasses(clearPasses);
+			visus$createClearPasses();
 		}
 
 		if (changed || IrisVideoSettings.colorSpace != currentColorSpace) {
 			currentColorSpace = IrisVideoSettings.colorSpace;
 			colorSpaceConverter.rebuildProgram(main.width, main.height, currentColorSpace);
+		}
+
+		// Visus 0.15.2 (V-80): another mod asked for a second copy that did not exist yet. It holds undefined data: clear it
+		// once, without touching what the pack keeps from the last frame.
+		ImmutableList<ClearPass> newAltPasses = ImmutableList.of();
+		if (renderTargets.visus$hasUnclearedAlt()) {
+			newAltPasses = ClearPassCreator.createNewAltClearPasses(renderTargets, packDirectives.getRenderTargetDirectives());
+			visus$destroyClearPasses(clearPassesFull);
+			visus$destroyClearPasses(clearPasses);
+			visus$createClearPasses();
 		}
 
 		final ImmutableList<ClearPass> passes;
@@ -1083,6 +1101,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		//     will give you pink reflections and other weirdness if this is zero.
 		// Visus 0.10.0: one reused vector; ClearPass.execute only reads it.
 		Vector4f fogColor = clearFogColor.set((float) fogColor3.x, (float) fogColor3.y, (float) fogColor3.z, 1.0F);
+
+		for (int i = 0, n = newAltPasses.size(); i < n; i++) {
+			newAltPasses.get(i).execute(fogColor);
+		}
+		visus$destroyClearPasses(newAltPasses);
 
 		for (int i = 0, n = passes.size(); i < n; i++) {
 			passes.get(i).execute(fogColor);

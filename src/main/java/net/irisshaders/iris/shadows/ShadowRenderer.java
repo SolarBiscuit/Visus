@@ -158,6 +158,7 @@ public class ShadowRenderer {
 
 		if (this.buffers instanceof RenderBuffersExt) {
 			this.renderBuffersExt = (RenderBuffersExt) buffers;
+			this.renderBuffersExt.visus$shrinkVanillaBuffers();
 		} else {
 			this.renderBuffersExt = null;
 		}

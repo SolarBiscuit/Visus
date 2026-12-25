@@ -2,12 +2,14 @@ package net.irisshaders.iris.targets;
 
 import com.google.common.collect.ImmutableSet;
 import com.mojang.blaze3d.systems.RenderSystem;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.texture.DepthBufferFormat;
 import net.irisshaders.iris.gl.texture.DepthCopyStrategy;
 import net.irisshaders.iris.shaderpack.properties.PackDirectives;
 import net.irisshaders.iris.shaderpack.properties.PackRenderTargetDirectives;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2i;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
@@ -20,7 +22,8 @@ import java.util.Map;
 public class RenderTargets {
 	private final RenderTarget[] targets;
 	private final DepthTexture noTranslucents;
-	private final DepthTexture noHand;
+	@Nullable
+	private DepthTexture noHand; // Visus 0.15.2 (V-81): only when something reads depthtex2
 	private final GlFramebuffer depthSourceFb;
 	private final GlFramebuffer noTranslucentsDestFb;
 	private final GlFramebuffer noHandDestFb;
@@ -62,13 +65,11 @@ public class RenderTargets {
 		this.depthSourceFb = createFramebufferWritingToMain(new int[]{0});
 
 		this.noTranslucents = new DepthTexture("depthtex1", width, height, currentDepthFormat);
-		this.noHand = new DepthTexture("dephtex2", width, height, currentDepthFormat);
 
 		this.noTranslucentsDestFb = createFramebufferWritingToMain(new int[]{0});
 		this.noTranslucentsDestFb.addDepthAttachment(this.noTranslucents.getTextureId());
 
 		this.noHandDestFb = createFramebufferWritingToMain(new int[]{0});
-		this.noHandDestFb.addDepthAttachment(this.noHand.getTextureId());
 
 		this.translucentDepthDirty = true;
 		this.handDepthDirty = true;
@@ -88,7 +89,9 @@ public class RenderTargets {
 		}
 
 		noTranslucents.destroy();
-		noHand.destroy();
+		if (noHand != null) {
+			noHand.destroy();
+		}
 	}
 
 	public int getRenderTargetCount() {
@@ -140,7 +143,17 @@ public class RenderTargets {
 		return noTranslucents;
 	}
 
+	/** Creates the texture on the first call; from then on {@link #copyPreHandDepth} fills it every frame. */
 	public DepthTexture getDepthTextureNoHand() {
+		if (destroyed) {
+			throw new IllegalStateException("Tried to use destroyed RenderTargets");
+		}
+
+		if (noHand == null) {
+			noHand = new DepthTexture("depthtex2", cachedWidth, cachedHeight, currentDepthFormat);
+			handDepthDirty = true;
+		}
+
 		return noHand;
 	}
 
@@ -185,7 +198,9 @@ public class RenderTargets {
 		if (depthFormatChanged || sizeChanged) {
 			// Reallocate depth buffers
 			noTranslucents.resize(newWidth, newHeight, newDepthFormat);
-			noHand.resize(newWidth, newHeight, newDepthFormat);
+			if (noHand != null) {
+				noHand.resize(newWidth, newHeight, newDepthFormat);
+			}
 			this.translucentDepthDirty = true;
 			this.handDepthDirty = true;
 		}
@@ -219,14 +234,47 @@ public class RenderTargets {
 	}
 
 	public void copyPreHandDepth() {
+		if (noHand == null) {
+			return;
+		}
+
 		if (handDepthDirty) {
 			handDepthDirty = false;
+			noHandDestFb.addDepthAttachment(noHand.getTextureId());
 			RenderSystem.bindTexture(noHand.getTextureId());
 			depthSourceFb.bindAsReadBuffer();
 			IrisRenderSystem.copyTexImage2D(GL20C.GL_TEXTURE_2D, 0, currentDepthFormat.getGlInternalFormat(), 0, 0, cachedWidth, cachedHeight, 0);
 		} else {
 			copyStrategy.copy(depthSourceFb, getDepthTexture(), noHandDestFb, noHand.getTextureId(),
 				getCurrentWidth(), getCurrentHeight());
+		}
+	}
+
+	/** Visus 0.15.2: creates the second copy of these buffers, before the clear passes are made. */
+	public void visus$createAlts(IntSet buffers) {
+		buffers.forEach((int index) -> {
+			if (index < targets.length && targets[index] != null) {
+				targets[index].getAltTexture();
+			}
+		});
+	}
+
+	/** Visus 0.15.2: whether a second copy was created that no clear pass knows yet (another mod asked for it). */
+	public boolean visus$hasUnclearedAlt() {
+		for (RenderTarget target : targets) {
+			if (target != null && target.visus$isAltUncleared()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Visus 0.15.2: the clear passes that now exist cover every second copy. */
+	public void visus$onAltsCleared() {
+		for (RenderTarget target : targets) {
+			if (target != null) {
+				target.visus$onAltCleared();
+			}
 		}
 	}
 

@@ -12,6 +12,7 @@ import org.joml.Vector4f;
 import org.lwjgl.opengl.GL21C;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,16 @@ import java.util.Map;
 public class ClearPassCreator {
 	public static ImmutableList<ClearPass> createClearPasses(RenderTargets renderTargets, boolean fullClear,
 															 PackRenderTargetDirectives renderTargetDirectives) {
+		return createClearPasses(renderTargets, fullClear, renderTargetDirectives, false);
+	}
+
+	/** Visus 0.15.2: a full clear of only those second copies that were created after the last clear passes were. */
+	public static ImmutableList<ClearPass> createNewAltClearPasses(RenderTargets renderTargets, PackRenderTargetDirectives renderTargetDirectives) {
+		return createClearPasses(renderTargets, true, renderTargetDirectives, true);
+	}
+
+	private static ImmutableList<ClearPass> createClearPasses(RenderTargets renderTargets, boolean fullClear,
+															  PackRenderTargetDirectives renderTargetDirectives, boolean onlyNewAlts) {
 		final int maxDrawBuffers = GlStateManager._getInteger(GL21C.GL_MAX_DRAW_BUFFERS);
 
 		// Sort buffers by their clear color so we can group up glClear calls.
@@ -67,11 +78,18 @@ public class ClearPassCreator {
 				}
 
 				// No need to clear the depth buffer, since we're using Minecraft's depth buffer.
-				clearPasses.add(new ClearPass(clearInfo.getColor(), clearInfo::getWidth, clearInfo::getHeight,
-					renderTargets.createClearFramebuffer(true, clearBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				// Visus 0.15.2: only second copies that exist, or only the new ones.
+				int[] altBuffers = Arrays.stream(clearBuffers).filter(b -> onlyNewAlts
+					? renderTargets.get(b).visus$isAltUncleared() : renderTargets.get(b).visus$hasAlt()).toArray();
+				if (altBuffers.length > 0) {
+					clearPasses.add(new ClearPass(clearInfo.getColor(), clearInfo::getWidth, clearInfo::getHeight,
+						renderTargets.createClearFramebuffer(true, altBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				}
 
-				clearPasses.add(new ClearPass(clearInfo.getColor(), clearInfo::getWidth, clearInfo::getHeight,
-					renderTargets.createClearFramebuffer(false, clearBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				if (!onlyNewAlts) {
+					clearPasses.add(new ClearPass(clearInfo.getColor(), clearInfo::getWidth, clearInfo::getHeight,
+						renderTargets.createClearFramebuffer(false, clearBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				}
 			}
 		}));
 
@@ -119,8 +137,11 @@ public class ClearPassCreator {
 				}
 
 				// No need to clear the depth buffer, since we're using Minecraft's depth buffer.
-				clearPasses.add(new ClearPass(clearColor, renderTargets::getResolution, renderTargets::getResolution,
-					renderTargets.createFramebufferWritingToAlt(clearBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				int[] altBuffers = Arrays.stream(clearBuffers).filter(b -> renderTargets.get(b).visus$hasAlt()).toArray();
+				if (altBuffers.length > 0) {
+					clearPasses.add(new ClearPass(clearColor, renderTargets::getResolution, renderTargets::getResolution,
+						renderTargets.createFramebufferWritingToAlt(altBuffers), GL21C.GL_COLOR_BUFFER_BIT));
+				}
 
 				clearPasses.add(new ClearPass(clearColor, renderTargets::getResolution, renderTargets::getResolution,
 					renderTargets.createFramebufferWritingToMain(clearBuffers), GL21C.GL_COLOR_BUFFER_BIT));

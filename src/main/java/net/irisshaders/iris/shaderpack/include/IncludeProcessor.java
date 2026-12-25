@@ -30,6 +30,11 @@ public class IncludeProcessor {
 		return lines;
 	}
 
+	/** Visus 0.15.2 (V-84): forgets the joined files. They are joined again if another dimension's programs are read. */
+	public void visus$clear() {
+		cache.clear();
+	}
+
 	private ImmutableList<String> process(AbsolutePackPath path) {
 		FileNode fileNode = graph.getNodes().get(path);
 
