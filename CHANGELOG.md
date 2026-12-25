@@ -5,6 +5,12 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.1 (2026-12-23)
+- **Fix: shader packs get the item id of armor trims again** (V-79). Packs that give trims an effect of their own (`trim_gold`, `trim_redstone` and so on in
+  `item.properties`), such as Complementary and Solas, saw the armor's id instead. Forge draws trims with a method of its own, and Visus was hooked to the
+  unused one from Minecraft. Oculus 1.8.0 has the same hook.
+- Trims can look different under such packs now. Untrimmed armor and the enchantment glint keep their ids. No shader code changed.
+
 ## 0.15.0 (2026-12-23) "Preprocessor"
 Shader packs are read faster and with much less memory churn. The image does not change.
 - **Own preprocessor** for shader packs (`#if`, `#define` and so on) instead of the jcpp library, with exactly the same output. A few rare files still go to
