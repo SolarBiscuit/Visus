@@ -731,9 +731,12 @@ public class ShadowRenderer {
 		List<Entity> renderedEntities = renderedEntitiesScratch;
 		renderedEntities.clear();
 
+		int limit = VisusConfig.get().shadowEntityDistance;
+		double limitSquared = limit > 0 ? (double) limit * limit : Double.POSITIVE_INFINITY;
+
 		// TODO: I'm sure that this can be improved / optimized.
 		for (Entity entity : getLevel().entitiesForRendering()) {
-			if (!dispatcher.shouldRender(entity, frustum, cameraX, cameraY, cameraZ) || entity.isSpectator()) {
+			if (entity.distanceToSqr(cameraX, cameraY, cameraZ) > limitSquared || !dispatcher.shouldRender(entity, frustum, cameraX, cameraY, cameraZ) || entity.isSpectator()) {
 				continue;
 			}
 

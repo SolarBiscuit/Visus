@@ -31,6 +31,36 @@ class FrameProbeTest {
 	}
 
 	@Test
+	void aFeatureThatIsOffByDefaultCanBeTested() {
+		FrameProbe.Feature f = FrameProbe.Feature.OVERLAYS;
+		assertFalse(f.active(false));
+		assertTrue(f.active(true));
+		new FrameProbe(f);
+		assertTrue(f.active(false));
+		f.on = false;
+		assertFalse(f.active(true));
+		f.on = true;
+		f.asked = false;
+	}
+
+	@Test
+	void theSecondOrderSwapsTheDistancesFromTheMiddle() {
+		for (int state = 0; state < 4; state++) {
+			int count = 0, drift = 0, near = 0;
+			for (int i = 0; i < 8; i++) {
+				if (FrameProbe.ORDER_2[i] == state) {
+					count++;
+					drift += 2 * i - 7;
+				}
+				if (FrameProbe.ORDER[i] == state && FrameProbe.ORDER_2[i] == state) near++;
+			}
+			assertEquals(2, count);
+			assertEquals(0, drift);
+			assertEquals(0, near, "never at the same place in both launches");
+		}
+	}
+
+	@Test
 	void oneFeatureIsNotGivenTheOuterBlocks() {
 		int count = 0, drift = 0, bend = 0;
 		for (int i = 0; i < FrameProbe.SINGLE.length; i++) {

@@ -30,6 +30,12 @@ public final class FrameProbe {
 	/** Two features. Bit 0: the first, bit 1: the second. */
 	static final int[] ORDER = {3, 0, 1, 2, 2, 1, 0, 3};
 	/**
+	 * Two features, second launch (-Dvisus.probeOrder=2). In each order alone a state always has the same distance from the middle, so
+	 * "dearer at both ends" looks like the features. Here the distances are swapped, and both launches together tell them apart.
+	 */
+	static final int[] ORDER_2 = {2, 1, 0, 3, 3, 0, 1, 2};
+	private static final int[] PAIR = Integer.getInteger("visus.probeOrder", 1) == 2 ? ORDER_2 : ORDER;
+	/**
 	 * One feature. The order above would give it the first and the last block, and those cost more (the client tick by
 	 * 0.3 ms, 2026-12-24); this one cancels a bend as well as a steady drift.
 	 */
@@ -42,10 +48,20 @@ public final class FrameProbe {
 		/** V-74: entity vertices are written whole, not element by element. */
 		FAST,
 		/** V-75, PM-17, PM-18: tangents and texture middles that no program reads are left out. */
-		LEAN;
+		LEAN,
+		/** V-87: the shadow pass finds its chunk sections by region. */
+		REGIONS,
+		/** V-88: parts of villager clothing that cannot change the outline are left out of the shadow pass. */
+		OVERLAYS;
 
 		/** Always true outside a block that turns the feature off. */
 		public boolean on = true;
+		/** A test named this feature, so {@link #on} decides also when the setting is off by default. */
+		public boolean asked;
+
+		public boolean active(boolean setting) {
+			return on && (setting || asked);
+		}
 
 		String id() {
 			return name().toLowerCase(Locale.ROOT);
@@ -120,7 +136,7 @@ public final class FrameProbe {
 	}
 
 	private int[] order() {
-		return switched.length == 1 ? SINGLE : ORDER;
+		return switched.length == 1 ? SINGLE : PAIR;
 	}
 
 	private void apply(int state) {
@@ -203,6 +219,7 @@ public final class FrameProbe {
 	}
 
 	FrameProbe(Feature... switched) {
+		for (Feature f : switched) f.asked = true;
 		this.switched = switched;
 	}
 }

@@ -58,7 +58,7 @@ public final class VisusConfig {
 	/** Where a missing key is migrated from. NONE: a Visus-only key, taken from the default. */
 	private enum Source { COO, RATOPT, NONE }
 
-	private enum Kind { BOOL, MODE, CONTEXTS, ORDER, PREPROCESSOR }
+	private enum Kind { BOOL, MODE, CONTEXTS, ORDER, PREPROCESSOR, DISTANCE }
 
 	private record Key(String name, Source source, String section, String sourceKey, String def, Kind kind) {
 	}
@@ -68,6 +68,9 @@ public final class VisusConfig {
 		new Key("shadow.skipGlint", Source.COO, "oculus", "skipGlintInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipNameTags", Source.COO, "oculus", "skipNameTagsInShadowPass", "true", Kind.BOOL),
 		new Key("shadow.skipBannerPatterns", Source.COO, "oculus", "skipBannerPatternsInShadowPass", "true", Kind.BOOL),
+		new Key("shadow.skipHiddenOverlays", Source.NONE, null, null, "false", Kind.BOOL),
+		new Key("shadow.entityDistance", Source.NONE, null, null, "0", Kind.DISTANCE),
+		new Key("shadow.regionSearch", Source.NONE, null, null, "false", Kind.BOOL),
 		new Key("shadow.reuseTerrainList", Source.NONE, null, null, "false", Kind.BOOL),
 		new Key("batching.skipWithoutShaders", Source.COO, "oculus", "skipBatchingWithoutShaders", "true", Kind.BOOL),
 		new Key("batching.order", Source.NONE, null, null, "sortkey", Kind.ORDER),
@@ -93,6 +96,12 @@ public final class VisusConfig {
 	public final boolean skipNameTagsInShadow;
 	/** Skip banner pattern layers in the shadow pass, keeping the base cloth. */
 	public final boolean skipBannerPatternsInShadow;
+	/** Skip the parts of villager clothing that cannot change the outline in the shadow pass (V-88). */
+	public final boolean skipHiddenOverlaysInShadow;
+	/** Entities further away than this many blocks cast no shadow; 0 leaves it to the pack. */
+	public final int shadowEntityDistance;
+	/** Find the shadow pass's chunk sections by region (V-87). Off uses Sodium's own search. */
+	public final boolean shadowRegionSearch;
 	/** Keep the shadow pass's terrain list while it still covers the view (V-37). Off searches the chunks every frame. */
 	public final boolean reuseShadowTerrainList;
 	/** Use the vanilla entity buffer source while no shader pack is in use. */
@@ -130,6 +139,9 @@ public final class VisusConfig {
 		this.skipGlintInShadow = bool(p, "shadow.skipGlint");
 		this.skipNameTagsInShadow = bool(p, "shadow.skipNameTags");
 		this.skipBannerPatternsInShadow = bool(p, "shadow.skipBannerPatterns");
+		this.skipHiddenOverlaysInShadow = bool(p, "shadow.skipHiddenOverlays");
+		this.shadowEntityDistance = Integer.parseInt(p.getProperty("shadow.entityDistance"));
+		this.shadowRegionSearch = bool(p, "shadow.regionSearch");
 		this.reuseShadowTerrainList = bool(p, "shadow.reuseTerrainList");
 		this.skipBatchingWithoutShaders = bool(p, "batching.skipWithoutShaders");
 		this.graphOrder = p.getProperty("batching.order").equals("graph");
@@ -243,14 +255,17 @@ public final class VisusConfig {
 				Mode m = Mode.parse(t);
 				yield m == null ? null : m.id();
 			}
-			case CONTEXTS -> {
-				try {
-					yield String.valueOf(Math.max(1, Math.min(8, Integer.parseInt(t))));
-				} catch (NumberFormatException e) {
-					yield null;
-				}
-			}
+			case CONTEXTS -> number(t, 1, 8);
+			case DISTANCE -> number(t, 0, 1024);
 		};
+	}
+
+	private static String number(String t, int min, int max) {
+		try {
+			return String.valueOf(Math.max(min, Math.min(max, Integer.parseInt(t))));
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	private static void write(Path file, Properties p, String source) throws IOException {
@@ -261,6 +276,10 @@ public final class VisusConfig {
 			w.write("#\n");
 			w.write("# Shadow pass: skip sign text, enchantment glint, name tags and banner pattern layers. They are rarely\n");
 			w.write("# visible in shadows and cost draw calls.\n");
+			w.write("# shadow.skipHiddenOverlays: leave out the parts of villager clothing that cannot change the shadow's outline.\n");
+			w.write("#   Off: the shadow pass gets cheaper, but the slowest frames got longer on MakeUp (2026-12-24).\n");
+			w.write("# shadow.entityDistance: entities further away than this many blocks cast no shadow. 0 leaves it to the pack.\n");
+			w.write("# shadow.regionSearch: find the shadow's chunks region by region. false uses Embeddium's search. Off for the same reason.\n");
 			w.write("# batching.skipWithoutShaders: use the vanilla entity buffers while no shader pack is in use.\n");
 			w.write("# batching.order: sortkey | graph. How entity draws are ordered; graph is the older, slower way to the same order.\n");
 			w.write("# uniforms.compiled: compile a pack's custom uniforms to bytecode. false evaluates them step by step.\n");

@@ -11,6 +11,7 @@
     "compile.WindowCloseMixin",
     "gl.ForgeRenderStageLockMixin",
     "render.WindowSwapMixin",
+    "shadow.ShadowOverlayPartsMixin",
     "shadow.ShadowSkipBannerPatternsMixin",
     "shadow.ShadowSkipGlintMixin",
     "shadow.ShadowSkipNameTagMixin",

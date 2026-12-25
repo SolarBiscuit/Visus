@@ -5,6 +5,23 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.5 (2026-12-24) "Shadow cost"
+Two ways to make the shadow pass cheaper, **both off by default**: they work, but the slowest frames got longer on MakeUp. Nothing changes unless you turn one on.
+- **Chunks for the shadow map are found region by region** (V-87). Embeddium's search spreads from section to section and looks at every one, empty or not. Now a whole region
+  outside the light's view is skipped with one test, and only sections with something to draw or to build are looked at. `shadow.regionSearch=true` in `visus.properties` turns it on.
+- **Villager clothing leaves out what cannot change the shadow** (V-88). Each layer drew the whole villager again; only hats, brims and jackets reach further than the villager
+  itself. Decided from the textures of your resource packs; whatever is unclear is drawn in full. `shadow.skipHiddenOverlays=true` turns it on.
+- **New setting `shadow.entityDistance`** (blocks, 0 = off): entities further away cast no shadow.
+- **Fixed:** three fields of the chunk mixin lost their start value without a word (V-89). A new check looks for this in every mixin.
+- Testing: `visus:feature` for RatTest Driver, switches `regions` and `overlays` for `-Dvisus.probeSwitch`, and
+  `-Dvisus.probeOrder=2` for the second launch of a test with two switches.
+- Measured (Linux host, RTX 2080 Ti, frame probe, on against off within a launch; 2 launches on Photon, 3 on MakeUp; 95 % interval):
+  - Shadow pass, region search: Photon -0.36 ms standing and -0.31 moving (of 3.5), MakeUp -0.36 and -0.29 (of 4.6 and 3.9). All four intervals exclude 0.
+  - Shadow pass, villager clothing: Photon -0.24 and -0.16 ms; MakeUp not proven (-0.09, -0.23 to +0.04). The scene has many villagers, so this is a best case.
+  - Mean frame time: no proven change on either pack.
+  - **p95 on MakeUp, standing: +0.51 ms (+0.18 to +0.84) with the region search, +0.56 ms (+0.22 to +0.89) with the clothing.** The cause is not known. That is why both are off.
+  - Same picture: 9,251 shadow passes compared, no section missing; pictures on against off differ like two equal ones.
+
 ## 0.15.4 (2026-12-24)
 Safe trims: work whose result nobody reads. Nothing visible changes.
 - **1 GB of graphics memory comes back when shaders go off** (PM-24), or when the new pack uses no normal or specular maps. The PBR copies of

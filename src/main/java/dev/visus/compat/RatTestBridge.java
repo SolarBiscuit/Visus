@@ -2,17 +2,22 @@ package dev.visus.compat;
 
 import com.google.gson.JsonObject;
 import dev.visus.compile.TransformCaches;
+import dev.visus.render.FrameProbe;
+import dev.visus.render.ShadowOverlayParts;
+import dev.visus.render.ShadowRegionWalk;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.minecraftforge.fml.InterModComms;
 import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 
 /**
  * Op {@code visus:stats} of RatTest Driver, for automated tests: the pack in use, whether it fell back to vanilla, and
- * where the programs of the last load came from. Only a message to that mod; without it nobody reads it.
+ * where the programs of the last load came from. Op {@code visus:feature} turns one {@link FrameProbe.Feature} on or off and
+ * checks the shadow pass's chunk search. Only messages to that mod; without it nobody reads them.
  */
 public final class RatTestBridge {
 	private RatTestBridge() {
@@ -22,6 +27,27 @@ public final class RatTestBridge {
 		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "stats",
 			"help", "shader pack, fallback, pipelines built, and the last load's programs by source",
 			"handler", (Function<JsonObject, JsonObject>) args -> stats()));
+		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "feature",
+			"help", "name + on: switch a feature of the frame probe; verify: compare the shadow chunk search with Embeddium's",
+			"handler", (Function<JsonObject, JsonObject>) RatTestBridge::feature));
+	}
+
+	private static JsonObject feature(JsonObject args) {
+		if (args.has("name")) {
+			FrameProbe.Feature f = FrameProbe.Feature.valueOf(args.get("name").getAsString().toUpperCase(Locale.ROOT));
+			f.on = args.get("on").getAsBoolean();
+			f.asked = true;
+		}
+		if (args.has("verify")) ShadowRegionWalk.verify = args.get("verify").getAsBoolean();
+		JsonObject out = new JsonObject();
+		for (FrameProbe.Feature f : FrameProbe.Feature.values()) out.addProperty(f.name().toLowerCase(Locale.ROOT), f.on);
+		out.addProperty("verified_passes", ShadowRegionWalk.verifiedPasses);
+		out.addProperty("missing_sections", ShadowRegionWalk.missingSections);
+		out.addProperty("additional_sections", ShadowRegionWalk.additionalSections);
+		out.addProperty("overlay_layers", ShadowOverlayParts.layers);
+		out.addProperty("overlay_layers_left_out", ShadowOverlayParts.layersLeftOut);
+		out.addProperty("overlay_layers_trimmed", ShadowOverlayParts.layersTrimmed);
+		return out;
 	}
 
 	private static JsonObject stats() {
