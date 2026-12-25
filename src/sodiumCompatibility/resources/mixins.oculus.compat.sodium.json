@@ -52,6 +52,7 @@
     "vertex_format.ChunkMeshAttributeAccessor",
     "vertex_format.CommonVertexAttributeAccessor",
     "vertex_format.GlVertexAttributeFormatAccessor",
+    "vertex_format.MixinBufferBuilderSerialize",
     "vertex_format.MixinChunkMeshAttribute",
     "vertex_format.MixinCommonVertexAttributes",
     "vertex_format.MixinGlVertexFormatBuilder",

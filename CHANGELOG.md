@@ -5,6 +5,23 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.4 (2026-12-24)
+Safe trims: work whose result nobody reads. Nothing visible changes.
+- **1 GB of graphics memory comes back when shaders go off** (PM-24), or when the new pack uses no normal or specular maps. The PBR copies of
+  the texture atlases used to stay until the next resource reload (same in Oculus). They go after 30 seconds without use, so turning shaders off
+  and on to compare stays quick, and are made again when a pack asks for them.
+- **No tangents and texture middles that no program reads** (PM-17, PM-18): in the shadow pass for all entity geometry, not only for the part
+  vanilla writes, and for text when the pack's text programs do not read them. Meshes that a mod keeps still get everything.
+- **No garbage per frame** from the render order lists, the shadow projection, the entity sort and the arithmetic of the shadow frustum (PM-19).
+- Entity buffers start at 512 KB. They started at 3 MB, because vanilla multiplies the size by six (PM-23).
+- Testing: `-Dvisus.probeSwitch=<name>[,<name>]` turns `reuse`, `fast` or `lean` on and off inside one launch.
+- **Measured** (Linux host, RTX 2080 Ti, 2560x1296, RatPack 2.9):
+  - Textures on the graphics card with shaders off again: 2,574 MB, against 3,649 MB in 0.15.3 (2,567 MB before the first pack).
+  - Tangents on against off inside one launch: the shadow pass of MakeUp takes 0.26 ms less of 4.9 ms (-0.45 to -0.07, two launches, standing still). The
+    frame time shows no change on MakeUp or Photon, and no gain on Photon's shadow pass (-0.09 ms, -0.30 to +0.11, one launch).
+  - Bytes per call: shadow frustum 880 instead of up to 1,992; the other sites 0.
+  - No new errors, no OpenGL errors; pictures within the limit. Offline dumps of 5 packs identical.
+
 ## 0.15.3 (2026-12-24)
 - For automated tests: with RatTest Driver installed, the shader pack in use, a fallback to vanilla and the last load's programs (from the disk cache,
   transformed, in memory) can be asked for as data (`visus:stats`). Without it nothing changes; no shader code changed.

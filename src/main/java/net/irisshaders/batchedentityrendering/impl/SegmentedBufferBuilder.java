@@ -27,7 +27,10 @@ public class SegmentedBufferBuilder implements MultiBufferSource, MemoryTracking
 	private int shrinkTo;
 
 	public SegmentedBufferBuilder() {
-		this.buffer = new BufferBuilder(INITIAL_SIZE);
+		// Visus 0.15.4 (PM-23): vanilla makes the buffer six times as large as it is told to, so each builder began with 3 MB.
+		this.buffer = new BufferBuilder(INITIAL_SIZE / 6);
+		// Visus 0.15.4 (PM-18): what is built here is drawn in the same frame.
+		((IrisExtendedBufferBuilder) buffer).visus$extendedData().setImmediate();
 		this.currentType = null;
 	}
 

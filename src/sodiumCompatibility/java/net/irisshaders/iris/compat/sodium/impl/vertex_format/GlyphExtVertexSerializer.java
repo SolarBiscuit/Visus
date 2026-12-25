@@ -1,5 +1,6 @@
 package net.irisshaders.iris.compat.sodium.impl.vertex_format;
 
+import dev.visus.render.SelectiveVertexSerializer;
 import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializer;
 import net.irisshaders.iris.compat.sodium.impl.vertex_format.entity_xhfp.QuadViewEntity;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
@@ -8,7 +9,7 @@ import net.irisshaders.iris.vertices.NormalHelper;
 import org.joml.Vector3f;
 import org.lwjgl.system.MemoryUtil;
 
-public class GlyphExtVertexSerializer implements VertexSerializer {
+public class GlyphExtVertexSerializer implements VertexSerializer, SelectiveVertexSerializer {
 	private static final int OFFSET_POSITION = 0;
 	private static final int OFFSET_COLOR = 12;
 	private static final int OFFSET_TEXTURE = 16;
@@ -22,9 +23,9 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 	public static final int STRIDE = 52;
 	public static final int SRC_STRIDE = 28;
 
-	private static void endQuad(float uSum, float vSum, long dst) {
-		uSum *= 0.25f;
-		vSum *= 0.25f;
+	private static void endQuad(float uSum, float vSum, long dst, boolean readsMid, boolean readsTangent) {
+		uSum = readsMid ? uSum * 0.25f : 0;
+		vSum = readsMid ? vSum * 0.25f : 0;
 
 		quad.setup(dst, STRIDE);
 
@@ -36,7 +37,7 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 		normalZ = saveNormal.z;
 		int normal = NormI8.pack(saveNormal);
 
-		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutFloat(dst + OFFSET_MID_TEXTURE - STRIDE * vertex, uSum);
@@ -53,6 +54,17 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 	 */
 	@Override
 	public void serialize(long src, long dst, int vertexCount) {
+		serialize(src, dst, vertexCount, true, true);
+	}
+
+	@Override
+	public boolean isText() {
+		return true;
+	}
+
+	/** Visus 0.15.4 (PM-17, PM-18). */
+	@Override
+	public void serialize(long src, long dst, int vertexCount, boolean readsMid, boolean readsTangent) {
 		final int srcStride = SRC_STRIDE;
 		final short entity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
 		final short blockEntity = (short) CapturedRenderingState.INSTANCE.getCurrentRenderedBlockEntity();
@@ -75,7 +87,7 @@ public class GlyphExtVertexSerializer implements VertexSerializer {
 				uSum += u;
 				vSum += v;
 				if ((i & 3) == 3) {
-					endQuad(uSum, vSum, dst); // dst is the *start* of the quad's last vertex.
+					endQuad(uSum, vSum, dst, readsMid, readsTangent); // dst is the *start* of the quad's last vertex.
 					uSum = 0.0f;
 					vSum = 0.0f;
 				}

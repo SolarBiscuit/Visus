@@ -35,6 +35,9 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 	private static final Matrix4f IDENTITY = new Matrix4f();
 	private static final BaseClippingPlanes SCRATCH_PLANES = new BaseClippingPlanes();
 	private static final boolean[] SCRATCH_IS_BACK = new boolean[6];
+	// Visus 0.15.4 (PM-19): and for the arithmetic of one plane.
+	private static final Vector3f BACK_NORMAL = new Vector3f(), FRONT_NORMAL = new Vector3f(), INTERSECTION = new Vector3f(),
+		EDGE_NORMAL = new Vector3f(), POINT = new Vector3f(), FXI = new Vector3f();
 	protected final BoxCuller boxCuller;
 	/**
 	 * We store each plane equation as a Vector4f.
@@ -115,7 +118,7 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 			}
 
 			Vector4f plane = planes[planeIndex];
-			Vector3f planeNormal = truncate(plane);
+			Vector3f planeNormal = truncate(plane, BACK_NORMAL);
 
 			// Find back planes by looking for planes with a normal vector that points
 			// in the same general direction as the vector pointing from the origin to the shadow light
@@ -169,8 +172,8 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 		}
 	}
 
-	private Vector3f truncate(Vector4f base) {
-		return new Vector3f(base.x(), base.y(), base.z());
+	private static Vector3f truncate(Vector4f base, Vector3f result) {
+		return result.set(base.x(), base.y(), base.z());
 	}
 
 	private Vector4f extend(Vector3f base, float w) {
@@ -185,19 +188,17 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 		return x * x + y * y + z * z;
 	}
 
-	private Vector3f cross(Vector3f first, Vector3f second) {
-		Vector3f result = new Vector3f(first.x(), first.y(), first.z());
-		result.cross(second);
-
-		return result;
+	/** {@code result} is neither of the two. */
+	private static Vector3f cross(Vector3f first, Vector3f second, Vector3f result) {
+		return result.set(first).cross(second);
 	}
 
 	private void addEdgePlane(Vector4f backPlane4, Vector4f frontPlane4) {
-		Vector3f backPlaneNormal = truncate(backPlane4);
-		Vector3f frontPlaneNormal = truncate(frontPlane4);
+		Vector3f backPlaneNormal = truncate(backPlane4, BACK_NORMAL);
+		Vector3f frontPlaneNormal = truncate(frontPlane4, FRONT_NORMAL);
 
 		// vector along the intersection of the two planes
-		Vector3f intersection = cross(backPlaneNormal, frontPlaneNormal);
+		Vector3f intersection = cross(backPlaneNormal, frontPlaneNormal, INTERSECTION);
 
 		// Visus 0.9.5: parallel planes have no line of intersection (the point below would be NaN). Skipping the edge
 		// plane only culls less.
@@ -208,7 +209,7 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 		// compute edge plane normal, we want the normal vector of the edge plane
 		// to always be perpendicular to the shadow light vector (since that's
 		// what makes it an edge plane!)
-		Vector3f edgePlaneNormal = cross(intersection, shadowLightVectorFromOrigin);
+		Vector3f edgePlaneNormal = cross(intersection, shadowLightVectorFromOrigin, EDGE_NORMAL);
 
 		// At this point, we have a normal vector for our new edge plane, but we don't
 		// have a value for distance (d). We can solve for it with a little algebra,
@@ -236,8 +237,8 @@ public class AdvancedShadowCullingFrustum extends Frustum {
 			// (a modified version of "Intersection of 2-planes" from Graphics Gems 1, page 305
 
 			// NB: We can assume that the intersection vector has a non-zero length.
-			Vector3f ixb = cross(intersection, backPlaneNormal);
-			Vector3f fxi = cross(frontPlaneNormal, intersection);
+			Vector3f ixb = cross(intersection, backPlaneNormal, POINT);
+			Vector3f fxi = cross(frontPlaneNormal, intersection, FXI);
 
 			ixb.mul(-frontPlane4.w());
 			fxi.mul(-backPlane4.w());

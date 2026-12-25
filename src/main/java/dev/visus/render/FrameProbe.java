@@ -12,24 +12,45 @@ import java.util.Locale;
 /**
  * Test aid, off unless {@code -Dvisus.frameProbe=true}: what every frame of a bench scene spent its time on.
  *
- * <p>With {@code -Dvisus.probeSwitch=true} it also turns V-37 (list reuse) and V-74 (fast vertices) on and off every
- * {@link #BLOCK_S} seconds, so both sides are measured in one launch. The order is the same read backwards, which cancels
- * a steady drift. All values are kept in arrays and written once at the end. Render thread only. No Minecraft types.
+ * <p>With {@code -Dvisus.probeSwitch=<name>} or {@code <name>,<name>} it also turns those {@link Feature}s on and off every
+ * {@link #BLOCK_S} seconds, so both sides are measured in one launch ({@code true} means {@code reuse,fast}). The order
+ * of the blocks cancels a steady drift. All values are kept in arrays and written once at the end. Render thread only. No Minecraft types.
  */
 public final class FrameProbe {
 	public static final boolean ENABLED = Boolean.getBoolean("visus.frameProbe");
-	public static final boolean SWITCH = ENABLED && Boolean.getBoolean("visus.probeSwitch");
+	/** What this launch switches: none, one or two. */
+	static final Feature[] SWITCHED = ENABLED ? parse(System.getProperty("visus.probeSwitch", "")) : new Feature[0];
+	public static final boolean SWITCH = SWITCHED.length != 0;
 	public static final String FILE_NAME = "visus-frames.csv";
 
 	/** Length of a block, and of one round of the moving camera. */
 	public static final int BLOCK_S = 15;
 	/** Shorter blocks while a scene warms up, so Java has compiled every combination before it is measured. */
 	static final int WARMUP_BLOCK_S = 5;
-	/** Bit 0: list reuse, bit 1: fast vertices. */
+	/** Two features. Bit 0: the first, bit 1: the second. */
 	static final int[] ORDER = {3, 0, 1, 2, 2, 1, 0, 3};
+	/**
+	 * One feature. The order above would give it the first and the last block, and those cost more (the client tick by
+	 * 0.3 ms, 2026-12-24); this one cancels a bend as well as a steady drift.
+	 */
+	static final int[] SINGLE = {1, 0, 0, 1, 0, 1, 1, 0};
 
-	/** Read by the features under test. Always true outside a block that turns one off. */
-	public static boolean reuseList = true, fastVertices = true;
+	/** Something a launch can turn off for a block. Give a new feature a name here and read {@code on} where it acts. */
+	public enum Feature {
+		/** V-37: the shadow chunk list of the last frame is used again. */
+		REUSE,
+		/** V-74: entity vertices are written whole, not element by element. */
+		FAST,
+		/** V-75, PM-17, PM-18: tangents and texture middles that no program reads are left out. */
+		LEAN;
+
+		/** Always true outside a block that turns the feature off. */
+		public boolean on = true;
+
+		String id() {
+			return name().toLowerCase(Locale.ROOT);
+		}
+	}
 
 	// Written by the hooks during a frame, in nanoseconds.
 	public static long render, tick, shadow, shadowList, mainList, swap;
@@ -38,16 +59,15 @@ public final class FrameProbe {
 	public static double x, y, z;
 	public static float yaw;
 
-	static final String HEADER = "epoch_ms,frame_ms,scene,block,t_s,reuse,fast,render_ms,tick_ms,ticks,shadow_ms,shadow_list_ms,"
-		+ "main_list_ms,swap_ms,gpu_ms,list_reused,x,y,z,yaw";
 	private static final int CAPACITY = 1 << 16, FLOATS = 16;
 
-	public static final FrameProbe INSTANCE = ENABLED ? new FrameProbe() : null;
+	public static final FrameProbe INSTANCE = ENABLED ? new FrameProbe(SWITCHED) : null;
 
 	private final long[] epoch = new long[CAPACITY];
 	private final byte[] sceneOf = new byte[CAPACITY], blockOf = new byte[CAPACITY], stateOf = new byte[CAPACITY];
 	private final float[] values = new float[CAPACITY * FLOATS];
 	private final List<String> scenes = new ArrayList<>();
+	private final Feature[] switched;
 	private int rows;
 
 	private boolean active, measuring;
@@ -86,7 +106,7 @@ public final class FrameProbe {
 		double elapsed = sceneTime(now);
 		block = (int) (elapsed / length);
 		blockTime = (float) (elapsed - block * length);
-		if (SWITCH) apply(ORDER[block % ORDER.length]);
+		if (switched.length != 0) apply(order()[block % ORDER.length]);
 		frameStart = now;
 		return measuring && rows < CAPACITY ? rows : -1;
 	}
@@ -99,10 +119,33 @@ public final class FrameProbe {
 		return active;
 	}
 
+	private int[] order() {
+		return switched.length == 1 ? SINGLE : ORDER;
+	}
+
 	private void apply(int state) {
 		this.state = state;
-		reuseList = (state & 1) != 0;
-		fastVertices = (state & 2) != 0;
+		for (int i = 0; i < switched.length; i++) {
+			switched[i].on = (state >> i & 1) != 0;
+		}
+	}
+
+	/** @throws IllegalArgumentException for a name that does not exist or a third one: a typing error must not cost a launch */
+	static Feature[] parse(String names) {
+		if (names.isBlank() || names.equals("false")) return new Feature[0];
+		if (names.equals("true")) return new Feature[]{Feature.REUSE, Feature.FAST};
+		String[] parts = names.split(",");
+		if (parts.length > 2) throw new IllegalArgumentException("visus.probeSwitch takes one or two names: " + names);
+		Feature[] out = new Feature[parts.length];
+		for (int i = 0; i < parts.length; i++) out[i] = Feature.valueOf(parts[i].trim().toUpperCase(Locale.ROOT));
+		return out;
+	}
+
+	/** One column "on:name" for each switched feature. */
+	String header() {
+		StringBuilder s = new StringBuilder("epoch_ms,frame_ms,scene,block,t_s,");
+		for (Feature f : switched) s.append("on:").append(f.id()).append(',');
+		return s + "render_ms,tick_ms,ticks,shadow_ms,shadow_list_ms,main_list_ms,swap_ms,gpu_ms,list_reused,x,y,z,yaw";
 	}
 
 	private void store(long now, long epochMs) {
@@ -139,11 +182,11 @@ public final class FrameProbe {
 
 	public int write(Path file) throws IOException {
 		try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
-			w.write(HEADER + "\n");
+			w.write(header() + "\n");
 			for (int i = 0; i < rows; i++) {
 				int o = i * FLOATS;
-				w.write(String.format(Locale.ROOT, "%d,%.4f,%s,%d,%.3f,%d,%d,%.4f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.2f,%.2f,%.2f,%.2f\n",
-					epoch[i], values[o], scenes.get(sceneOf[i]), blockOf[i], values[o + 1], stateOf[i] & 1, stateOf[i] >> 1, values[o + 2],
+				w.write(String.format(Locale.ROOT, "%d,%.4f,%s,%d,%.3f,%s%.4f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.2f,%.2f,%.2f,%.2f\n",
+					epoch[i], values[o], scenes.get(sceneOf[i]), blockOf[i], values[o + 1], states(stateOf[i]), values[o + 2],
 					values[o + 3], (int) values[o + 4], values[o + 5], values[o + 6], values[o + 7], values[o + 8], values[o + 9],
 					(int) values[o + 10], values[o + 11], values[o + 12], values[o + 13], values[o + 14]));
 			}
@@ -151,6 +194,15 @@ public final class FrameProbe {
 		return rows;
 	}
 
-	FrameProbe() {
+	private String states(int state) {
+		return switch (switched.length) {
+			case 0 -> "";
+			case 1 -> (state & 1) + ",";
+			default -> (state & 1) + "," + (state >> 1) + ",";
+		};
+	}
+
+	FrameProbe(Feature... switched) {
+		this.switched = switched;
 	}
 }

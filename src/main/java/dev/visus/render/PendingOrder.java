@@ -17,7 +17,9 @@ public final class PendingOrder {
 	 */
 	public static <T> void merge(List<T> pending, List<T> fresh, ToIntFunction<T> rank) {
 		if (pending.isEmpty()) {
-			pending.addAll(fresh);
+			for (int i = 0, n = fresh.size(); i < n; i++) {
+				pending.add(fresh.get(i)); // addAll copies the list into an array first
+			}
 			return;
 		}
 		for (int i = 0, n = fresh.size(); i < n; i++) {

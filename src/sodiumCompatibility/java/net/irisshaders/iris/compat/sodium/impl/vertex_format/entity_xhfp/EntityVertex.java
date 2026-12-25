@@ -10,6 +10,7 @@ import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
 import net.caffeinemc.mods.sodium.api.vertex.format.VertexFormatDescription;
 import net.caffeinemc.mods.sodium.api.vertex.format.VertexFormatRegistry;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.irisshaders.iris.vertices.IrisExtendedBufferBuilder;
 import net.irisshaders.iris.vertices.IrisVertexFormats;
 import net.irisshaders.iris.vertices.NormalHelper;
 import org.joml.Matrix3f;
@@ -113,8 +114,11 @@ public final class EntityVertex {
 
 			float nxt = 0, nyt = 0, nzt = 0;
 
-			float midU = ((quad.getTexU(0) + quad.getTexU(1) + quad.getTexU(2) + quad.getTexU(3)) * 0.25f);
-			float midV = ((quad.getTexV(0) + quad.getTexV(1) + quad.getTexV(2) + quad.getTexV(3)) * 0.25f);
+			// Visus 0.15.4 (PM-17): zero when no program that draws the buffer reads them.
+			var reads = writer instanceof IrisExtendedBufferBuilder target ? target.visus$extendedData() : null;
+			boolean readsMid = reads == null || reads.readsMid(false);
+			float midU = readsMid ? ((quad.getTexU(0) + quad.getTexU(1) + quad.getTexU(2) + quad.getTexU(3)) * 0.25f) : 0;
+			float midV = readsMid ? ((quad.getTexV(0) + quad.getTexV(1) + quad.getTexV(2) + quad.getTexV(3)) * 0.25f) : 0;
 
 			for (int i = 0; i < 4; i++) {
 				// The position vector
@@ -157,16 +161,16 @@ public final class EntityVertex {
 				ptr += STRIDE;
 			}
 
-			endQuad(ptr - STRIDE, nxt, nyt, nzt);
+			endQuad(ptr - STRIDE, nxt, nyt, nzt, reads == null || reads.readsTangent(false));
 
 			writer.push(stack, buffer, 4, FORMAT);
 		}
 	}
 
-	private static void endQuad(long ptr, float normalX, float normalY, float normalZ) {
+	private static void endQuad(long ptr, float normalX, float normalY, float normalZ, boolean readsTangent) {
 		quadView.setup(ptr, STRIDE);
 
-		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, quadView);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quadView);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutInt(ptr + 50 - STRIDE * vertex, tangent);

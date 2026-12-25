@@ -57,4 +57,16 @@ public class ShaderMap {
 		}
 		return false;
 	}
+
+	/** Visus 0.15.4 (PM-18): whether a program outside the shadow pass that draws text reads the attribute. */
+	public boolean textReads(String attribute) {
+		for (ShaderKey key : ShaderKey.values()) {
+			ShaderInstance shader = shaders[key.ordinal()];
+			if (shader != null && !key.isShadow() && key.getVertexFormat() == IrisVertexFormats.GLYPH
+				&& GlStateManager._glGetAttribLocation(shader.getId(), attribute) != -1) {
+				return true;
+			}
+		}
+		return false;
+	}
 }

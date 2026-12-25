@@ -13,6 +13,8 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** V-74: the native writer gives the same bytes as the element writer it replaces (kept below as the reference). */
 class ExtendedVertexDataTest {
@@ -97,7 +99,7 @@ class ExtendedVertexDataTest {
 				ExtendedVertexData data = new ExtendedVertexData();
 				for (int end = layout.stride * amount; end <= expected.capacity(); end += layout.stride * amount) {
 					reference(expected, end, layout.stride, amount, layout.terrain);
-					data.fill(MemoryUtil.memAddress(actual, 0) + end, layout.stride, amount, layout.terrain);
+					data.fill(MemoryUtil.memAddress(actual, 0) + end, layout.stride, amount, layout.terrain, false);
 				}
 				assertArrayEquals(bytes(expected), bytes(actual), layout + " x" + amount);
 			}
@@ -110,10 +112,10 @@ class ExtendedVertexDataTest {
 		ByteBuffer lean = primitives(Layout.ENTITY, 4, 1, 9);
 		ByteBuffer before = primitives(Layout.ENTITY, 4, 1, 9);
 		int end = full.capacity();
-		new ExtendedVertexData().fill(MemoryUtil.memAddress(full, 0) + end, 56, 4, false);
+		new ExtendedVertexData().fill(MemoryUtil.memAddress(full, 0) + end, 56, 4, false, false);
 		ExtendedVertexData shadow = new ExtendedVertexData();
 		shadow.setRead(false, false);
-		shadow.fill(MemoryUtil.memAddress(lean, 0) + end, 56, 4, false);
+		shadow.fill(MemoryUtil.memAddress(lean, 0) + end, 56, 4, false, false);
 		for (int v = 0; v < 4; v++) {
 			assertEquals(full.getInt(v * 56 + 32), lean.getInt(v * 56 + 32), "normal");
 			assertEquals(before.getLong(v * 56 + 42), lean.getLong(v * 56 + 42), "texture middle");
@@ -121,17 +123,49 @@ class ExtendedVertexDataTest {
 		}
 	}
 
+	/** PM-18: text follows the pack's text programs, but only in a buffer that is drawn in the same frame. */
+	@Test
+	void textFollowsThePackInImmediateBuffersOnly() {
+		ExtendedVertexData kept = new ExtendedVertexData(), immediate = new ExtendedVertexData();
+		immediate.setImmediate();
+		try {
+			assertTrue(immediate.readsTangent(true) && immediate.readsMid(true), "no pack has said anything");
+			ExtendedVertexData.addTextReads(false, false);
+			assertFalse(immediate.readsTangent(true) || immediate.readsMid(true));
+			assertTrue(immediate.readsTangent(false) && immediate.readsMid(false), "entities are not text");
+			assertTrue(kept.readsTangent(true) && kept.readsMid(true), "a kept mesh may meet another pack");
+			ExtendedVertexData.addTextReads(false, true);
+			ExtendedVertexData.addTextReads(false, false);
+			assertTrue(immediate.readsTangent(true), "one dimension's pipeline reads it");
+			assertFalse(immediate.readsMid(true));
+			immediate.setRead(true, false);
+			assertFalse(immediate.readsTangent(true), "the shadow pass has its own programs");
+			assertTrue(immediate.readsMid(true), "and they decide alone, also when the other text programs read nothing");
+			ExtendedVertexData.forgetTextReads();
+			ExtendedVertexData.addTextReads(false, false);
+			assertFalse(ExtendedVertexDataTest.fresh().readsTangent(true), "the next pack starts over");
+		} finally {
+			ExtendedVertexData.forgetTextReads();
+		}
+	}
+
+	private static ExtendedVertexData fresh() {
+		ExtendedVertexData data = new ExtendedVertexData();
+		data.setImmediate();
+		return data;
+	}
+
 	@Test
 	void eachAttributeIsSkippedOnItsOwn() {
 		ByteBuffer full = primitives(Layout.ENTITY, 4, 1, 9);
 		ByteBuffer before = primitives(Layout.ENTITY, 4, 1, 9);
 		int end = full.capacity();
-		new ExtendedVertexData().fill(MemoryUtil.memAddress(full, 0) + end, 56, 4, false);
+		new ExtendedVertexData().fill(MemoryUtil.memAddress(full, 0) + end, 56, 4, false, false);
 		for (int skip = 0; skip < 2; skip++) {
 			ByteBuffer one = primitives(Layout.ENTITY, 4, 1, 9);
 			ExtendedVertexData data = new ExtendedVertexData();
 			data.setRead(skip != 0, skip != 1);
-			data.fill(MemoryUtil.memAddress(one, 0) + end, 56, 4, false);
+			data.fill(MemoryUtil.memAddress(one, 0) + end, 56, 4, false, false);
 			assertEquals((skip == 0 ? before : full).getLong(42), one.getLong(42), "texture middle");
 			assertEquals((skip == 1 ? before : full).getInt(50), one.getInt(50), "tangent");
 		}

@@ -452,6 +452,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 				throw e;
 			}
 		});
+		// Visus 0.15.4 (PM-18): text is built once for all of them, so the pack's text programs decide together.
+		dev.visus.render.ExtendedVertexData.addTextReads(shaderMap.textReads("mc_midTexCoord"), shaderMap.textReads("at_tangent"));
 
 		dev.visus.compile.LoadPhases.mark("gbuffer");
 		WorldRenderingSettings.INSTANCE.setBlockStateIds(
@@ -927,6 +929,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	@Override
 	public int getCurrentSpecularTexture() {
 		return currentSpecularTexture;
+	}
+
+	/** Visus 0.15.4 (PM-24): whether a program made so far samples normals or specular. */
+	public boolean visus$bindsPbr() {
+		return shouldBindPBR;
 	}
 
 	@Override

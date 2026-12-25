@@ -151,7 +151,7 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 	 */
 	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fastFormat:Z"))
 	private boolean visus$fastFormat(BufferBuilder self) {
-		return fastFormat || (visus$fastVertex = extending && !injectNormalAndUV1 && (!FrameProbe.SWITCH || FrameProbe.fastVertices));
+		return fastFormat || (visus$fastVertex = extending && !injectNormalAndUV1 && (!FrameProbe.SWITCH || FrameProbe.Feature.FAST.on));
 	}
 
 	@Redirect(method = "vertex(FFFFFFFFFIIFFF)V", at = @At(value = "FIELD", target = "Lcom/mojang/blaze3d/vertex/BufferBuilder;fullFormat:Z"))
@@ -176,7 +176,7 @@ public abstract class MixinBufferBuilder extends DefaultedVertexConsumer impleme
 		vertexCount++;
 
 		if (mode == VertexFormat.Mode.QUADS && vertexCount == 4 || mode == VertexFormat.Mode.TRIANGLES && vertexCount == 3) {
-			visus$extendedData.fill(MemoryUtil.memAddress(buffer, 0) + nextElementByte, format.getVertexSize(), vertexCount, iris$isTerrain);
+			visus$extendedData.fill(MemoryUtil.memAddress(buffer, 0) + nextElementByte, format.getVertexSize(), vertexCount, iris$isTerrain, injectNormalAndUV1);
 			vertexCount = 0;
 		}
 	}

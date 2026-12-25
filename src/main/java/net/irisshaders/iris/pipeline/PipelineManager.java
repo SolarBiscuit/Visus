@@ -8,6 +8,8 @@ import net.irisshaders.iris.pathways.HandRenderer;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.uniforms.SystemTimeUniforms;
+import net.irisshaders.iris.texture.pbr.PBRTextureManager;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL20C;
@@ -24,6 +26,10 @@ public class PipelineManager {
 	private int versionCounterForSodiumShaderReload = 0;
 	// Visus V-05: how many LevelRenderer#renderLevel calls are on the stack (more than one with Immersive Portals).
 	private int levelRenderDepth = 0;
+	// Visus 0.15.4 (PM-24): when unused PBR textures go; 0 when nothing is to be checked. Not at once: making them again takes
+	// about a second, which someone who turns shaders off and on to compare would see each time.
+	private static final long PBR_KEEP_MS = 30_000;
+	private long pbrCheckAt;
 
 	public PipelineManager(Function<NamespacedId, WorldRenderingPipeline> pipelineFactory) {
 		this.pipelineFactory = pipelineFactory;
@@ -39,6 +45,7 @@ public class PipelineManager {
 			pipeline = pipelineFactory.apply(currentDimension);
 			dev.visus.compile.LoadPhases.mark("terrain and setup");
 			pipelinesPerDimension.put(currentDimension, pipeline);
+			pbrCheckAt = Util.getMillis() + PBR_KEEP_MS;
 
 			if (WorldRenderingSettings.INSTANCE.isReloadRequired()) {
 				if (Minecraft.getInstance().levelRenderer != null) {
@@ -90,6 +97,24 @@ public class PipelineManager {
 		if (levelRenderDepth > 0) {
 			levelRenderDepth--;
 		}
+		// After a level: its terrain programs, which may be the only ones that sample them, are made while the first is drawn.
+		if (pbrCheckAt != 0 && levelRenderDepth == 0 && Util.getMillis() >= pbrCheckAt) {
+			pbrCheckAt = 0;
+			visus$freeUnusedPbr();
+		}
+	}
+
+	/**
+	 * Visus 0.15.4 (PM-24): the PBR copies of the atlases (1 GB in RatPack) used to stay after shaders were turned off, or
+	 * after a change to a pack without PBR, until the next resource reload. They are made again when a program asks.
+	 */
+	private void visus$freeUnusedPbr() {
+		for (WorldRenderingPipeline used : pipelinesPerDimension.values()) {
+			if (used instanceof IrisRenderingPipeline iris && iris.visus$bindsPbr()) {
+				return;
+			}
+		}
+		PBRTextureManager.INSTANCE.clear();
 	}
 
 	/** Visus V-05: true while a level is being rendered, when destroying the pipeline would break the frame. */
@@ -139,6 +164,7 @@ public class PipelineManager {
 
 		pipelinesPerDimension.clear();
 		pipeline = null;
+		dev.visus.render.ExtendedVertexData.forgetTextReads();
 		versionCounterForSodiumShaderReload++;
 
 		if (destroyedAny) {

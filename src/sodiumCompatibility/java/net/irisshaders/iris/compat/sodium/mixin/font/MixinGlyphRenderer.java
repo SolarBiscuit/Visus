@@ -8,6 +8,7 @@ import net.caffeinemc.mods.sodium.api.vertex.format.common.GlyphVertex;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.compat.sodium.impl.vertex_format.entity_xhfp.GlyphVertexExt;
 import net.irisshaders.iris.vertices.ImmediateState;
+import net.irisshaders.iris.vertices.IrisExtendedBufferBuilder;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import org.joml.Math;
 import org.joml.Matrix4f;
@@ -55,13 +56,13 @@ public class MixinGlyphRenderer {
 	private float u1;
 
 	private static void write(boolean ext, long buffer,
-							  Matrix4f matrix, float x, float y, float z, int color, float u, float v, int light) {
+							  Matrix4f matrix, float x, float y, float z, int color, float u, float v, int light, boolean readsMid, boolean readsTangent) {
 		float x2 = Math.fma(matrix.m00(), x, Math.fma(matrix.m10(), y, Math.fma(matrix.m20(), z, matrix.m30())));
 		float y2 = Math.fma(matrix.m01(), x, Math.fma(matrix.m11(), y, Math.fma(matrix.m21(), z, matrix.m31())));
 		float z2 = Math.fma(matrix.m02(), x, Math.fma(matrix.m12(), y, Math.fma(matrix.m22(), z, matrix.m32())));
 
 		if (ext) {
-			GlyphVertexExt.write(buffer, x2, y2, z2, color, u, v, light);
+			GlyphVertexExt.write(buffer, x2, y2, z2, color, u, v, light, readsMid, readsTangent);
 		} else {
 			GlyphVertex.put(buffer, x2, y2, z2, color, u, v, light);
 		}
@@ -93,21 +94,25 @@ public class MixinGlyphRenderer {
 		int color = ColorABGR.pack(red, green, blue, alpha);
 
 		boolean ext = extend();
+		// Visus 0.15.4 (PM-18): tangents and texture middles only for a text program that reads them.
+		var reads = writer instanceof IrisExtendedBufferBuilder target ? target.visus$extendedData() : null;
+		boolean readsMid = reads == null || reads.readsMid(true);
+		boolean readsTangent = reads == null || reads.readsTangent(true);
 		int stride = ext ? GlyphVertexExt.STRIDE : GlyphVertex.STRIDE;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			long buffer = stack.nmalloc(4 * stride);
 			long ptr = buffer;
 
-			write(ext, ptr, matrix, x1 + w1, h1, 0.0F, color, this.u0, this.v0, light);
+			write(ext, ptr, matrix, x1 + w1, h1, 0.0F, color, this.u0, this.v0, light, readsMid, readsTangent);
 			ptr += stride;
 
-			write(ext, ptr, matrix, x1 + w2, h2, 0.0F, color, this.u0, this.v1, light);
+			write(ext, ptr, matrix, x1 + w2, h2, 0.0F, color, this.u0, this.v1, light, readsMid, readsTangent);
 			ptr += stride;
 
-			write(ext, ptr, matrix, x2 + w2, h2, 0.0F, color, this.u1, this.v1, light);
+			write(ext, ptr, matrix, x2 + w2, h2, 0.0F, color, this.u1, this.v1, light, readsMid, readsTangent);
 			ptr += stride;
 
-			write(ext, ptr, matrix, x2 + w1, h1, 0.0F, color, this.u1, this.v0, light);
+			write(ext, ptr, matrix, x2 + w1, h1, 0.0F, color, this.u1, this.v0, light, readsMid, readsTangent);
 			ptr += stride;
 
 			writer.push(stack, buffer, 4, ext ? GlyphVertexExt.FORMAT : GlyphVertex.FORMAT);

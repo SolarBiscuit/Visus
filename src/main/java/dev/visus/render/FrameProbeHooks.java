@@ -53,7 +53,7 @@ public final class FrameProbeHooks {
 				FrameProbe.ticks++;
 			}
 		});
-		Visus.LOGGER.info("Frame probe on, switching {}", FrameProbe.SWITCH ? "list reuse and fast vertices" : "nothing");
+		Visus.LOGGER.info("Frame probe on, switching {}", FrameProbe.SWITCH ? java.util.Arrays.toString(FrameProbe.SWITCHED) : "nothing");
 	}
 
 	private static void onChat(ClientChatReceivedEvent e) {

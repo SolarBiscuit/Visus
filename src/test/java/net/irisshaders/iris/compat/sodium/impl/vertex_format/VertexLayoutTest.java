@@ -1,5 +1,7 @@
 package net.irisshaders.iris.compat.sodium.impl.vertex_format;
 
+import dev.visus.render.SelectiveVertexSerializer;
+import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializer;
 import net.irisshaders.iris.vertices.NormI8;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.system.MemoryUtil;
@@ -78,6 +80,41 @@ class VertexLayoutTest {
 		} finally {
 			MemoryUtil.nmemFree(src);
 			MemoryUtil.nmemFree(dst);
+		}
+	}
+
+	/** PM-17: leaving data out changes those bytes only, and they are zero, not what was in memory before. */
+	@Test
+	void selectiveSerializersDifferOnlyInWhatIsLeftOut() {
+		check(new GlyphExtVertexSerializer(), GlyphExtVertexSerializer.SRC_STRIDE, GlyphExtVertexSerializer.STRIDE, 38, 46);
+		check(new ModelToEntityVertexSerializer(), 36, IrisEntityToTerrainVertexSerializer.SRC_STRIDE, 42, 50);
+	}
+
+	private static void check(SelectiveVertexSerializer serializer, int srcStride, int dstStride, int mid, int tangent) {
+		int count = 8;
+		long src = alloc(srcStride * count), full = alloc(dstStride * count), lean = alloc(dstStride * count);
+		Random r = new Random(5);
+		try {
+			for (int i = 0; i < srcStride * count; i++) MemoryUtil.memPutByte(src + i, (byte) r.nextInt());
+			for (int v = 0; v < count; v++) {
+				for (int o : new int[]{0, 4, 8, 16, 20}) MemoryUtil.memPutFloat(src + (long) v * srcStride + o, r.nextFloat());
+			}
+			for (int state = 0; state < 4; state++) {
+				boolean readsMid = (state & 1) != 0, readsTangent = (state & 2) != 0;
+				MemoryUtil.memSet(full, 0x5A, (long) dstStride * count);
+				MemoryUtil.memSet(lean, 0x5A, (long) dstStride * count);
+				((VertexSerializer) serializer).serialize(src, full, count);
+				serializer.serialize(src, lean, count, readsMid, readsTangent);
+				for (int i = 0; i < dstStride * count; i++) {
+					int at = i % dstStride;
+					boolean leftOut = !readsMid && at >= mid && at < mid + 8 || !readsTangent && at >= tangent && at < tangent + 4;
+					assertEquals(leftOut ? 0 : MemoryUtil.memGetByte(full + i), MemoryUtil.memGetByte(lean + i), serializer.getClass().getSimpleName() + " state " + state + " byte " + i);
+				}
+			}
+		} finally {
+			MemoryUtil.nmemFree(src);
+			MemoryUtil.nmemFree(full);
+			MemoryUtil.nmemFree(lean);
 		}
 	}
 

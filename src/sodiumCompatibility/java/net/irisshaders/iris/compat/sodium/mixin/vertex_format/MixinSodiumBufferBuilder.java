@@ -216,6 +216,8 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 		boolean hasTangent = attributeOffsetTangent != ATTRIBUTE_NOT_PRESENT;
 
 		int stride = ext.iris$format().getVertexSize();
+		// Visus 0.15.4 (PM-17): a zero tangent when no program that draws the buffer reads it.
+		boolean readsTangent = ext.visus$extendedData().readsTangent(ext.iris$injectNormalAndUV1());
 
 		long ptr = MemoryUtil.memAddress(builder.sodium$getBuffer(), this.builder.sodium$getElementOffset());
 		polygon.setup(ptr, attributeOffsetPosition, attributeOffsetTexture, stride, vertexAmount);
@@ -242,7 +244,7 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 				if (hasNormal && hasTangent) {
 					int packedNormal = NormalAttribute.get(ptr + attributeOffsetNormal - (long) stride * vertex); // retrieve per-vertex normal
 
-					int tangent = NormalHelper.computeTangentSmooth(NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal), polygon);
+					int tangent = !readsTangent ? 0 : NormalHelper.computeTangentSmooth(NormI8.unpackX(packedNormal), NormI8.unpackY(packedNormal), NormI8.unpackZ(packedNormal), polygon);
 
 					MemoryUtil.memPutInt(ptr + attributeOffsetTangent - (long) stride * vertex, tangent);
 				}
@@ -250,7 +252,7 @@ public abstract class MixinSodiumBufferBuilder implements BlockSensitiveBufferBu
 		} else {
 			NormalHelper.computeFaceNormal(normal, polygon);
 			int packedNormal = NormI8.pack(normal.x, normal.y, normal.z, 0.0f);
-			int tangent = NormalHelper.computeTangent(normal.x, normal.y, normal.z, polygon);
+			int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normal.x, normal.y, normal.z, polygon);
 
 			for (int vertex = 0; vertex < vertexAmount; vertex++) {
 				if (hasMidTexCoord) {

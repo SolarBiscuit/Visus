@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import dev.visus.config.VisusConfig;
 import dev.visus.render.FrameProbe;
+import dev.visus.render.HashOrderGrouper;
 import dev.visus.render.ShadowListReuse;
 import net.irisshaders.batchedentityrendering.impl.BatchingDebugMessageHelper;
 import net.irisshaders.batchedentityrendering.impl.DrawCallTrackingRenderBuffers;
@@ -43,6 +44,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -53,13 +55,17 @@ import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
 public class ShadowRenderer {
-	// Visus (M7): one comparator for the per-frame sort, instead of a new one every frame.
-	private static final Comparator<Entity> BY_ENTITY_TYPE = Comparator.comparingInt(entity -> entity.getType().hashCode());
+	// Visus 0.15.4 (PM-19): entities of one type together, without the arrays a list sort makes. It was a sort by the type's
+	// identity hash, so the order between types was a different one in every launch anyway.
+	private final HashOrderGrouper<EntityType<?>, Entity> entitiesByType = new HashOrderGrouper<>();
+	// Visus 0.15.4 (PM-19): the projection depends on the pack's settings and Distant Horizons' distance only. Never written
+	// to once it is made, because PROJECTION hands it out.
+	private Matrix4f shadowProjection;
+	private float projectionNear, projectionFar;
 	public static boolean ACTIVE = false;
 	public static List<BlockEntity> visibleBlockEntities;
 	public static int renderDistance;
@@ -373,7 +379,7 @@ public class ShadowRenderer {
 
 	/** Visus V-37: whether the terrain list of an earlier pass can be used, and how much a new one is grown. */
 	private void visus$beginTerrainList(double cameraX, double cameraY, double cameraZ) {
-		if (!ShadowListReuse.supported || !VisusConfig.get().reuseShadowTerrainList || !FrameProbe.reuseList || (shouldRenderDH && DHCompat.hasRenderingEnabled())) {
+		if (!ShadowListReuse.supported || !VisusConfig.get().reuseShadowTerrainList || !FrameProbe.Feature.REUSE.on || (shouldRenderDH && DHCompat.hasRenderingEnabled())) {
 			ShadowListReuse.searchAlways();
 			return;
 		}
@@ -517,13 +523,15 @@ public class ShadowRenderer {
 
 
 			// Set up our orthographic projection matrix and load it into RenderSystem
-			Matrix4f shadowProjection;
-			if (this.fov != null) {
+			float near = nearPlane < 0 ? -DHCompat.getRenderDistance() : nearPlane;
+			float far = farPlane < 0 ? DHCompat.getRenderDistance() : farPlane;
+			if (shadowProjection == null || near != projectionNear || far != projectionFar) {
 				// If FOV is not null, the pack wants a perspective based projection matrix. (This is to support legacy packs)
-				shadowProjection = ShadowMatrices.createPerspectiveMatrix(this.fov);
-			} else {
-				shadowProjection = ShadowMatrices.createOrthoMatrix(halfPlaneLength, nearPlane < 0 ? -DHCompat.getRenderDistance() : nearPlane, farPlane < 0 ? DHCompat.getRenderDistance() : farPlane);
+				shadowProjection = this.fov != null ? ShadowMatrices.createPerspectiveMatrix(this.fov) : ShadowMatrices.createOrthoMatrix(halfPlaneLength, near, far);
+				projectionNear = near;
+				projectionFar = far;
 			}
+			Matrix4f shadowProjection = this.shadowProjection;
 
 			IrisRenderSystem.setShadowProjection(shadowProjection);
 
@@ -729,13 +737,13 @@ public class ShadowRenderer {
 				continue;
 			}
 
-			renderedEntities.add(entity);
+			entitiesByType.add(entity.getType(), entity);
 		}
 
 		levelRenderer.getLevel().getProfiler().popPush("sort");
 
 		// Sort the entities by type first in order to allow vanilla's entity batching system to work better.
-		renderedEntities.sort(BY_ENTITY_TYPE);
+		entitiesByType.drainInto(renderedEntities);
 
 		levelRenderer.getLevel().getProfiler().popPush("build entity geometry");
 

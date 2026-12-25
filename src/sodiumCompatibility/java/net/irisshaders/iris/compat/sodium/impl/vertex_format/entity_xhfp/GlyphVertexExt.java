@@ -37,6 +37,11 @@ public final class GlyphVertexExt {
 	private static float vSum;
 
 	public static void write(long ptr, float x, float y, float z, int color, float u, float v, int light) {
+		write(ptr, x, y, z, color, u, v, light, true, true);
+	}
+
+	/** Visus 0.15.4 (PM-18): what is not read is zero. The quad's fourth vertex decides. */
+	public static void write(long ptr, float x, float y, float z, int color, float u, float v, int light, boolean readsMid, boolean readsTangent) {
 		long i = ptr;
 
 		vertexCount++;
@@ -59,15 +64,15 @@ public final class GlyphVertexExt {
 		MemoryUtil.memPutShort(ptr + 36, (short) CapturedRenderingState.INSTANCE.getCurrentRenderedItem());
 
 		if (vertexCount == 4) {
-			endQuad(ptr);
+			endQuad(ptr, readsMid, readsTangent);
 		}
 	}
 
-	private static void endQuad(long ptr) {
+	private static void endQuad(long ptr, boolean readsMid, boolean readsTangent) {
 		vertexCount = 0;
 
-		uSum *= 0.25;
-		vSum *= 0.25;
+		uSum *= readsMid ? 0.25 : 0;
+		vSum *= readsMid ? 0.25 : 0;
 
 		quad.setup(ptr, STRIDE);
 
@@ -79,7 +84,7 @@ public final class GlyphVertexExt {
 		normalZ = saveNormal.z;
 		int normal = NormI8.pack(saveNormal);
 
-		int tangent = NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
+		int tangent = !readsTangent ? 0 : NormalHelper.computeTangent(normalX, normalY, normalZ, quad);
 
 		for (long vertex = 0; vertex < 4; vertex++) {
 			MemoryUtil.memPutFloat(ptr + OFFSET_MID_TEXTURE - STRIDE * vertex, uSum);

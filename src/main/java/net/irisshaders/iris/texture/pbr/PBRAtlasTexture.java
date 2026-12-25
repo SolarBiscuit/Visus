@@ -205,7 +205,18 @@ public class PBRAtlasTexture extends AbstractTexture implements PBRDumpable {
 					break;
 			}
 		}
+		List<PBRTextureAtlasSprite> sprites = List.copyOf(texturesByName.values());
 		clear();
+		// Visus 0.15.4 (PM-24): the images were closed with the atlas's own sprites only, on a resource reload. The atlas can
+		// close before that now, and the next one makes new images.
+		for (PBRTextureAtlasSprite sprite : sprites) {
+			PBRSpriteHolder spriteHolder = ((SpriteContentsExtension) sprite.getBaseSprite().contents()).getPBRHolder();
+			if (spriteHolder != null) {
+				if (spriteHolder.getNormalSprite() == sprite) spriteHolder.setNormalSprite(null);
+				if (spriteHolder.getSpecularSprite() == sprite) spriteHolder.setSpecularSprite(null);
+			}
+			sprite.contents().close();
+		}
 	}
 
 	@Override

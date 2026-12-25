@@ -28,17 +28,49 @@ public final class ExtendedVertexData implements QuadView {
 	private static long nativeVertices, elementVertices, unreadPrimitives;
 
 	private final Vector3f normal = new Vector3f();
-	private boolean mid = true, tangent = true;
+	private boolean mid = true, tangent = true, immediate;
+	// PM-18: what the text programs of the loaded pack read. "true" while no pack has said so.
+	private static boolean textKnown, textMid = true, textTangent = true;
 	private long first;
 	private int stride;
 
 	/**
 	 * V-75: what the programs that draw this buffer read. What none of them reads is not computed and stays zero. Only
-	 * for a buffer that is drawn by those programs alone: a mesh that is kept would miss the data later.
+	 * for a buffer that is drawn by those programs alone: a mesh that is kept would miss the data later. For text in it they
+	 * decide as well, not the pack's other text programs.
 	 */
 	public void setRead(boolean mid, boolean tangent) {
+		immediate = false;
 		this.mid = mid;
 		this.tangent = tangent;
+	}
+
+	/** PM-18: the buffer is drawn in the frame that fills it, outside the shadow pass, so what the pack's text programs read is enough. */
+	public void setImmediate() {
+		immediate = true;
+	}
+
+	/** PM-18: a pipeline was built. Each dimension has one, and a frame can use several, so what any of them reads counts. */
+	public static void addTextReads(boolean mid, boolean tangent) {
+		textMid = mid || textKnown && textMid;
+		textTangent = tangent || textKnown && textTangent;
+		textKnown = true;
+	}
+
+	/** PM-18: the pipelines are gone. */
+	public static void forgetTextReads() {
+		textKnown = false;
+		textMid = textTangent = true;
+	}
+
+	/** Whether the texture middle is needed in this buffer. @param text the vertices have the text (glyph) format */
+	public boolean readsMid(boolean text) {
+		return mid && !(text && immediate && !textMid) || FrameProbe.SWITCH && !FrameProbe.Feature.LEAN.on;
+	}
+
+	/** Whether the tangent is needed in this buffer. @param text the vertices have the text (glyph) format */
+	public boolean readsTangent(boolean text) {
+		return tangent && !(text && immediate && !textTangent) || FrameProbe.SWITCH && !FrameProbe.Feature.LEAN.on;
 	}
 
 	/** Render thread and chunk builders both come here, so the numbers are approximate. */
@@ -49,6 +81,11 @@ public final class ExtendedVertexData implements QuadView {
 		if (total % COUNT_STEP == 0) {
 			Iris.logger.info("Extended vertices: {} native, {} by element; {} primitives without a tangent", nativeVertices, elementVertices, unreadPrimitives);
 		}
+	}
+
+	/** Primitives a serializer wrote without a tangent. */
+	public static void countUnread(int primitives) {
+		unreadPrimitives += primitives;
 	}
 
 	/** @param tail address right after the vertex's vanilla part */
@@ -70,12 +107,14 @@ public final class ExtendedVertexData implements QuadView {
 	}
 
 	/**
-	 * Fills in what needs the whole primitive.
+	 * Fills in what needs the whole primitive. What nobody reads is left as {@link #entityTail} wrote it: zero.
 	 *
 	 * @param end     address right after the last vertex of the primitive
 	 * @param amount  3 or 4 vertices; triangles keep their own normals (smooth shading)
+	 * @param text    the glyph format
 	 */
-	public void fill(long end, int stride, int amount, boolean terrain) {
+	public void fill(long end, int stride, int amount, boolean terrain, boolean text) {
+		boolean mid = readsMid(text), tangent = readsTangent(text);
 		this.first = end - (long) stride * amount;
 		this.stride = stride;
 		if (COUNT && !tangent) unreadPrimitives++;

@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Counts the bytes the per-frame code allocates, exactly and without a game. A recording in the game samples: one sample is
  * about 0.07 MB/s, so it cannot hold the limit of 0.10 MB/s (A§5 L9).
  *
- * <p>A site belongs under {@link #reusedObjectsAllocateNothing()}. The sites of PM-19 are listed with a limit until 0.15.4
- * removes them; then they move up. Their limits are the most any of JDK 17, 21 and 25 gives (ZGC has wider references). All of it
+ * <p>A site belongs under {@link #reusedObjectsAllocateNothing()}. What has to allocate gets a limit, which is the most any of
+ * JDK 17, 21 and 25 gives (ZGC has wider references). All of it
  * also holds with {@code -Xint}, so nothing here depends on what the compiler removes.</p>
  */
 class HotPathAllocationTest {
@@ -73,6 +73,19 @@ class HotPathAllocationTest {
 			pending.add("c");
 			PendingOrder.merge(pending, fresh, rank);
 		}), "PendingOrder.merge with waiting geometry");
+		List<String> manyFresh = new ArrayList<>(List.of("a", "b", "c", "d", "e", "f", "g", "h"));
+		assertEquals(0, bytesPerCall(() -> {
+			pending.clear();
+			PendingOrder.merge(pending, manyFresh, rank);
+		}), "PendingOrder.merge with nothing waiting");
+
+		PooledLists<String, String> lists = new PooledLists<>();
+		assertEquals(0, bytesPerCall(() -> {
+			for (int i = 0; i < 40; i++) {
+				lists.add(keys[i % 5], keys[i % 3]);
+			}
+			lists.clear();
+		}), "PooledLists");
 
 		Matrix4f matrix = new Matrix4f();
 		assertEquals(0, bytesPerCall(() -> sink = ShadowMatrices.createOrthoMatrix(110, 0.05f, 256, matrix)), "createOrthoMatrix into a target");
@@ -85,30 +98,13 @@ class HotPathAllocationTest {
 		}), "RenderIdStack, BindTracker");
 	}
 
-	/** PM-19: these allocate today. A higher number is a regression, a lower one a reason to lower the limit. */
+	/** The frustum is a new object each frame, because Sodium may keep it: only itself, its planes and their array. */
 	@Test
-	void knownSitesDoNotGrow() {
-		List<String> pending = new ArrayList<>(64);
-		List<String> fresh = new ArrayList<>(List.of("a", "b", "c", "d", "e", "f", "g", "h"));
-		limit("PendingOrder.merge with nothing waiting (addAll copies the list)", 80, () -> {
-			pending.clear();
-			PendingOrder.merge(pending, fresh, String::length);
-		});
-
-		PooledLists<String, String> lists = new PooledLists<>();
-		limit("PooledLists.clear (one iterator, until the code is compiled)", 56, () -> {
-			for (int i = 0; i < 40; i++) {
-				lists.add(fresh.get(i % 5), fresh.get(i % 3));
-			}
-			lists.clear();
-		});
-
-		limit("ShadowMatrices.createOrthoMatrix", 80, () -> sink = ShadowMatrices.createOrthoMatrix(110, 0.05f, 256));
-
+	void theShadowFrustumAllocatesOnlyWhatItKeeps() {
 		Matrix4f view = new Matrix4f().rotateX(0.4f).rotateY(0.7f);
 		Matrix4f projection = new Matrix4f().perspective(1.2f, 1.78f, 0.05f, 512);
 		Vector3f light = new Vector3f(0.3f, 0.9f, 0.1f).normalize();
-		limit("AdvancedShadowCullingFrustum", 2000, () -> sink = new AdvancedShadowCullingFrustum(view, projection, light, null));
+		limit("AdvancedShadowCullingFrustum", 1000, () -> sink = new AdvancedShadowCullingFrustum(view, projection, light, null));
 	}
 
 	private static void limit(String site, long limit, Runnable code) {

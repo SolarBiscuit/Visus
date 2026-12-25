@@ -4,12 +4,14 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.function.Consumer;
 
 /** Visus (V-36): a list of values per key, in the order they were added, with the lists reused from frame to frame. */
 public final class PooledLists<K, V> {
 	// Only looked up, never iterated for order.
 	private final Object2ObjectOpenHashMap<K, ArrayList<V>> lists = new Object2ObjectOpenHashMap<>();
 	private final ArrayDeque<ArrayList<V>> pool = new ArrayDeque<>();
+	private final Consumer<ArrayList<V>> recycler = this::recycle; // one for all calls: a loop makes an iterator each time
 
 	public void add(K key, V value) {
 		ArrayList<V> list = lists.get(key);
@@ -33,9 +35,7 @@ public final class PooledLists<K, V> {
 		if (lists.isEmpty()) {
 			return;
 		}
-		for (ArrayList<V> list : lists.values()) {
-			recycle(list);
-		}
+		lists.values().forEach(recycler);
 		lists.clear();
 	}
 

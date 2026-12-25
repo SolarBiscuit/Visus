@@ -8,8 +8,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The test aid must not favour one side, and must do nothing unless asked. */
@@ -18,14 +20,52 @@ class FrameProbeTest {
 
 	@AfterEach
 	void reset() {
-		FrameProbe.reuseList = FrameProbe.fastVertices = true;
+		for (FrameProbe.Feature f : FrameProbe.Feature.values()) f.on = true;
 	}
 
 	@Test
-	void offByDefaultAndBothFeaturesOn() {
+	void offByDefaultAndEveryFeatureOn() {
 		assertFalse(FrameProbe.ENABLED);
 		assertFalse(FrameProbe.SWITCH);
-		assertTrue(FrameProbe.reuseList && FrameProbe.fastVertices);
+		for (FrameProbe.Feature f : FrameProbe.Feature.values()) assertTrue(f.on, f.id());
+	}
+
+	@Test
+	void oneFeatureIsNotGivenTheOuterBlocks() {
+		int count = 0, drift = 0, bend = 0;
+		for (int i = 0; i < FrameProbe.SINGLE.length; i++) {
+			int sign = FrameProbe.SINGLE[i] == 1 ? 1 : -1;
+			count += sign;
+			drift += sign * i;
+			bend += sign * i * i;
+		}
+		assertEquals(0, count);
+		assertEquals(0, drift);
+		assertEquals(0, bend, "blocks at both ends cost more; that must not look like the feature");
+	}
+
+	@Test
+	void switchesAreNamed() {
+		assertEquals(0, FrameProbe.parse("").length);
+		assertArrayEquals(new FrameProbe.Feature[]{FrameProbe.Feature.LEAN}, FrameProbe.parse("lean"));
+		assertArrayEquals(new FrameProbe.Feature[]{FrameProbe.Feature.REUSE, FrameProbe.Feature.FAST}, FrameProbe.parse("true"));
+		assertArrayEquals(new FrameProbe.Feature[]{FrameProbe.Feature.FAST, FrameProbe.Feature.LEAN}, FrameProbe.parse("fast, lean"));
+		assertThrows(IllegalArgumentException.class, () -> FrameProbe.parse("leen"));
+		assertThrows(IllegalArgumentException.class, () -> FrameProbe.parse("reuse,fast,lean"));
+	}
+
+	@Test
+	void oneSwitchFollowsTheOrderAndEndsOn() {
+		FrameProbe p = new FrameProbe(FrameProbe.Feature.LEAN);
+		p.begin("base", true, 0);
+		for (int block = 0; block < FrameProbe.ORDER.length; block++) {
+			p.nextFrame((block * FrameProbe.BLOCK_S + 1) * SECOND, 0);
+			assertEquals(FrameProbe.SINGLE[block] == 1, FrameProbe.Feature.LEAN.on, "block " + block);
+			assertTrue(FrameProbe.Feature.REUSE.on, "not switched in this launch");
+		}
+		p.nextFrame((FrameProbe.BLOCK_S + 1) * SECOND, 0);
+		p.end();
+		assertTrue(FrameProbe.Feature.LEAN.on);
 	}
 
 	@Test
@@ -42,7 +82,7 @@ class FrameProbeTest {
 
 	@Test
 	void rowsHoldTheFrameTheyDescribe(@TempDir Path dir) throws Exception {
-		FrameProbe p = new FrameProbe();
+		FrameProbe p = new FrameProbe(FrameProbe.Feature.REUSE, FrameProbe.Feature.FAST);
 		p.begin("base", false, SECOND);
 		assertEquals(-1, p.nextFrame(SECOND, 0), "warm-up is not recorded");
 		p.begin("base", true, 100 * SECOND);
@@ -61,8 +101,9 @@ class FrameProbeTest {
 		Path file = dir.resolve(FrameProbe.FILE_NAME);
 		assertEquals(3, p.write(file));
 		List<String> lines = Files.readAllLines(file);
-		int columns = FrameProbe.HEADER.split(",").length;
+		int columns = lines.get(0).split(",").length;
 		for (String line : lines) assertEquals(columns, line.split(",").length);
+		assertTrue(lines.get(0).contains(",on:reuse,on:fast,render_ms,"), lines.get(0));
 		assertTrue(lines.get(1).startsWith("2,20.0000,base,0,0.000,1,1,0.0000,7.0000,1,"), lines.get(1));
 		assertTrue(lines.get(1).contains(",9.0000,1,"), lines.get(1));
 		assertTrue(lines.get(3).startsWith("4,10.0000,base,1,1.000,"), lines.get(3));
