@@ -5,6 +5,10 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.3 (2026-12-24)
+- For automated tests: with RatTest Driver installed, the shader pack in use, a fallback to vanilla and the last load's programs (from the disk cache,
+  transformed, in memory) can be asked for as data (`visus:stats`). Without it nothing changes; no shader code changed.
+
 ## 0.15.2 (2026-12-23) "Performance and memory audit"
 Shader packs take less memory, in RAM and on the graphics card. The image does not change.
 - **Parsed shader programs are released** after a pack has loaded (V-83). They stayed until the game closed, also after shaders were turned off.

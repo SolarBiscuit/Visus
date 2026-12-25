@@ -106,6 +106,16 @@ public final class TransformCaches {
 		TRANSFORMS.incrementAndGet();
 	}
 
+	/** The counts of the last pipeline build; {@code builds} is how many there were this session. */
+	public record Load(int builds, int fromDisk, int transformed, int inMemory) {
+	}
+
+	private static volatile Load lastLoad = new Load(0, 0, 0, 0);
+
+	public static Load lastLoad() {
+		return lastLoad;
+	}
+
 	/** Logs and resets this load's counts; called at the end of a shader reload. */
 	public static void logLoad() {
 		if (dev.visus.glsl.rewrite.RewriterShadow.ON) dev.visus.glsl.rewrite.RewriterShadow.logLoad();
@@ -113,6 +123,7 @@ public final class TransformCaches {
 		int transforms = TRANSFORMS.getAndSet(0);
 		int memory = MEMORY_HITS.getAndSet(0);
 		int selfCheck = SELF_CHECK_MS.getAndSet(0);
+		lastLoad = new Load(lastLoad.builds + 1, hits, transforms, memory);
 		if (hits + transforms + memory == 0) return;
 		Visus.LOGGER.info("[cache] Shader load: {} programs from the disk cache, {} transformed, {} already in memory{}", hits, transforms, memory,
 			selfCheck > 0 ? "; self-check " + selfCheck + " ms" : "");

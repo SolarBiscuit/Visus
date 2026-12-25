@@ -45,6 +45,9 @@ public final class Visus {
 		net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus().addListener(
 			(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) -> dev.visus.compile.TransformWarmup.run());
 
+		// Op visus:stats for RatTest Driver, if installed.
+		net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus().addListener(dev.visus.compat.RatTestBridge::send);
+
 		// /visus cache clear
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(VisusCommands::register);
 
