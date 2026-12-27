@@ -4,6 +4,7 @@ import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.shader.ShaderCompileException;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.irisshaders.iris.uniforms.SystemTimeUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.fml.loading.LoadingModList;
 import org.joml.Matrix4f;
@@ -23,6 +24,8 @@ public class DHCompat {
 	private static MethodHandle getNearPlane;
 	private static MethodHandle getDepthTexNoTranslucent;
 	private static MethodHandle checkFrame;
+	private static final Matrix4f projectionSource = new Matrix4f(), projectionValue = new Matrix4f();
+	private static long projectionEpoch = Long.MIN_VALUE;
 	private static MethodHandle getRenderDistance;
 	private Object compatInternalInstance;
 
@@ -61,7 +64,15 @@ public class DHCompat {
 			return dst.set(projection);
 		}
 
-		return dst.setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), DHCompat.getNearPlane(), DHCompat.getFarPlane());
+		// Visus 0.15.7 (PM-28): every program asks for it, some three times. DH reads its settings and the player's height
+		// for the planes each time; they hold for a frame. The player's projection can change within one.
+		long epoch = SystemTimeUniforms.COUNTER.epoch();
+		if (epoch != projectionEpoch || !projection.equals(projectionSource)) {
+			projectionValue.setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), DHCompat.getNearPlane(), DHCompat.getFarPlane());
+			projectionSource.set(projection);
+			projectionEpoch = epoch;
+		}
+		return dst.set(projectionValue);
 	}
 
 	public static void run() {

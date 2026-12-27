@@ -92,3 +92,8 @@ crash-reports/
 __pycache__/
 *.pyc
 
+# ---- Archives of source folders, local backups ----------------------------------
+/src/**/*.zip
+
+# LWJGL natives unpacked by the tests
+/.lwjgl/

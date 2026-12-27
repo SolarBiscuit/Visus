@@ -1,6 +1,9 @@
 package dev.visus.render;
 
 import com.sun.management.ThreadMXBean;
+import dev.visus.api.impl.DhLodAdapter;
+import dev.visus.api.lod.FloatArraySource;
+import dev.visus.api.lod.UniformSink;
 import dev.visus.gl.BindTracker;
 import net.irisshaders.iris.shadows.ShadowMatrices;
 import net.irisshaders.iris.shadows.frustum.advanced.AdvancedShadowCullingFrustum;
@@ -10,8 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.lwjgl.opengl.GL30C;
 
 import java.lang.management.ManagementFactory;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.ToIntFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -96,6 +102,64 @@ class HotPathAllocationTest {
 			BindTracker.onBindFramebuffer(GL30C.GL_FRAMEBUFFER, 0);
 			BindTracker.onUseProgram(0);
 		}), "RenderIdStack, BindTracker");
+
+		Map<String, FloatArraySource> dh = new HashMap<>();
+		new DhLodAdapter(new DhSource()).uniforms((UniformSink) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{UniformSink.class}, (self, method, args) -> {
+			if (method.getName().equals("mat4")) dh.put((String) args[0], (FloatArraySource) args[2]);
+			return null;
+		}));
+		assertEquals(3, dh.size());
+		float[] dhOut = new float[16];
+		for (Map.Entry<String, FloatArraySource> matrix4 : dh.entrySet()) {
+			FloatArraySource value = matrix4.getValue();
+			assertEquals(0, bytesPerCall(() -> value.write(dhOut)), matrix4.getKey());
+		}
+	}
+
+	/** Distant Horizons whose near plane moves, so that every call computes the matrix and its inverse. */
+	private static final class DhSource implements DhLodAdapter.Source {
+		private float near = 1;
+
+		@Override
+		public boolean installed() {
+			return true;
+		}
+
+		@Override
+		public boolean rendering() {
+			return true;
+		}
+
+		@Override
+		public float nearPlane() {
+			return near;
+		}
+
+		@Override
+		public float farPlane() {
+			return 4096;
+		}
+
+		@Override
+		public int renderDistance() {
+			return 256;
+		}
+
+		@Override
+		public void projection(Matrix4f dst) {
+			near = near == 1 ? 2 : 1;
+			dst.setPerspective(1.2f, 1.78f, near, 4096);
+		}
+
+		@Override
+		public int depthTexture() {
+			return 0;
+		}
+
+		@Override
+		public int depthTextureNoTranslucent() {
+			return 0;
+		}
 	}
 
 	/** The frustum is a new object each frame, because Sodium may keep it: only itself, its planes and their array. */

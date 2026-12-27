@@ -213,6 +213,25 @@ class DhLodAdapterTest {
 	}
 
 	@Test
+	void theInverseIsSharedAndFollowsTheProjection() {
+		FakeDh dh = new FakeDh();
+		dh.installed = true;
+		DhLodAdapter adapter = new DhLodAdapter(dh);
+		Recorder first = new Recorder(), second = new Recorder();
+		adapter.uniforms(first);
+		adapter.uniforms(second);
+		float[] got = new float[16], want = new float[16];
+		for (float near : new float[]{16f, 16f, 7.5f, 2f}) {
+			dh.projection.setPerspective(1.2f, 16f / 9f, near, 4096f);
+			new Matrix4f(dh.projection).invert().get(want);
+			for (Recorder program : List.of(first, second)) {
+				program.matrices.get("dhProjectionInverse").write(got);
+				assertArrayEquals(want, got);
+			}
+		}
+	}
+
+	@Test
 	void matricesMatchOculusInvertedAndPrevious() {
 		FakeDh dh = new FakeDh();
 		dh.installed = true;

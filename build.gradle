@@ -164,6 +164,8 @@ dependencies {
 
 	testImplementation(platform("org.junit:junit-bom:5.10.2"))
 	testImplementation("org.junit.jupiter:junit-jupiter")
+	// The rules of the Distant Horizons events (DhPassRulesTest). The API is plain Java, so it needs no remapping.
+	testImplementation("maven.modrinth:distanthorizonsapi:3.0.0")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

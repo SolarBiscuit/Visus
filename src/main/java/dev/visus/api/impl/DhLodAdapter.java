@@ -52,12 +52,24 @@ public final class DhLodAdapter implements UniformContributor {
 	private final Source source;
 	private final IntSupplier depthTexture;
 	private final IntSupplier depthTextureNoTranslucent;
+	/** Visus 0.15.7 (PM-28): one inverse for all programs, made again when the projection changed. Render thread only. */
+	private final Matrix4f inverted = new Matrix4f(), inverse = new Matrix4f();
+	private boolean inverseValid;
 
 	public DhLodAdapter(Source source) {
 		this.source = source;
 		// One supplier object for both names, so the bridge binds them to one texture unit, as Oculus does.
 		this.depthTexture = source::depthTexture;
 		this.depthTextureNoTranslucent = source::depthTextureNoTranslucent;
+	}
+
+	private Matrix4f inverse(Matrix4f projection) {
+		if (!inverseValid || projection.properties() != inverted.properties() || !projection.equals(inverted)) {
+			inverted.set(projection);
+			projection.invert(inverse);
+			inverseValid = true;
+		}
+		return inverse;
 	}
 
 	@Override
@@ -80,7 +92,6 @@ public final class DhLodAdapter implements UniformContributor {
 
 		// Per program, as Oculus's MatrixUniforms: each program keeps its own previous value.
 		Matrix4f current = new Matrix4f();
-		Matrix4f inverse = new Matrix4f();
 		Matrix4f latest = new Matrix4f();
 		float[] previous = new float[16];
 		new Matrix4f().get(previous);
@@ -89,8 +100,8 @@ public final class DhLodAdapter implements UniformContributor {
 			current.get(dst);
 		});
 		sink.mat4("dhProjectionInverse", UpdateFrequency.PER_FRAME, dst -> {
-			source.projection(inverse);
-			inverse.invert().get(dst);
+			source.projection(current);
+			inverse(current).get(dst);
 		});
 		sink.mat4("dhPreviousProjection", UpdateFrequency.PER_FRAME, dst -> {
 			System.arraycopy(previous, 0, dst, 0, 16);

@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import dev.visus.api.gl.GlScope;
 import dev.visus.gl.BindTracker;
+import dev.visus.render.FrameProbe;
+import dev.visus.render.FrameProbeHooks;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.buffer.ShaderStorageBufferHolder;
@@ -32,6 +34,7 @@ final class GlScopeImpl implements GlScope {
 	private static final int MAX_BUFFERS = 8;
 
 	private boolean open;
+	private boolean probed;
 	private String owner;
 	private int drawFramebuffer;
 	private int readFramebuffer;
@@ -58,6 +61,10 @@ final class GlScopeImpl implements GlScope {
 		cull = GL11C.glIsEnabled(GL11C.GL_CULL_FACE);
 		scissor = GL11C.glIsEnabled(GL11C.GL_SCISSOR_TEST);
 		GL11C.glGetIntegerv(GL11C.GL_SCISSOR_BOX, scissorBox);
+		if (FrameProbe.ENABLED) {
+			probed = FrameProbeHooks.begin(Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline pipeline
+				&& !pipeline.isBeforeTranslucent ? FrameProbe.Part.LOD_WATER : FrameProbe.Part.LOD);
+		}
 		return this;
 	}
 
@@ -152,6 +159,10 @@ final class GlScopeImpl implements GlScope {
 
 		// Vanilla re-binds its vertex arrays only when it thinks they changed.
 		BufferUploader.invalidate();
+		if (probed) {
+			probed = false;
+			FrameProbeHooks.finish();
+		}
 	}
 
 	private static void setEnabled(int cap, boolean enabled) {

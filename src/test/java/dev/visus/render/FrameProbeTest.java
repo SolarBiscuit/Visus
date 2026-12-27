@@ -121,6 +121,10 @@ class FrameProbeTest {
 		FrameProbe.ticks = 1;
 		FrameProbe.reused = true;
 		p.gpu(0, 9_000_000); // arrives before the row is stored
+		p.gpu(0, FrameProbe.Part.LOD, 2_000_000);
+		p.gpu(0, FrameProbe.Part.POST, 1_000_000);
+		p.gpu(0, FrameProbe.Part.POST, 3_000_000);
+		FrameProbe.lod = 500_000;
 		assertEquals(1, p.nextFrame(100 * SECOND + 20_000_000, 2));
 		assertEquals(0, FrameProbe.tick, "the next frame starts from zero");
 		p.nextFrame(116 * SECOND, 3); // second block
@@ -136,6 +140,9 @@ class FrameProbeTest {
 		assertTrue(lines.get(0).contains(",on:reuse,on:fast,render_ms,"), lines.get(0));
 		assertTrue(lines.get(1).startsWith("2,20.0000,base,0,0.000,1,1,0.0000,7.0000,1,"), lines.get(1));
 		assertTrue(lines.get(1).contains(",9.0000,1,"), lines.get(1));
+		assertTrue(lines.get(0).endsWith(",lod_ms,gpu_shadow_ms,gpu_lod_ms,gpu_lod_water_ms,gpu_post_ms"), lines.get(0));
+		assertTrue(lines.get(1).endsWith(",0.5000,0.0000,2.0000,0.0000,4.0000"), lines.get(1));
+		assertTrue(lines.get(2).endsWith(",0.0000,0.0000,0.0000,0.0000,0.0000"), lines.get(2));
 		assertTrue(lines.get(3).startsWith("4,10.0000,base,1,1.000,"), lines.get(3));
 	}
 }

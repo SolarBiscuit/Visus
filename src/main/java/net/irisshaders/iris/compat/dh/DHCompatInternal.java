@@ -200,6 +200,7 @@ public class DHCompatInternal {
 	}
 
 	public void clear() {
+		LodRendererEvents.forgetPass();
 		final boolean sharedTranslucent = translucentProgram == solidProgram;
 		if (solidProgram != null) {
 			solidProgram.free();

@@ -8,6 +8,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import dev.visus.render.FrameProbe;
+import dev.visus.render.FrameProbeHooks;
 import net.irisshaders.iris.compat.dh.DHCompat;
 import net.irisshaders.iris.features.FeatureFlags;
 import net.irisshaders.iris.gl.GLDebug;
@@ -1145,7 +1147,9 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		isBeforeTranslucent = true;
 
+		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		beginRenderer.renderAll();
+		if (probed) FrameProbeHooks.finish();
 
 		setPhase(WorldRenderingPhase.SKY);
 
@@ -1171,10 +1175,14 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	@Override
 	public void renderShadows(LevelRendererAccessor worldRenderer, Camera playerCamera) {
 		if (shadowRenderer != null) {
+			boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.SHADOW);
 			this.shadowRenderer.renderShadows(worldRenderer, playerCamera);
+			if (probed) FrameProbeHooks.finish();
 		}
 
+		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		prepareRenderer.renderAll();
+		if (probed) FrameProbeHooks.finish();
 	}
 
 	@Override
@@ -1214,7 +1222,9 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		// all non-translucent content, as required.
 		renderTargets.copyPreTranslucentDepth();
 
+		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		deferredRenderer.renderAll();
+		if (probed) FrameProbeHooks.finish();
 
 		RenderSystem.enableBlend();
 
@@ -1234,8 +1244,10 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	@Override
 	public void finalizeLevelRendering() {
 		isRenderingWorld = false;
+		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		compositeRenderer.renderAll();
 		finalPassRenderer.renderFinalPass();
+		if (probed) FrameProbeHooks.finish();
 	}
 
 	@Override

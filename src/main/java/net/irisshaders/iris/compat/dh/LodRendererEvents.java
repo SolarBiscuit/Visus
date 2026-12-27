@@ -24,6 +24,8 @@ import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhAp
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
 import com.seibel.distanthorizons.coreapi.DependencyInjection.OverrideInjector;
+import dev.visus.render.FrameProbe;
+import dev.visus.render.FrameProbeHooks;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.shadows.ShadowRenderer;
@@ -41,6 +43,16 @@ public class LodRendererEvents {
 	private static boolean cullDisabled = false;
 	private static int textureWidth;
 	private static int textureHeight;
+
+	/**
+	 * Visus 0.15.7 (PM-25): looked up once per DH pass, not for each LOD section. Null outside a pass, so no pipeline is
+	 * kept after a reload.
+	 */
+	private static DHCompatInternal pass;
+	/** The program whose blend state is set in this pass. */
+	private static IrisLodRenderProgram passProgram;
+	private static boolean probed;
+	private static final Matrix4f PROJECTION = new Matrix4f();
 
 
 	// constructor //
@@ -88,7 +100,8 @@ public class LodRendererEvents {
 			public void beforeRender(DhApiCancelableEventParam<DhApiRenderParam> event) {
 
 				DhApi.Delayed.renderProxy.setDeferTransparentRendering(Iris.isPackInUseQuick() && getInstance().shouldOverride);
-				DhApi.Delayed.configs.graphics().fog().drawMode().setValue(getInstance().shouldOverride ? EDhApiFogDrawMode.FOG_DISABLED : EDhApiFogDrawMode.FOG_ENABLED);
+				// Visus 0.15.7: without a pack this forced fog on until the first pass gave the setting back, twice a frame.
+				DhPassRules.override(DhApi.Delayed.configs.graphics().fog().drawMode(), getInstance().shouldOverride ? EDhApiFogDrawMode.FOG_DISABLED : null);
 			}
 		};
 
@@ -114,7 +127,8 @@ public class LodRendererEvents {
 		DhApiBeforeGenericRenderSetupEvent beforeRenderEvent = new DhApiBeforeGenericRenderSetupEvent() {
 			@Override
 			public void beforeSetup(DhApiEventParam<DhApiRenderParam> dhApiEventParam) {
-				if (getInstance().getGenericFB() != null) {
+				// V-90: in the shadow pass this was the main picture's framebuffer.
+				if (!ShadowRenderingState.areShadowsCurrentlyBeingRendered() && getInstance().getGenericFB() != null) {
 					getInstance().getGenericFB().bind();
 				}
 			}
@@ -123,10 +137,9 @@ public class LodRendererEvents {
 		DhApiBeforeGenericObjectRenderEvent beforeDrawEvent = new DhApiBeforeGenericObjectRenderEvent() {
 			@Override
 			public void beforeRender(DhApiCancelableEventParam<EventParam> dhApiCancelableEventParam) {
-				if (dhApiCancelableEventParam.value.resourceLocationPath.equalsIgnoreCase("Clouds")) {
-					if (getInstance().avoidRenderingClouds()) {
-						dhApiCancelableEventParam.cancelEvent();
-					}
+				if (!DhPassRules.drawsGeneric(ShadowRenderingState.areShadowsCurrentlyBeingRendered(),
+					dhApiCancelableEventParam.value.resourceLocationPath.equalsIgnoreCase("Clouds"), getInstance().avoidRenderingClouds())) {
+					dhApiCancelableEventParam.cancelEvent();
 				}
 			}
 		};
@@ -178,6 +191,11 @@ public class LodRendererEvents {
 		DhApiBeforeRenderCleanupEvent beforeCleanupEvent = new DhApiBeforeRenderCleanupEvent() {
 			@Override
 			public void beforeCleanup(DhApiEventParam<DhApiRenderParam> event) {
+				forgetPass();
+				if (probed) {
+					probed = false;
+					FrameProbeHooks.finish();
+				}
 				// Visus 0.12.0 (V-60): the translucent pass turned culling off and nothing turned it on again.
 				if (cullDisabled) {
 					cullDisabled = false;
@@ -218,25 +236,39 @@ public class LodRendererEvents {
 		DhApiBeforeBufferRenderEvent beforeCleanupEvent = new DhApiBeforeBufferRenderEvent() {
 			@Override
 			public void beforeRender(DhApiEventParam<EventParam> input) {
-				DHCompatInternal instance = getInstance();
+				DHCompatInternal instance = pass != null && FrameProbe.Feature.DH_PASS.on ? pass : getInstance();
 				if (instance.shouldOverride) {
 					DhApiVec3f modelPos = input.value.modelPos;
 					if (ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
 						if (!instance.shouldOverrideShadow) return;
-						instance.getShadowShader().bind();
-						instance.getShadowShader().setModelPos(modelPos);
-					} else if (atTranslucent) {
-						instance.getTranslucentShader().bind();
-						instance.getTranslucentShader().setModelPos(modelPos);
+						bindForSection(instance.getShadowShader(), modelPos);
 					} else {
-						instance.getSolidShader().bind();
-						instance.getSolidShader().setModelPos(modelPos);
+						bindForSection(atTranslucent ? instance.getTranslucentShader() : instance.getSolidShader(), modelPos);
 					}
 				}
 			}
 		};
 
 		DhApi.events.bind(DhApiBeforeBufferRenderEvent.class, beforeCleanupEvent);
+	}
+
+	/**
+	 * DH binds its own program right before each section, so the pack's program must be bound again. DH does not touch the
+	 * blend state between two sections, so that is set for the first one of a pass only.
+	 */
+	private static void bindForSection(IrisLodRenderProgram program, DhApiVec3f modelPos) {
+		if (program == passProgram && FrameProbe.Feature.DH_PASS.on) {
+			program.bindProgramOnly();
+		} else {
+			program.bind();
+			passProgram = program;
+		}
+		program.setModelPos(modelPos);
+	}
+
+	static void forgetPass() {
+		pass = null;
+		passProgram = null;
 	}
 
 	private static void setupBeforeRenderFrameBufferBinding() {
@@ -273,18 +305,23 @@ public class LodRendererEvents {
 			@Override
 			public void beforeRender(DhApiEventParam<DhApiRenderParam> event) {
 				DHCompatInternal instance = getInstance();
+				pass = instance;
+				passProgram = null;
+				if (FrameProbe.ENABLED && !probed && !ShadowRenderingState.areShadowsCurrentlyBeingRendered()) {
+					probed = FrameProbeHooks.begin(event.value.renderPass == EDhApiRenderPass.TRANSPARENT ? FrameProbe.Part.LOD_WATER : FrameProbe.Part.LOD);
+				}
 
 				// config overrides
 				if (instance.shouldOverride) {
-					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().setValue(false);
-					DhApi.Delayed.configs.graphics().fog().drawMode().setValue(EDhApiFogDrawMode.FOG_DISABLED);
+					DhPassRules.override(DhApi.Delayed.configs.graphics().ambientOcclusion().enabled(), false);
+					DhPassRules.override(DhApi.Delayed.configs.graphics().fog().drawMode(), EDhApiFogDrawMode.FOG_DISABLED);
 
 					if (event.value.renderPass == EDhApiRenderPass.OPAQUE_AND_TRANSPARENT) {
 						Iris.logger.error("Unexpected; somehow the Opaque + Translucent pass ran with shaders on.");
 					}
 				} else {
-					DhApi.Delayed.configs.graphics().ambientOcclusion().enabled().clearValue();
-					DhApi.Delayed.configs.graphics().fog().drawMode().clearValue();
+					DhPassRules.override(DhApi.Delayed.configs.graphics().ambientOcclusion().enabled(), null);
+					DhPassRules.override(DhApi.Delayed.configs.graphics().fog().drawMode(), null);
 				}
 
 
@@ -320,7 +357,7 @@ public class LodRendererEvents {
 							//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
 
 							instance.getSolidShader().fillUniformData(
-								new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+								PROJECTION.setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
 								CapturedRenderingState.INSTANCE.getGbufferModelView(),
 								-1000, //MC.getWrappedClientLevel().getMinHeight(),
 								partialTicks);
@@ -353,7 +390,7 @@ public class LodRendererEvents {
 						//	" \niris near clip: "+nearClip+" iris far clip: "+farClip);
 
 						instance.getTranslucentShader().fillUniformData(
-							new Matrix4f().setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
+							PROJECTION.setPerspective(projection.perspectiveFov(), projection.m11() / projection.m00(), event.value.nearClipPlane, event.value.farClipPlane),
 							CapturedRenderingState.INSTANCE.getGbufferModelView(),
 							-1000, //MC.getWrappedClientLevel().getMinHeight(),
 							partialTicks);

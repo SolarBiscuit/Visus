@@ -5,6 +5,19 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.15.7 (2026-12-25) "LOD passes"
+Less repeated work with Distant Horizons, and the first timing of LODs on the graphics card. NeoVoxy's path is unchanged, and so is every shader.
+- **Distant Horizons: state is set once per pass, not once per LOD section.** Blending and the lookup of the pipeline moved to the start of the pass. The pack's program is still bound for
+  each section, because Distant Horizons binds its own right before.
+- **Its fog and ambient occlusion settings are written only when they change**, not every frame.
+- **Clouds and beacons** set up their program once per pass instead of once per group of boxes, without temporary objects.
+- **One projection per frame** for all Distant Horizons programs, and one inverse.
+- **Fixed:** clouds and beacons of Distant Horizons were also drawn during the shadow pass, with packs that have a `dh_shadow` program (V-90; same in Oculus). No pack we tested has one.
+- Testing: the frame probe times the shadow pass, LODs, LOD water and the full-screen passes on the graphics card. New switch `dh_pass`.
+- Measured (Linux host, RTX 2080 Ti, 2560x1440, Distant Horizons 3.4.0, on against off within a launch, 95 % interval): **no proven gain and no proven loss.** Frame time unchanged on
+  Photon (1 launch) and Solas (2). The render thread's LOD time fell by 0.03 to 0.04 of 1.04 ms on Photon (one launch, so not proven), and not measurably on Solas.
+- Measured, NeoVoxy's LODs on the graphics card: 0.6 ms (6 %) at ground level; seen from high up 3.25 ms (23 %) with Photon and 4.54 ms (34 %) with MakeUp.
+
 ## 0.15.6 (2026-12-24) "Hot paths"
 Two small savings from an audit of the 10 biggest hot paths. Nothing visible changes.
 - **Entity and text vertices are copied without a call into Java's general copy routine.** For 36 and 28 bytes the call cost more than the copy.

@@ -28,6 +28,14 @@ public final class FrameProbeHooks {
 	private static final FrameProbe PROBE = FrameProbe.INSTANCE;
 	private static final int[] startQuery = new int[RING], endQuery = new int[RING], row = new int[RING];
 	private static int head, pending, open = -1;
+	/** Timed parts of a frame: up to this many, one after the other (a part inside another belongs to the outer one). */
+	private static final int SPANS = 16;
+	private static final int[][] spanStart = new int[RING][SPANS], spanEnd = new int[RING][SPANS];
+	private static final FrameProbe.Part[][] spanPart = new FrameProbe.Part[RING][SPANS];
+	private static final int[] spans = new int[RING];
+	private static FrameProbe.Part part;
+	private static boolean partOnGpu;
+	private static long partStart;
 	private static long renderStart, tickStart;
 	private static boolean moving;
 	private static double anchorX, anchorY, anchorZ;
@@ -113,6 +121,7 @@ public final class FrameProbeHooks {
 			}
 			GL33C.glQueryCounter(startQuery[slot], GL33C.GL_TIMESTAMP);
 			row[slot] = next;
+			spans[slot] = 0;
 			open = slot;
 		}
 	}
@@ -122,13 +131,46 @@ public final class FrameProbeHooks {
 		while (pending > 0 && GL15C.glGetQueryObjecti(endQuery[head], GL15C.GL_QUERY_RESULT_AVAILABLE) != 0) {
 			PROBE.gpu(row[head], GL33C.glGetQueryObjecti64(endQuery[head], GL15C.GL_QUERY_RESULT)
 				- GL33C.glGetQueryObjecti64(startQuery[head], GL15C.GL_QUERY_RESULT));
+			for (int i = 0; i < spans[head]; i++) { // older than the frame's last query, so finished too
+				PROBE.gpu(row[head], spanPart[head][i], GL33C.glGetQueryObjecti64(spanEnd[head][i], GL15C.GL_QUERY_RESULT)
+					- GL33C.glGetQueryObjecti64(spanStart[head][i], GL15C.GL_QUERY_RESULT));
+			}
 			head = (head + 1) % RING;
 			pending--;
 		}
 	}
 
+	/**
+	 * A part of the frame starts. Call only when the probe is on, and {@link #finish()} only if this gave true: inside
+	 * another part it gives false and times nothing.
+	 */
+	public static boolean begin(FrameProbe.Part next) {
+		if (part != null) return false;
+		part = next;
+		partStart = System.nanoTime();
+		partOnGpu = open >= 0 && spans[open] < SPANS;
+		if (partOnGpu) {
+			int i = spans[open];
+			if (spanStart[open][i] == 0) {
+				spanStart[open][i] = GL15C.glGenQueries();
+				spanEnd[open][i] = GL15C.glGenQueries();
+			}
+			spanPart[open][i] = next;
+			GL33C.glQueryCounter(spanStart[open][i], GL33C.GL_TIMESTAMP);
+		}
+		return true;
+	}
+
+	public static void finish() {
+		if (part == null) return;
+		if (partOnGpu) GL33C.glQueryCounter(spanEnd[open][spans[open]++], GL33C.GL_TIMESTAMP);
+		if (part == FrameProbe.Part.LOD || part == FrameProbe.Part.LOD_WATER) FrameProbe.lod += System.nanoTime() - partStart;
+		part = null;
+	}
+
 	/** Right before the buffer swap: the last GL command of the frame. */
 	public static void beforeSwap() {
+		part = null; // left open by an exception
 		if (open >= 0) {
 			GL33C.glQueryCounter(endQuery[open], GL33C.GL_TIMESTAMP);
 			open = -1;

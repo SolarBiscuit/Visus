@@ -205,6 +205,11 @@ public class IrisLodRenderProgram {
 		}
 	}
 
+	/** Visus 0.15.7: without the blend state, which {@link #bind()} set earlier in the same pass. */
+	void bindProgramOnly() {
+		GL43C.glUseProgram(id);
+	}
+
 	public void unbind() {
 		GL43C.glUseProgram(0);
 		ProgramUniforms.clearActiveUniforms();
@@ -226,10 +231,11 @@ public class IrisLodRenderProgram {
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.LIGHTMAP_TEXTURE_UNIT, RenderSystem.getShaderTexture(2));
 		setUniform(modelViewUniform, modelView);
 		// Visus 0.10.0: scratch matrices instead of four allocations per call. Same JOML operations, same values.
+		// 0.15.7: the normal matrix comes from the inverse already made.
 		setUniform(modelViewInverseUniform, modelView.invert(visus$scratch));
+		setUniform(normalMatrix3fUniform, visus$scratch.transpose3x3(visus$normal));
 		setUniform(projectionUniform, projection);
 		setUniform(projectionInverseUniform, projection.invert(visus$scratch));
-		setUniform(normalMatrix3fUniform, modelView.invert(visus$scratch).transpose3x3(visus$normal));
 
 		setUniform(mircoOffsetUniform, 0.01f); // 0.01 block offset
 

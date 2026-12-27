@@ -52,7 +52,9 @@ public final class FrameProbe {
 		/** V-87: the shadow pass finds its chunk sections by region. */
 		REGIONS,
 		/** V-88: parts of villager clothing that cannot change the outline are left out of the shadow pass. */
-		OVERLAYS;
+		OVERLAYS,
+		/** PM-25 to PM-27: Distant Horizons state is set once per pass, not per LOD section, box group and frame. */
+		DH_PASS;
 
 		/** Always true outside a block that turns the feature off. */
 		public boolean on = true;
@@ -68,14 +70,19 @@ public final class FrameProbe {
 		}
 	}
 
-	// Written by the hooks during a frame, in nanoseconds.
-	public static long render, tick, shadow, shadowList, mainList, swap;
+	/** What {@link FrameProbeHooks#begin} times on the GPU. In the order of the columns. */
+	public enum Part {
+		SHADOW, LOD, LOD_WATER, POST
+	}
+
+	// Written by the hooks during a frame, in nanoseconds. "lod" is the render thread's time in the LOD passes.
+	public static long render, tick, shadow, shadowList, mainList, swap, lod;
 	public static int ticks;
 	public static boolean reused;
 	public static double x, y, z;
 	public static float yaw;
 
-	private static final int CAPACITY = 1 << 16, FLOATS = 16;
+	private static final int CAPACITY = 1 << 16, FLOATS = 20;
 
 	public static final FrameProbe INSTANCE = ENABLED ? new FrameProbe(SWITCHED) : null;
 
@@ -113,7 +120,7 @@ public final class FrameProbe {
 	 */
 	public int nextFrame(long now, long epochMs) {
 		if (measuring && frameStart != 0 && rows < CAPACITY) store(now, epochMs);
-		render = tick = shadow = shadowList = mainList = swap = 0;
+		render = tick = shadow = shadowList = mainList = swap = lod = 0;
 		ticks = 0;
 		reused = false;
 		if (!active) return -1;
@@ -161,7 +168,7 @@ public final class FrameProbe {
 	String header() {
 		StringBuilder s = new StringBuilder("epoch_ms,frame_ms,scene,block,t_s,");
 		for (Feature f : switched) s.append("on:").append(f.id()).append(',');
-		return s + "render_ms,tick_ms,ticks,shadow_ms,shadow_list_ms,main_list_ms,swap_ms,gpu_ms,list_reused,x,y,z,yaw";
+		return s + "render_ms,tick_ms,ticks,shadow_ms,shadow_list_ms,main_list_ms,swap_ms,gpu_ms,list_reused,x,y,z,yaw,lod_ms,gpu_shadow_ms,gpu_lod_ms,gpu_lod_water_ms,gpu_post_ms";
 	}
 
 	private void store(long now, long epochMs) {
@@ -185,11 +192,17 @@ public final class FrameProbe {
 		values[o + 12] = (float) y;
 		values[o + 13] = (float) z;
 		values[o + 14] = yaw;
+		values[o + 15] = ms(lod);
 	}
 
 	/** GPU times arrive a few frames late, even before their row is stored. A row without one keeps 0. */
 	public void gpu(int row, long nanos) {
 		values[row * FLOATS + 9] = ms(nanos);
+	}
+
+	/** As {@link #gpu}. A part can run several times in a frame, so the times add up. */
+	public void gpu(int row, Part part, long nanos) {
+		values[row * FLOATS + 16 + part.ordinal()] += ms(nanos);
 	}
 
 	private static float ms(long nanos) {
@@ -201,10 +214,11 @@ public final class FrameProbe {
 			w.write(header() + "\n");
 			for (int i = 0; i < rows; i++) {
 				int o = i * FLOATS;
-				w.write(String.format(Locale.ROOT, "%d,%.4f,%s,%d,%.3f,%s%.4f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.2f,%.2f,%.2f,%.2f\n",
+				w.write(String.format(Locale.ROOT, "%d,%.4f,%s,%d,%.3f,%s%.4f,%.4f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%.2f,%.2f,%.2f,%.2f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
 					epoch[i], values[o], scenes.get(sceneOf[i]), blockOf[i], values[o + 1], states(stateOf[i]), values[o + 2],
 					values[o + 3], (int) values[o + 4], values[o + 5], values[o + 6], values[o + 7], values[o + 8], values[o + 9],
-					(int) values[o + 10], values[o + 11], values[o + 12], values[o + 13], values[o + 14]));
+					(int) values[o + 10], values[o + 11], values[o + 12], values[o + 13], values[o + 14],
+					values[o + 15], values[o + 16], values[o + 17], values[o + 18], values[o + 19]));
 			}
 		}
 		return rows;

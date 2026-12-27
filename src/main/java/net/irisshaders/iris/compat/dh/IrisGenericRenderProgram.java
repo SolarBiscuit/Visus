@@ -8,10 +8,9 @@ import com.seibel.distanthorizons.api.interfaces.render.IDhApiRenderableBoxGroup
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiRenderParam;
 import com.seibel.distanthorizons.api.objects.math.DhApiMat4f;
 import com.seibel.distanthorizons.api.objects.math.DhApiVec3d;
-import com.seibel.distanthorizons.api.objects.math.DhApiVec3f;
-import com.seibel.distanthorizons.api.objects.math.DhApiVec3i;
 import com.seibel.distanthorizons.api.objects.render.DhApiRenderableBox;
 import com.seibel.distanthorizons.api.objects.render.DhApiRenderableBoxGroupShading;
+import dev.visus.render.FrameProbe;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.blending.BlendModeOverride;
@@ -70,6 +69,8 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	private final int va;
 	private final int uBlockLight;
 	private final int uSkyLight;
+	/** Everything but the uniforms of one box group is set for this pass. */
+	private boolean passFilled;
 
 	// This will bind  AbstractVertexAttribute
 	private IrisGenericRenderProgram(String name, boolean isShadowPass, boolean translucent, BlendModeOverride override, BufferBlendOverride[] bufferBlendOverrides, String vertex, String tessControl, String tessEval, String geometry, String fragment, CustomUniforms customUniforms, IrisRenderingPipeline pipeline) {
@@ -227,6 +228,7 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 
 	// Override ShaderProgram.bind()
 	public void bind(DhApiRenderParam renderParam) {
+		passFilled = false;
 		GlStateManager._glBindVertexArray(va);
 		GL32C.glUseProgram(id);
 		if (blend != null) blend.apply();
@@ -240,10 +242,10 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 		Matrix4f projection = toJOML(renderParam.dhProjectionMatrix, visus$projection);
 		setUniform(modelViewUniform, modelView);
 		setUniform(modelViewInverseUniform, modelView.invert(visus$scratch));
+		setUniform(normalMatrix3fUniform, visus$scratch.transpose3x3(visus$normal));
 		setUniform(projectionUniform, projection);
 		// Visus 0.9.3: the inverse of the projection (Oculus 1.8.0 inverted the model-view here).
 		setUniform(projectionInverseUniform, projection.invert(visus$scratch));
-		setUniform(normalMatrix3fUniform, modelView.invert(visus$scratch).transpose3x3(visus$normal));
 		Minecraft.getInstance().gameRenderer.lightTexture().turnOnLightLayer();
 		IrisRenderSystem.bindTextureToUnit(TextureType.TEXTURE_2D.getGlType(), IrisSamplers.LIGHTMAP_TEXTURE_UNIT, RenderSystem.getShaderTexture(2));
 		this.setUniform(this.instancedShaderProjectionModelViewMatrixUniform, projection.mul(modelView, visus$scratch));
@@ -257,6 +259,7 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	}
 
 	public void unbind() {
+		passFilled = false;
 		GlStateManager._glBindVertexArray(0);
 		GL43C.glUseProgram(0);
 		ProgramUniforms.clearActiveUniforms();
@@ -287,34 +290,20 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 	}
 
 	public void fillIndirectUniformData(DhApiRenderParam dhApiRenderParam, DhApiRenderableBoxGroupShading dhApiRenderableBoxGroupShading, IDhApiRenderableBoxGroup boxGroup, DhApiVec3d camPos) {
-		bind(dhApiRenderParam);
+		// Visus 0.15.7 (PM-27): the whole setup for the first box group of a pass. Between two groups DH only changes
+		// vertex attributes. A mod may draw in the callback of its own group, so program and vertex array are bound again.
+		if (passFilled && FrameProbe.Feature.DH_PASS.on) {
+			GlStateManager._glBindVertexArray(va);
+			GL32C.glUseProgram(id);
+		} else {
+			bind(dhApiRenderParam);
+			passFilled = true;
+		}
 		RenderSystem.enableDepthTest();
 		RenderSystem.depthFunc(GL30C.GL_LEQUAL);
-		this.setUniform(this.instancedShaderOffsetChunkUniform,
-			new DhApiVec3i(
-				getChunkPosFromDouble(boxGroup.getOriginBlockPos().x),
-				getChunkPosFromDouble(boxGroup.getOriginBlockPos().y),
-				getChunkPosFromDouble(boxGroup.getOriginBlockPos().z)
-			));
-		this.setUniform(this.instancedShaderOffsetSubChunkUniform,
-			new DhApiVec3f(
-				getSubChunkPosFromDouble(boxGroup.getOriginBlockPos().x),
-				getSubChunkPosFromDouble(boxGroup.getOriginBlockPos().y),
-				getSubChunkPosFromDouble(boxGroup.getOriginBlockPos().z)
-			));
-
-		this.setUniform(this.instancedShaderCameraChunkPosUniform,
-			new DhApiVec3i(
-				getChunkPosFromDouble(camPos.x),
-				getChunkPosFromDouble(camPos.y),
-				getChunkPosFromDouble(camPos.z)
-			));
-		this.setUniform(this.instancedShaderCameraSubChunkPosUniform,
-			new DhApiVec3f(
-				getSubChunkPosFromDouble(camPos.x),
-				getSubChunkPosFromDouble(camPos.y),
-				getSubChunkPosFromDouble(camPos.z)
-			));
+		DhApiVec3d origin = boxGroup.getOriginBlockPos();
+		setPosition(this.instancedShaderOffsetChunkUniform, this.instancedShaderOffsetSubChunkUniform, origin);
+		setPosition(this.instancedShaderCameraChunkPosUniform, this.instancedShaderCameraSubChunkPosUniform, camPos);
 		this.setUniform(this.uBlockLight,
 			boxGroup.getBlockLight());
 		this.setUniform(this.uSkyLight,
@@ -353,12 +342,9 @@ public class IrisGenericRenderProgram implements IDhApiGenericObjectShaderProgra
 		GL43C.glUniform1f(index, value);
 	}
 
-	private void setUniform(int index, DhApiVec3f pos) {
-		GL43C.glUniform3f(index, pos.x, pos.y, pos.z);
-	}
-
-	private void setUniform(int index, DhApiVec3i pos) {
-		GL43C.glUniform3i(index, pos.x, pos.y, pos.z);
+	private static void setPosition(int chunkUniform, int subChunkUniform, DhApiVec3d pos) {
+		GL43C.glUniform3i(chunkUniform, getChunkPosFromDouble(pos.x), getChunkPosFromDouble(pos.y), getChunkPosFromDouble(pos.z));
+		GL43C.glUniform3f(subChunkUniform, getSubChunkPosFromDouble(pos.x), getSubChunkPosFromDouble(pos.y), getSubChunkPosFromDouble(pos.z));
 	}
 
 }
