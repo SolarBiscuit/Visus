@@ -54,7 +54,9 @@ public final class FrameProbe {
 		/** V-88: parts of villager clothing that cannot change the outline are left out of the shadow pass. */
 		OVERLAYS,
 		/** PM-25 to PM-27: Distant Horizons state is set once per pass, not per LOD section, box group and frame. */
-		DH_PASS;
+		DH_PASS,
+		/** V-15: shaders of mods are drawn under a shader pack; off is Oculus' way, without a look at the draw. */
+		MOD_SHADERS;
 
 		/** Always true outside a block that turns the feature off. */
 		public boolean on = true;

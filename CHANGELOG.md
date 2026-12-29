@@ -5,6 +5,27 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.16.4 (2026-12-29) "Mod shaders"
+What other mods draw with shaders of their own is now visible under a shader pack: Botania's pools and pylons, the Ratlantis portal, Voidscape's black sky, charged creepers of Creeper Overhaul and
+others (V-15). Oculus lets them draw nothing.
+- **The shader pack draws them** with its own light, fog and shadows (`modShaders.mode=pack`, the default).
+- **Seven draw with the mod's own shader** instead, laid over the finished picture, because the pack's version looked wrong or has no picture to show: Botania's guardian and starfield, Creeper
+  Overhaul's charge, the Ratlantis portal, and Voidscape's sky, creatures and wings. The same happens for any effect the pack has no fitting program for. These get no glow or fog from the pack,
+  and glass and water in front do not tint them.
+- **Settings** in `config/visus.properties`: `modShaders.mode` = `pack`, `own` or `off` (as before), and `modShaders.perShader` for exceptions, for example `botania:pylon=own, some_mod:*=off`.
+  The log names each shader when it is first drawn (`[mod shaders]`), and F3 shows how many there are.
+- **Less writing to the disk:** loading a pack from the cache wrote a new date into every file it read, one write per program. Now at most once a day per file (V-91).
+- **Fixed:** the color and texture position of Mekanism's flame were swapped under a pack (V-92; same in Oculus). Found by reading the code, not checked in the game.
+- **Oculus Unlocked** ("Oculus Shader Bypass") is blocked at start: Visus does its job now, and both would change the same draw.
+- **macOS level:** a new test fails when Visus calls an OpenGL function newer than 4.1 without asking the driver first. It found none.
+- **A pack the graphics driver cannot run** (old drivers, macOS): the message now says what is missing, for example compute shaders. Until now it asked for a report to the developers of Oculus,
+  and so did the message for every other failure to load; that one names Visus now.
+- **Removed:** the Indigo and Indium parts of Oculus, which only work on Fabric. They never ran on Forge.
+- Tried and dropped: Iris' way, drawing into the pack's first buffer. On MakeUp nothing was visible, on Glimmer the effects were white.
+- Measured (Photon, about eight mod shaders in view, RX 7900 XTX, 1920x1080, three blocks each, one start): 3.22 ms of GPU time per frame with `off`, 3.30 with `pack`, 3.28 with `own`, so about
+  2 to 3 % more. An indication, not a full speed test. Without mod shaders in view, on against off in one start (2560x1440): no measurable
+  difference, mean -0.08 ms [-0.26, +0.11] standing and -0.04 ms [-0.34, +0.27] moving.
+
 ## 0.15.7 (2026-12-25) "LOD passes"
 Less repeated work with Distant Horizons, and the first timing of LODs on the graphics card. NeoVoxy's path is unchanged, and so is every shader.
 - **Distant Horizons: state is set once per pass, not once per LOD section.** Blending and the lookup of the pipeline moved to the start of the pass. The pack's program is still bound for

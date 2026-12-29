@@ -1,0 +1,11 @@
+# OpenGL calls newer than 4.1 (the most macOS has) whose check is not in the same method: <class>#<method> or <class>#*, then who checks.
+# Read by MacLevelTest, which fails for a call that is neither checked nor listed, and for a line nothing needs any more.
+DepthCopyStrategy$Gl43CopyImage#copy  DepthCopyStrategy.fastest makes this class only when the driver has glCopyImageSubData
+GLDebug$KHRDebugState#*  GLDebug.reloadDebugState makes this class only with KHR_debug or OpenGL 4.3
+IrisRenderSystem$DSAARB#*  IrisRenderSystem.initRenderer makes this class only with ARB_direct_state_access or OpenGL 4.5
+GlImage#setup  the constructor calls requireClearTexture first, which refuses the pack with a message
+IrisRenderingPipeline#beginLevelRendering  clears GlImage objects, and none can exist without glClearTexImage (GlImage.requireClearTexture)
+IrisRenderSystem#bufferStorage  only for the pack's storage buffers: IrisRenderingPipeline asks supportsSSBO before it makes the holder
+IrisRenderSystem#clearBufferSubData  only for the pack's storage buffers: IrisRenderingPipeline asks supportsSSBO before it makes the holder
+IrisRenderSystem#dispatchCompute  only from ComputeProgram, and ProgramBuilder.beginCompute asks supportsCompute
+IrisRenderSystem#dispatchComputeIndirect  only from ComputeProgram, and ProgramBuilder.beginCompute asks supportsCompute

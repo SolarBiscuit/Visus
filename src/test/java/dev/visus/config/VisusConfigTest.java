@@ -165,4 +165,20 @@ class VisusConfigTest {
 		Files.writeString(file, "loading.preprocessor=other\n");
 		assertTrue(VisusConfig.load(file, dir.resolve("coo.toml")).streamingPreprocessor);
 	}
+
+	@Test
+	void modShaders(@TempDir Path dir) throws Exception {
+		Path file = dir.resolve("visus.properties");
+		VisusConfig c = VisusConfig.load(file, null);
+		assertEquals(dev.visus.shader.ModShaderRules.Way.PACK, c.modShaderMode);
+		assertTrue(c.modShaderList.isEmpty());
+
+		Files.writeString(file, "modShaders.mode=Own\nmodShaders.perShader=botania:halo=off, wrong\n", StandardCharsets.UTF_8);
+		c = VisusConfig.load(file, null);
+		assertEquals(dev.visus.shader.ModShaderRules.Way.OWN, c.modShaderMode);
+		assertEquals(java.util.Map.of("botania:halo", dev.visus.shader.ModShaderRules.Way.OFF), c.modShaderList);
+		assertEquals(1, c.problems.size(), "one line for the entry that is not understood");
+		assertEquals("file", VisusConfig.load(file, null).source, "the list survives being written");
+		assertEquals(1, VisusConfig.load(file, null).modShaderList.size());
+	}
 }

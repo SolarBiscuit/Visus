@@ -5,6 +5,7 @@ import dev.visus.compile.TransformCaches;
 import dev.visus.render.FrameProbe;
 import dev.visus.render.ShadowOverlayParts;
 import dev.visus.render.ShadowRegionWalk;
+import dev.visus.shader.ModShaders;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.minecraftforge.fml.InterModComms;
@@ -30,6 +31,9 @@ public final class RatTestBridge {
 		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "feature",
 			"help", "name + on: switch a feature of the frame probe; verify: compare the shadow chunk search with Embeddium's",
 			"handler", (Function<JsonObject, JsonObject>) RatTestBridge::feature));
+		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "mod_shaders",
+			"help", "mode: off, pack or own; list: mod:shader=way,...; reset: draw counters to 0; returns the shaders of mods drawn so far",
+			"handler", (Function<JsonObject, JsonObject>) RatTestBridge::modShaders));
 	}
 
 	private static JsonObject feature(JsonObject args) {
@@ -48,6 +52,11 @@ public final class RatTestBridge {
 		out.addProperty("overlay_layers_left_out", ShadowOverlayParts.layersLeftOut);
 		out.addProperty("overlay_layers_trimmed", ShadowOverlayParts.layersTrimmed);
 		return out;
+	}
+
+	private static JsonObject modShaders(JsonObject args) {
+		return ModShaders.op(args.has("mode") ? args.get("mode").getAsString() : null, args.has("list") ? args.get("list").getAsString() : null,
+			args.has("reset") && args.get("reset").getAsBoolean());
 	}
 
 	private static JsonObject stats() {

@@ -150,6 +150,7 @@ public class ExtendedShader extends ShaderInstance implements ShaderInstanceInte
 
 	@Override
 	public void apply() {
+		dev.visus.shader.ModShaders.onPackProgram();
 		CapturedRenderingState.INSTANCE.setCurrentAlphaTest(alphaTest);
 
 		// V-17: always bind. Oculus skipped the bind when this shader was the last one applied, but a raw

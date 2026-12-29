@@ -68,6 +68,15 @@ versionRange = "(,0)"
 ordering = "NONE"
 side = "CLIENT"
 
+# Oculus Unlocked (Modrinth; the jar calls itself Oculus Shader Bypass): built in since 0.16.0 (dev.visus.shader); both change
+# what ShaderInstance.apply does for shaders of mods.
+[[dependencies.visus]]
+modId = "oculus_shader_bypass"
+mandatory = false
+versionRange = "(,0)"
+ordering = "NONE"
+side = "CLIENT"
+
 # Oculus Particle Fix: built in since 0.2.2; its mixin cannot apply to Oculus 1.8 and leaves a broken mod state.
 [[dependencies.visus]]
 modId = "oculusparticlefix"

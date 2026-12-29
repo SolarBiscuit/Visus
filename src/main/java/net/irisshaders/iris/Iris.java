@@ -706,7 +706,7 @@ public class Iris {
 				Minecraft.getInstance().setScreen(new DebugLoadFailedGridScreen(Minecraft.getInstance().screen, Component.literal(e instanceof ShaderCompileException ? "Failed to compile shaders" : "Exception"), e));
 			} else {
 				if (Minecraft.getInstance().player != null) {
-					Minecraft.getInstance().player.displayClientMessage(Component.translatable(e instanceof ShaderCompileException ? "iris.load.failure.shader" : "iris.load.failure.generic").append(Component.literal("Copy Info").withStyle(arg -> arg.withUnderlined(true).withColor(ChatFormatting.BLUE).withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, e.getMessage())))), false);
+					Minecraft.getInstance().player.displayClientMessage(dev.visus.shader.PackNeeds.message(e).append(Component.literal("Copy Info").withStyle(arg -> arg.withUnderlined(true).withColor(ChatFormatting.BLUE).withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, e.getMessage())))), false);
 				} else {
 					storedError = Optional.of(e);
 				}
@@ -715,7 +715,7 @@ public class Iris {
 			// Visus L8: a toast as well as the chat line, so the fallback to vanilla rendering is noticed even on a
 			// screen with no chat (for example while joining a world).
 			Minecraft.getInstance().getToasts().addToast(SystemToast.multiline(Minecraft.getInstance(), SystemToast.SystemToastIds.PACK_LOAD_FAILURE,
-				Component.literal(MODNAME), Component.translatable(e instanceof ShaderCompileException ? "iris.load.failure.shader" : "iris.load.failure.generic")));
+				Component.literal(MODNAME), dev.visus.shader.PackNeeds.message(e)));
 			// TODO: This should be reverted if a dimension change causes shaders to compile again
 			fallback = true;
 
@@ -865,6 +865,7 @@ public class Iris {
 		try {
 			dev.visus.config.VisusConfig visusConfig = dev.visus.config.VisusConfig.init(FMLPaths.CONFIGDIR.get());
 			logger.info("Visus settings loaded from " + dev.visus.config.VisusConfig.FILE_NAME + " (" + visusConfig.source + "): " + visusConfig.values);
+			visusConfig.problems.forEach(logger::warn);
 		} catch (IOException e) {
 			logger.error("Failed to load " + dev.visus.config.VisusConfig.FILE_NAME + "; using defaults", e);
 		}

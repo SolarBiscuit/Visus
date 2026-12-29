@@ -73,6 +73,7 @@ public class FallbackShader extends ShaderInstance {
 
 	@Override
 	public void apply() {
+		dev.visus.shader.ModShaders.onPackProgram();
 		if (FOG_DENSITY != null && FOG_IS_EXP2 != null) {
 			float fogDensity = CapturedRenderingState.INSTANCE.getFogDensity();
 

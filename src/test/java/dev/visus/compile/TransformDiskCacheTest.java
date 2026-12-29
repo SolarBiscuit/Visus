@@ -99,6 +99,28 @@ class TransformDiskCacheTest {
 		assertTrue(Files.exists(cache.file(keys[2])));
 	}
 
+	/** V-91: a hit is a read. Only an entry not used for a day gets a new date. */
+	@Test
+	void aHitWritesTheDateOnceADay() throws Exception {
+		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1 << 20);
+		String key = cache.key("p", program("x"));
+		cache.writeNow(key, program("x"));
+		Path file = cache.file(key);
+		long now = System.currentTimeMillis();
+
+		FileTime anHourAgo = FileTime.fromMillis(now - 3_600_000L);
+		Files.setLastModifiedTime(file, anHourAgo);
+		FileTime stored = Files.getLastModifiedTime(file);
+		assertTrue(cache.get(key) != null && cache.get(key) != null);
+		cache.flush(5000);
+		assertEquals(stored, Files.getLastModifiedTime(file), "two hits on a fresh entry write nothing");
+
+		Files.setLastModifiedTime(file, FileTime.fromMillis(now - 2 * 86_400_000L));
+		assertTrue(cache.get(key) != null);
+		cache.flush(5000);
+		assertTrue(Files.getLastModifiedTime(file).toMillis() >= now - 2000, "an entry two days old is dated today");
+	}
+
 	@Test
 	void aFailedSelfCheckTurnsTheCacheOffAndClearsIt() throws Exception {
 		TransformDiskCache cache = new TransformDiskCache(dir, "b", 1 << 20);

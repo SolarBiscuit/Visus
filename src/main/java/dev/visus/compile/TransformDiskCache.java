@@ -20,6 +20,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -49,8 +50,8 @@ import java.util.zip.InflaterInputStream;
  * <p><b>Files.</b> {@code <dir>/<2 hex>/<64 hex>.t1}: magic, format, CRC32 of the payload, then the payload Deflate
  * compressed (JDK only). Writes go to a temporary file in the same folder and are moved into place atomically, or
  * with a plain replace where the file system cannot (some SMB and Windows setups); a reader never sees half a file.
- * A file that fails any check is deleted and treated as a miss. Reads refresh the file time, which drives the LRU
- * pruning to {@code maxBytes}. Writes and pruning run on one daemon thread, off the render thread.
+ * A file that fails any check is deleted and treated as a miss. Reads refresh the file time once a day, which drives
+ * the LRU pruning to {@code maxBytes}. Writes and pruning run on one daemon thread, off the render thread.
  *
  * <p><b>Self-check.</b> The first hit of a session is also transformed and compared; on a difference the cache is
  * cleared and turned off for the session, so a key that misses an input cannot keep serving wrong shaders.
@@ -60,6 +61,8 @@ public final class TransformDiskCache {
 	private static final int FORMAT = 1;
 	/** No real entry comes near this (the largest is under 1 MB); a bigger file is damaged and is not read. */
 	static final long MAX_FILE_BYTES = 16L << 20;
+	/** The file time only orders the pruning, so a day is exact enough. */
+	static final long TOUCH_AFTER_MS = 24 * 3_600_000L;
 
 	private final Path dir;
 	private final String buildId;
@@ -192,9 +195,12 @@ public final class TransformDiskCache {
 		if (!enabled) return null;
 		Path file = file(key);
 		byte[] raw;
+		long touched;
 		try {
 			// Visus 0.12.0: a damaged entry could be any size, and it was read whole on the render thread.
-			long size = Files.size(file);
+			BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+			long size = attributes.size();
+			touched = attributes.lastModifiedTime().toMillis();
 			if (size > MAX_FILE_BYTES) {
 				Visus.LOGGER.warn("[cache] Dropping an oversized transform cache file {} ({} bytes)", file.getFileName(), size);
 				Files.deleteIfExists(file);
@@ -207,14 +213,17 @@ public final class TransformDiskCache {
 		try {
 			Map<PatchShaderType, String> result = decode(raw);
 			// Visus 0.9.4: the LRU touch is a file-system write; do it on the cache thread, not the render thread.
+			// V-91: and only once a day per file. A warm pack load made one such write for every program.
 			long now = System.currentTimeMillis();
-			io.execute(() -> {
-				try {
-					Files.setLastModifiedTime(file, FileTime.fromMillis(now));
-				} catch (IOException | UnsupportedOperationException ignored) {
-					// LRU order is best effort (the file may also be gone by now).
-				}
-			});
+			if (Math.abs(now - touched) > TOUCH_AFTER_MS) {
+				io.execute(() -> {
+					try {
+						Files.setLastModifiedTime(file, FileTime.fromMillis(now));
+					} catch (IOException | UnsupportedOperationException ignored) {
+						// LRU order is best effort (the file may also be gone by now).
+					}
+				});
+			}
 			return result;
 		} catch (IOException | RuntimeException e) {
 			Visus.LOGGER.warn("[cache] Dropping a damaged transform cache file {}: {}", file.getFileName(), e.toString());

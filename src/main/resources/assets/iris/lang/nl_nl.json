@@ -7,7 +7,7 @@
   "iris.shaders.debug.failure": "Foutopsporing kon niet worden ingeschakeld, uw computer ondersteunt geen foutopsporingsfuncties.",
   "iris.shaders.debug.restart": "Uw heeft geen foutopsporings-context, start opnieuw op om OpenGL foutopsporing in te schakelen.",
   "iris.load.failure.shader": "Het shader-pack kon niet worden geladen! Rapporteer de fout aan de shader-ontwikkelaar.",
-  "iris.load.failure.generic": "Oculus heeft een probleem ondervonden bij het laden van de shaders; meld dit alstublieft aan de Oculus-ontwikkelaars.",
+  "iris.load.failure.generic": "Visus heeft een probleem ondervonden bij het laden van de shaders; meld dit alstublieft aan de Visus-ontwikkelaar.",
   "iris.shaders.ssbofailure": "De shader heeft om een specifieke functie (SSBO) gevraagd die niet door uw GPU wordt ondersteund, deze werkt mogelijk niet.",
   "iris.keybind.reload": "Herlaad Shaders",
   "iris.keybind.shaderPackSelection": "Shader-pack Selectie Scherm",

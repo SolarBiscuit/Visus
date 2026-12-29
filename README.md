@@ -23,6 +23,12 @@ Visus is a client-side shader pack loader for Minecraft 1.20.1 on Forge. It load
 * **Almost no per-frame memory allocation** from Visus code on the render thread, which means less garbage collection.
 * **Less wasted shadow work.** Sign text, enchantment glint, name tags and banner patterns are skipped in the shadow pass.
 
+### Effects of other mods
+
+* **Mods' own shaders are visible under a shader pack:** Botania's pools and pylons, the Ratlantis portal, Voidscape's sky and others. Oculus lets them draw nothing.
+* The shader pack draws them with its own light and shadows. Where that looks wrong, the mod's shader draws over the finished picture instead, without the pack's glow and fog.
+* If an effect looks wrong, change it in `config/visus.properties`: `modShaders.perShader` takes a list such as `botania:pylon=own, some_mod:*=off`, and `modShaders.mode` (`pack`, `own` or `off`) sets the rest. The log names each shader after `[mod shaders]`.
+
 ### Fixes
 
 * Fixes for crashes, visual corruption and shader pack features such as custom uniforms, fog, hand rendering and shadows.

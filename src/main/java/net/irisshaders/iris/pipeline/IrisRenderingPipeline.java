@@ -1,5 +1,6 @@
 package net.irisshaders.iris.pipeline;
 
+import dev.visus.shader.ModShaderLayer;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -185,6 +186,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private boolean destroyed = false;
 	private boolean isRenderingWorld;
 	private boolean isMainBound;
+	private final ModShaderLayer visus$modShaderLayer = new ModShaderLayer();
 	private boolean shouldBindPBR;
 	private int currentNormalTexture;
 	private int currentSpecularTexture;
@@ -231,7 +233,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 				this.shaderStorageBufferHolder.setupBuffers();
 			} else {
-				throw new IllegalStateException("Shader storage buffers/immutable buffer storage is not supported on this graphics card, however the shaderpack requested them? This shouldn't be possible.");
+				throw new dev.visus.shader.PackNeeds("shader storage buffers", "4.4", "The shader pack uses shader storage buffers, which need OpenGL 4.4; this driver does not offer them");
 			}
 		} else {
 			for (int i = 0; i < Math.min(16, SamplerLimits.get().getMaxShaderStorageUnits()); i++) {
@@ -992,6 +994,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		// Visus 0.15.2 (V-83): also for programs patched after the load, on first use. One check of a flag otherwise.
 		TransformPatcher.visus$releaseParsedPrograms();
 		isRenderingWorld = true;
+		visus$modShaderLayer.begin();
 
 		// Make sure we're using texture unit 0 for this.
 		RenderSystem.activeTexture(GL15C.GL_TEXTURE0);
@@ -1194,6 +1197,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			messages.add("");
 			messages.add("[Iris] Shadow Maps: not used by shader pack");
 		}
+		messages.add("[Visus] " + dev.visus.shader.ModShaders.debugLine());
 	}
 
 	@Override
@@ -1217,6 +1221,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		}
 
 		isBeforeTranslucent = false;
+		visus$modShaderLayer.settle();
 
 		// We need to copy the current depth texture so that depthtex1 can contain the depth values for
 		// all non-translucent content, as required.
@@ -1247,6 +1252,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		compositeRenderer.renderAll();
 		finalPassRenderer.renderFinalPass();
+		visus$modShaderLayer.finish();
 		if (probed) FrameProbeHooks.finish();
 	}
 
@@ -1376,6 +1382,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		compositeRenderer.destroy();
 		deferredRenderer.destroy();
 		finalPassRenderer.destroy();
+		visus$modShaderLayer.destroy();
 		// Visus (V-19): the begin pass, the setup and shadow computes and the colour-space converter (a program, a
 		// framebuffer and a screen-size texture) were never freed, so each pipeline rebuild leaked them.
 		beginRenderer.destroy();
@@ -1415,6 +1422,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	@Override
 	public boolean shouldOverrideShaders() {
 		return isRenderingWorld && isMainBound;
+	}
+
+	/** Visus V-15: where mod shaders draw that no program of the pack can stand in for. Empty until one does. */
+	public ModShaderLayer visus$modShaderLayer() {
+		return visus$modShaderLayer;
 	}
 
 	@Override

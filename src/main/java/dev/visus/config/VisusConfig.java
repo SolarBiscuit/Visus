@@ -1,5 +1,7 @@
 package dev.visus.config;
 
+import dev.visus.shader.ModShaderRules;
+
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -58,7 +60,7 @@ public final class VisusConfig {
 	/** Where a missing key is migrated from. NONE: a Visus-only key, taken from the default. */
 	private enum Source { COO, RATOPT, NONE }
 
-	private enum Kind { BOOL, MODE, CONTEXTS, ORDER, PREPROCESSOR, DISTANCE }
+	private enum Kind { BOOL, MODE, CONTEXTS, ORDER, PREPROCESSOR, DISTANCE, WAY, WAYS }
 
 	private record Key(String name, Source source, String section, String sourceKey, String def, Kind kind) {
 	}
@@ -82,7 +84,9 @@ public final class VisusConfig {
 		new Key("compile.linkLog", Source.RATOPT, "oculus_shaders", "link_log", "false", Kind.BOOL),
 		new Key("compat.sodiumDistanceBands", Source.NONE, null, null, "true", Kind.BOOL),
 		new Key("cache.transformDisk", Source.NONE, null, null, "true", Kind.BOOL),
-		new Key("loading.preprocessor", Source.NONE, null, null, "visus", Kind.PREPROCESSOR)
+		new Key("loading.preprocessor", Source.NONE, null, null, "visus", Kind.PREPROCESSOR),
+		new Key("modShaders.mode", Source.NONE, null, null, "pack", Kind.WAY),
+		new Key("modShaders.perShader", Source.NONE, null, null, "", Kind.WAYS)
 	);
 
 	private static volatile VisusConfig instance = new VisusConfig(defaults(), "defaults");
@@ -129,6 +133,12 @@ public final class VisusConfig {
 	public final boolean transformDiskCache;
 	/** Preprocess shader files with {@link dev.visus.glsl.StreamingPreprocessor}; jcpp only for what it does not take. */
 	public final boolean streamingPreprocessor;
+	/** How shaders of other mods are drawn under a shader pack (V-15). */
+	public final ModShaderRules.Way modShaderMode;
+	/** Exceptions from {@link #modShaderMode}: {@code mod:shader} or {@code mod:*}. */
+	public final Map<String, ModShaderRules.Way> modShaderList;
+	/** Values in the file that were not understood, one line each, for the log. */
+	public final List<String> problems;
 	/** Where the values came from, for the log. */
 	public final String source;
 	/** Every key with its value in use, for the log. */
@@ -154,6 +164,10 @@ public final class VisusConfig {
 		this.sodiumDistanceBands = bool(p, "compat.sodiumDistanceBands");
 		this.transformDiskCache = bool(p, "cache.transformDisk");
 		this.streamingPreprocessor = p.getProperty("loading.preprocessor").equals("visus");
+		this.modShaderMode = ModShaderRules.Way.parse(p.getProperty("modShaders.mode"));
+		List<String> problems = new ArrayList<>();
+		this.modShaderList = ModShaderRules.parseList(p.getProperty("modShaders.perShader"), problems);
+		this.problems = List.copyOf(problems);
 		this.source = source;
 		this.values = KEYS.stream().map(k -> k.name() + "=" + p.getProperty(k.name())).collect(java.util.stream.Collectors.joining(", "));
 	}
@@ -257,6 +271,11 @@ public final class VisusConfig {
 			}
 			case CONTEXTS -> number(t, 1, 8);
 			case DISTANCE -> number(t, 0, 1024);
+			case WAY -> {
+				ModShaderRules.Way way = ModShaderRules.Way.parse(t);
+				yield way == null ? null : way.id();
+			}
+			case WAYS -> t; // read entry by entry, so that one mistake does not drop the others
 		};
 	}
 
@@ -299,6 +318,12 @@ public final class VisusConfig {
 			w.write("#   dropped first) so the first apply after a launch skips the transform. /visus cache clear empties it.\n");
 			w.write("# loading.preprocessor: visus | jcpp. What reads the #if and #define lines of a pack; jcpp is the older, slower\n");
 			w.write("#   one with the same result.\n");
+			w.write("# modShaders.mode: pack | own | off. What other mods' own shaders do while a shader pack is in use.\n");
+			w.write("#   pack: the shader pack draws them, with its light and fog; the mod's special effect is lost.\n");
+			w.write("#   own: the mod's shader draws, laid over the finished picture, without the pack's light and fog.\n");
+			w.write("#   off: they stay invisible, as in Oculus.\n");
+			w.write("# modShaders.perShader: exceptions, for example botania:starfield=own, some_mod:*=off. The log names each shader\n");
+			w.write("#   the first time it is drawn ([mod shaders]).\n");
 			for (Key k : KEYS) {
 				w.write(k.name() + "=" + p.getProperty(k.name()) + "\n");
 			}

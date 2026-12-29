@@ -20,4 +20,13 @@ class ModsTomlTest {
 		assertTrue(modId.find());
 		assertEquals("visus", modId.group(1));
 	}
+
+	/** Mods whose job Visus does itself may not run beside it: optional, and no version fits. */
+	@Test
+	void builtInModsAreBlocked() throws IOException {
+		String toml = Files.readString(Path.of("src/main/resources/META-INF/mods.toml")).replace("\r\n", "\n");
+		for (String id : new String[]{"irisflw", "oculusparticlefix", "geckoanimfix", "oculus_shader_bypass"}) {
+			assertTrue(toml.contains("[[dependencies.visus]]\nmodId = \"" + id + "\"\nmandatory = false\nversionRange = \"(,0)\"\n"), id);
+		}
+	}
 }

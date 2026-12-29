@@ -21,11 +21,4 @@ public class MixinBakedChunkModelBuilder implements ContextAwareVertexWriter {
 			((ContextAwareVertexWriter) builder).iris$setContextHolder(holder);
 		}
 	}
-
-	@Override
-	public void flipUpcomingQuadNormal() {
-		for (ChunkMeshBufferBuilder builder : this.vertexBuffers) {
-			((ContextAwareVertexWriter) builder).flipUpcomingQuadNormal();
-		}
-	}
 }

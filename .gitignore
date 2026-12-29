@@ -65,6 +65,8 @@ COMMIT-LOG.md
 # instructions stay on the maintainer's machine. Build inputs Gradle reads
 # (abi/, buildtools/) stay tracked, because CI runs `gradlew build`.
 /tools/
+# Code taken out of the build and kept for a later port.
+/LegacyCode/
 /golden/
 /visus_audit_bundles/
 /CLAUDE.md

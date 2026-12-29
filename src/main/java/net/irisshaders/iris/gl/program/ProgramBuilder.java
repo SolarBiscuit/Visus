@@ -67,7 +67,7 @@ public class ProgramBuilder extends ProgramUniforms.Builder implements SamplerHo
 		RenderSystem.assertOnRenderThread();
 
 		if (!IrisRenderSystem.supportsCompute()) {
-			throw new IllegalStateException("This PC does not support compute shaders, but it's attempting to be used???");
+			throw new dev.visus.shader.PackNeeds("compute shaders", "4.3", "The shader pack uses compute shaders, which need OpenGL 4.3; this driver does not offer them");
 		}
 
 		GlShader compute = buildShader(ShaderType.COMPUTE, name + ".csh", source);

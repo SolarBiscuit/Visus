@@ -20,11 +20,4 @@ public class MixinChunkVertexBufferBuilder implements ContextAwareVertexWriter {
 			((ContextAwareVertexWriter) encoder).iris$setContextHolder(holder);
 		}
 	}
-
-	@Override
-	public void flipUpcomingQuadNormal() {
-		if (encoder instanceof ContextAwareVertexWriter) {
-			((ContextAwareVertexWriter) encoder).flipUpcomingQuadNormal();
-		}
-	}
 }

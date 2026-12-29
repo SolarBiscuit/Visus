@@ -4,11 +4,10 @@ import com.google.common.collect.ImmutableSet;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.visus.shader.ModShader;
+import dev.visus.shader.ModShaders;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisRenderSystem;
-import net.irisshaders.iris.gl.blending.DepthColorStorage;
-import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
-import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.pipeline.programs.ExtendedShader;
 import net.irisshaders.iris.pipeline.programs.FallbackShader;
 import net.irisshaders.iris.pipeline.programs.ShaderInstanceInterface;
@@ -34,19 +33,23 @@ import java.io.Reader;
 import java.util.Objects;
 
 @Mixin(ShaderInstance.class)
-public abstract class MixinShaderInstance implements ShaderInstanceInterface {
+public abstract class MixinShaderInstance implements ShaderInstanceInterface, ModShader.Holder {
+    // Visus V-15: how this shader is drawn under a pack, if it is not the pack's own.
+    @Unique
+    private ModShader visus$modShader;
+
+    @Override
+    public ModShader visus$modShader() {
+        return visus$modShader;
+    }
+
+    @Override
+    public void visus$setModShader(ModShader shader) {
+        visus$modShader = shader;
+    }
+
     @Unique
     private static final ImmutableSet<String> ATTRIBUTE_LIST = ImmutableSet.of("Position", "Color", "Normal", "UV0", "UV1", "UV2");
-
-    private static boolean shouldOverrideShaders() {
-        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
-
-        if (pipeline instanceof ShaderRenderingPipeline) {
-            return ((ShaderRenderingPipeline) pipeline).shouldOverrideShaders();
-        } else {
-            return false;
-        }
-    }
 
     @Shadow
     public abstract int getId();
@@ -70,22 +73,32 @@ public abstract class MixinShaderInstance implements ShaderInstanceInterface {
         }
     }
 
-    @Inject(method = "apply", at = @At("TAIL"))
-    private void iris$lockDepthColorState(CallbackInfo ci) {
-        if (((Object) this) instanceof ExtendedShader || ((Object) this) instanceof FallbackShader || !shouldOverrideShaders()) {
+    // Visus V-15: shaders of mods. Until 0.15.7 all of them drew with colour and depth writes off.
+    @Inject(method = "apply", at = @At("HEAD"))
+    private void visus$prepareModShader(CallbackInfo ci) {
+        if (((Object) this) instanceof ExtendedShader || ((Object) this) instanceof FallbackShader) {
             return;
         }
 
-        DepthColorStorage.disableDepthColor();
+        ModShaders.beforeApply((ShaderInstance) (Object) this);
+    }
+
+    @Inject(method = "apply", at = @At("TAIL"))
+    private void iris$lockDepthColorState(CallbackInfo ci) {
+        if (((Object) this) instanceof ExtendedShader || ((Object) this) instanceof FallbackShader) {
+            return;
+        }
+
+        ModShaders.afterApply((ShaderInstance) (Object) this);
     }
 
     @Inject(method = "clear", at = @At("HEAD"))
     private void iris$unlockDepthColorState(CallbackInfo ci) {
-        if (((Object) this) instanceof ExtendedShader || ((Object) this) instanceof FallbackShader || !shouldOverrideShaders()) {
+        if (((Object) this) instanceof ExtendedShader || ((Object) this) instanceof FallbackShader) {
             return;
         }
 
-        DepthColorStorage.unlockDepthColor();
+        ModShaders.beforeClear();
     }
 
     @Redirect(method = "<init>(Lnet/minecraft/server/packs/resources/ResourceProvider;Lnet/minecraft/resources/ResourceLocation;Lcom/mojang/blaze3d/vertex/VertexFormat;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/GsonHelper;parse(Ljava/io/Reader;)Lcom/google/gson/JsonObject;"))

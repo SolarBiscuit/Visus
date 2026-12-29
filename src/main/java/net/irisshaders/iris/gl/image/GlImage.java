@@ -55,7 +55,7 @@ public class GlImage extends GlResource {
 	 */
 	private static TextureType requireClearTexture(String name, TextureType target) {
 		if (org.lwjgl.opengl.GL.getCapabilities().glClearTexImage == 0L) {
-			throw new IllegalStateException("Shader pack image '" + name + "' needs OpenGL 4.4 or ARB_clear_texture, which this driver does not offer");
+			throw new dev.visus.shader.PackNeeds("clearable images", "4.4", "Shader pack image '" + name + "' needs OpenGL 4.4 or ARB_clear_texture, which this driver does not offer");
 		}
 		return target;
 	}

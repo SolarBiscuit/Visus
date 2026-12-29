@@ -40,6 +40,7 @@ public final class GlStateLocks {
 
 	/** Releases leaked locks before a Forge render stage; logs each kind of lock the first time it leaks. */
 	public static void releaseLeakedBeforeStage(Object stage) {
+		dev.visus.shader.ModShaders.releaseLeaked();
 		int released = GUARD.releaseLeaked();
 		if (released == 0) {
 			return;

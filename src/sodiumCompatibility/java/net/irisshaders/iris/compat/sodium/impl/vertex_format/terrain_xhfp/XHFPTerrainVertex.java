@@ -21,7 +21,6 @@ public class XHFPTerrainVertex implements ChunkVertexEncoder, ContextAwareVertex
 	private int vertexCount;
 	private float uSum;
 	private float vSum;
-	private boolean flipUpcomingNormal;
 
 	// TODO: FIX
 
@@ -52,11 +51,6 @@ public class XHFPTerrainVertex implements ChunkVertexEncoder, ContextAwareVertex
 	@Override
 	public void iris$setContextHolder(BlockContextHolder holder) {
 		this.contextHolder = holder;
-	}
-
-	@Override
-	public void flipUpcomingQuadNormal() {
-		flipUpcomingNormal = true;
 	}
 
 	@Override
@@ -131,12 +125,7 @@ public class XHFPTerrainVertex implements ChunkVertexEncoder, ContextAwareVertex
 			// https://github.com/IrisShaders/ShaderDoc/blob/master/vertex-format-extensions.md#surface-normal-vector
 
 			quad.setup(ptr, STRIDE);
-			if (flipUpcomingNormal) {
-				NormalHelper.computeFaceNormalFlipped(normal, quad);
-				flipUpcomingNormal = false;
-			} else {
-				NormalHelper.computeFaceNormal(normal, quad);
-			}
+			NormalHelper.computeFaceNormal(normal, quad);
 			int packedNormal = NormI8.pack(normal);
 
 
