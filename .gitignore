@@ -99,3 +99,6 @@ __pycache__/
 
 # LWJGL natives unpacked by the tests
 /.lwjgl/
+
+# Mod page text, kept local
+/DESCRIPTION.md

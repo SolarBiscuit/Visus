@@ -1,15 +1,19 @@
 package net.irisshaders.iris.shaderpack.materialmap;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.shaderpack.IdMap;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -25,11 +29,28 @@ import java.util.Optional;
 
 public class BlockMaterialMapping {
 	public static Object2IntMap<BlockState> createBlockStateIdMap(Int2ObjectMap<List<BlockEntry>> blockPropertiesMap) {
+		return visus$createBlockStateIdMap(blockPropertiesMap, Int2ObjectMaps.emptyMap());
+	}
+
+	/** Visus 0.17.0: the pack's blocks and its block tags. */
+	public static Object2IntMap<BlockState> createBlockStateIdMap(IdMap idMap) {
+		return visus$createBlockStateIdMap(idMap.getBlockProperties(), idMap.visus$getBlockTags());
+	}
+
+	private static Object2IntMap<BlockState> visus$createBlockStateIdMap(Int2ObjectMap<List<BlockEntry>> blockPropertiesMap,
+																		 Int2ObjectMap<List<BlockEntry>> tagMap) {
 		Object2IntMap<BlockState> blockStateIds = new Object2IntOpenHashMap<>();
 
 		blockPropertiesMap.forEach((intId, entries) -> {
 			for (BlockEntry entry : entries) {
 				addBlockStates(entry, blockStateIds, intId);
+			}
+		});
+
+		// Visus 0.17.0: tags last, because a block named on its own always beats a tag (IRIS_TAG_SUPPORT 2).
+		tagMap.forEach((intId, entries) -> {
+			for (BlockEntry entry : entries) {
+				addTaggedStates(entry, blockStateIds, intId);
 			}
 		});
 
@@ -82,9 +103,29 @@ public class BlockMaterialMapping {
 			return;
 		}
 
-		Block block = delegateOpt.get().get();
+		addBlockStates(delegateOpt.get().get(), resourceLocation, entry.propertyPredicates(), idMap, intId, true);
+	}
 
-		Map<String, String> propertyPredicates = entry.propertyPredicates();
+	/**
+	 * Visus 0.17.0: every block of a tag. A tag that does not exist, or whose blocks are not known yet (no world joined), adds
+	 * nothing; {@link dev.visus.shader.BlockTagIds} builds the map again when the server's tags arrive.
+	 */
+	private static void addTaggedStates(BlockEntry entry, Object2IntMap<BlockState> idMap, int intId) {
+		ResourceLocation tag = ResourceLocation.tryBuild(entry.id().getNamespace(), entry.id().getName());
+		if (tag == null) {
+			Iris.logger.warn("Ignoring a block tag with an impossible name for block." + intId + ": " + entry.id());
+			return;
+		}
+		BuiltInRegistries.BLOCK.getTag(TagKey.create(Registries.BLOCK, tag)).ifPresent(blocks -> {
+			for (Holder<Block> block : blocks) {
+				// Not every block of a tag has the property an entry filters on, so that is no mistake worth a message.
+				addBlockStates(block.value(), tag, entry.propertyPredicates(), idMap, intId, false);
+			}
+		});
+	}
+
+	private static void addBlockStates(Block block, ResourceLocation resourceLocation, Map<String, String> propertyPredicates,
+									   Object2IntMap<BlockState> idMap, int intId, boolean warn) {
 
 		if (propertyPredicates.isEmpty()) {
 			// Just add all the states if there aren't any predicates
@@ -108,8 +149,10 @@ public class BlockMaterialMapping {
 			Property<?> property = stateManager.getProperty(key);
 
 			if (property == null) {
-				Iris.logger.warn("Error while parsing the block ID map entry for \"" + "block." + intId + "\":");
-				Iris.logger.warn("- The block " + resourceLocation + " has no property with the name " + key + ", ignoring!");
+				if (warn) {
+					Iris.logger.warn("Error while parsing the block ID map entry for \"" + "block." + intId + "\":");
+					Iris.logger.warn("- The block " + resourceLocation + " has no property with the name " + key + ", ignoring!");
+				}
 
 				return;
 			}

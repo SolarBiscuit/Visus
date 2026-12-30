@@ -1,6 +1,7 @@
 package net.irisshaders.iris.pipeline;
 
 import com.google.common.collect.ImmutableList;
+import dev.visus.debug.Passes;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -109,8 +110,10 @@ public class CompositeRenderer {
 			ImmutableSet<Integer> flippedAtLeastOnceSnapshot = flippedAtLeastOnce.build();
 
 			if (source == null || !source.isValid()) {
-				if (computes[i] != null) {
+				String computeName = ComputeSource.visus$name(computes[i]);
+				if (computeName != null) {
 					ComputeOnlyPass pass = new ComputeOnlyPass();
+					pass.name = computeName;
 					pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier, holder);
 					passes.add(pass);
 				}
@@ -118,6 +121,7 @@ public class CompositeRenderer {
 			}
 
 			Pass pass = new Pass();
+			pass.name = source.getName();
 			ProgramDirectives directives = source.getDirectives();
 
 			pass.program = createProgram(source, flipped, flippedAtLeastOnceSnapshot, shadowTargetsSupplier);
@@ -240,6 +244,7 @@ public class CompositeRenderer {
 
 		for (int p = 0, passCount = passes.size(); p < passCount; p++) {
 			Pass renderPass = passes.get(p);
+			if (Passes.active) Passes.begin(renderPass.name);
 			boolean ranCompute = false;
 			for (ComputeProgram computeProgram : renderPass.computes) {
 				if (computeProgram != null) {
@@ -257,6 +262,7 @@ public class CompositeRenderer {
 			Program.unbind();
 
 			if (renderPass instanceof ComputeOnlyPass) {
+				if (Passes.active) Passes.end();
 				continue;
 			}
 
@@ -288,6 +294,7 @@ public class CompositeRenderer {
 			FullScreenQuadRenderer.INSTANCE.renderQuad();
 
 			BlendModeOverride.restore();
+			if (Passes.active) Passes.end();
 		}
 
 		FullScreenQuadRenderer.INSTANCE.end();
@@ -442,6 +449,8 @@ public class CompositeRenderer {
 	}
 
 	private static class Pass {
+		/** Visus 0.17.0: for tools and timings. */
+		String name;
 		int[] drawBuffers;
 		int viewWidth;
 		int viewHeight;

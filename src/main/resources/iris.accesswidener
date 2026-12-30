@@ -5,6 +5,8 @@ accessible  class   com/mojang/blaze3d/platform/GlStateManager$BooleanState
 accessible  class   com/mojang/blaze3d/platform/GlStateManager$TextureState
 accessible  class   com/mojang/blaze3d/platform/GlStateManager$ColorMask
 accessible  class   com/mojang/blaze3d/platform/GlStateManager$DepthState
+accessible  class   com/mojang/blaze3d/platform/GlStateManager$CullState
+accessible  class   com/mojang/blaze3d/platform/GlStateManager$ScissorState
 accessible  class   net/minecraft/client/renderer/RenderStateShard$TransparencyStateShard
 accessible  class   net/minecraft/client/renderer/RenderType$CompositeRenderType
 accessible  class   net/minecraft/client/renderer/RenderType$CompositeState

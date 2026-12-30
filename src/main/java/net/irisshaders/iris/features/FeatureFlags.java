@@ -18,6 +18,8 @@ public enum FeatureFlags {
 	ENTITY_TRANSLUCENT(() -> true, () -> true),
 	REVERSED_CULLING(() -> true, () -> true),
 	BLOCK_EMISSION_ATTRIBUTE(() -> true, () -> true),
+	/** Visus 0.17.0, from Iris: {@code weather=<rain and snow> <splashes>} in shaders.properties. */
+	CAN_DISABLE_WEATHER(() -> true, () -> true),
 	SSBO(() -> true, IrisRenderSystem::supportsSSBO),
 	UNKNOWN(() -> false, () -> false);
 
@@ -50,9 +52,15 @@ public enum FeatureFlags {
 		}
 	}
 
+	/** Visus 0.17.0, as in Iris: older packs write the name with one L. Its define always had both spellings. */
+	private static String visus$canonical(String name) {
+		String upper = name.toUpperCase(Locale.US);
+		return "TESSELATION_SHADERS".equals(upper) ? "TESSELLATION_SHADERS" : upper;
+	}
+
 	public static boolean isInvalid(String name) {
 		try {
-			return !FeatureFlags.valueOf(name.toUpperCase(Locale.US)).isUsable();
+			return !FeatureFlags.valueOf(visus$canonical(name)).isUsable();
 		} catch (IllegalArgumentException e) {
 			return true;
 		}
@@ -60,7 +68,7 @@ public enum FeatureFlags {
 
 	public static FeatureFlags getValue(String value) {
 		try {
-			return FeatureFlags.valueOf(value.toUpperCase(Locale.US));
+			return FeatureFlags.valueOf(visus$canonical(value));
 		} catch (IllegalArgumentException e) {
 			return FeatureFlags.UNKNOWN;
 		}

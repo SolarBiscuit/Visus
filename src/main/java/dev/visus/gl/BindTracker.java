@@ -18,6 +18,8 @@ public final class BindTracker {
 	private static int drawFramebuffer;
 	private static int readFramebuffer;
 	private static int program;
+	private static final int[] scissorBox = new int[4];
+	private static boolean scissorBoxKnown;
 
 	private BindTracker() {
 	}
@@ -70,8 +72,24 @@ public final class BindTracker {
 		return program;
 	}
 
+	/** Visus 0.17.0 (PM-21): {@code GlStateManager._scissorBox}. */
+	public static void onScissorBox(int x, int y, int width, int height) {
+		scissorBox[0] = x;
+		scissorBox[1] = y;
+		scissorBox[2] = width;
+		scissorBox[3] = height;
+		scissorBoxKnown = true;
+	}
+
+	/** Copies the scissor box last set through {@code GlStateManager}; false if none was set yet. Raw GL calls are not seen. */
+	public static boolean lastScissorBox(int[] into) {
+		System.arraycopy(scissorBox, 0, into, 0, 4);
+		return scissorBoxKnown;
+	}
+
 	/** For tests. */
 	public static void reset() {
+		scissorBoxKnown = false;
 		drawFramebuffer = 0;
 		readFramebuffer = 0;
 		program = 0;

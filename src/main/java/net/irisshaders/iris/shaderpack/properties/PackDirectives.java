@@ -36,6 +36,8 @@ public class PackDirectives {
 	private boolean sun;
 	private boolean moon;
 	private boolean rainDepth;
+	private boolean visus$weather = true;
+	private boolean visus$weatherParticles = true;
 	private boolean separateAo;
 	private boolean voxelizeLightBlocks;
 	private boolean separateEntityDraws;
@@ -74,6 +76,8 @@ public class PackDirectives {
 		sun = properties.getSun().orElse(true);
 		moon = properties.getMoon().orElse(true);
 		rainDepth = properties.getRainDepth().orElse(false);
+		visus$weather = properties.visus$getWeather();
+		visus$weatherParticles = properties.visus$getWeatherParticles();
 		separateAo = properties.getSeparateAo().orElse(false);
 		voxelizeLightBlocks = properties.getVoxelizeLightBlocks().orElse(false);
 		separateEntityDraws = properties.getSeparateEntityDraws().orElse(false);
@@ -95,6 +99,8 @@ public class PackDirectives {
 		this(supportedRenderTargets, new PackShadowDirectives(directives.getShadowDirectives()));
 		cloudSetting = directives.cloudSetting;
 		separateAo = directives.separateAo;
+		visus$weather = directives.visus$weather;
+		visus$weatherParticles = directives.visus$weatherParticles;
 		voxelizeLightBlocks = directives.voxelizeLightBlocks;
 		separateEntityDraws = directives.separateEntityDraws;
 		frustumCulling = directives.frustumCulling;
@@ -166,6 +172,14 @@ public class PackDirectives {
 
 	public Optional<ParticleRenderingSettings> getParticleRenderingSettings() {
 		return particleRenderingSettings;
+	}
+
+	public boolean visus$weather() {
+		return visus$weather;
+	}
+
+	public boolean visus$weatherParticles() {
+		return visus$weatherParticles;
 	}
 
 	public boolean rainDepth() {

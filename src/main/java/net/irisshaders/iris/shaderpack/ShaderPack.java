@@ -396,6 +396,20 @@ public class ShaderPack {
 	}
 
 	@Nullable
+	/**
+	 * Visus 0.17.0, for error messages: where each line of a preprocessed program file was written, or null if no file of the
+	 * pack gives this text. Preprocesses files again until one matches, so only for a pack that failed.
+	 */
+	public dev.visus.debug.PackSource visus$sourceOf(String preprocessed) {
+		for (AbsolutePackPath path : visus$sources) {
+			ImmutableList<String> lines = visus$includes.getIncludedFile(path);
+			if (lines == null || !visus$preprocessor.process(lines).equals(preprocessed)) continue;
+			return new dev.visus.debug.PackSource(path.getPathString(), lines, visus$includes.visus$origins(path),
+				visus$preprocessor.origins(lines, preprocessed));
+		}
+		return null;
+	}
+
 	private static ProgramSet loadOverrides(boolean has, AbsolutePackPath path, Function<AbsolutePackPath, String> sourceProvider,
 											ShaderProperties shaderProperties, ShaderPack pack) {
 		if (has) {

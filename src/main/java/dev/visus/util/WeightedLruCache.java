@@ -71,6 +71,15 @@ public final class WeightedLruCache<K, V> {
 		return weight;
 	}
 
+	/** Goes through the entries without using them: the first answer that is not null, or null. */
+	public synchronized <R> R search(java.util.function.BiFunction<? super K, ? super V, R> question) {
+		for (Map.Entry<K, Entry<V>> entry : map.entrySet()) {
+			R answer = question.apply(entry.getKey(), entry.getValue().value);
+			if (answer != null) return answer;
+		}
+		return null;
+	}
+
 	private void evict() {
 		Iterator<Map.Entry<K, Entry<V>>> eldest = map.entrySet().iterator();
 

@@ -4,12 +4,14 @@ import com.google.common.collect.ImmutableList;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.GlUtil;
 import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.gl.IrisLimits;
 import net.irisshaders.iris.helpers.StringPair;
 import net.irisshaders.iris.pathways.HandRenderer;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.texture.format.TextureFormat;
 import net.irisshaders.iris.texture.format.TextureFormatLoader;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
@@ -26,6 +28,19 @@ import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 
 public class StandardMacros {
+
+	/** The level the last defines were made with, -1 before that. */
+	private static int visus$mipmapLevel = -1;
+
+	private static int visus$currentMipmapLevel() {
+		Minecraft minecraft = Minecraft.getInstance();
+		return minecraft == null || minecraft.options == null ? 4 : minecraft.options.mipmapLevels().get();
+	}
+
+	/** Visus 0.17.0: true when the player changed the mipmap level after the pack got it as MC_MIPMAP_LEVEL. */
+	public static boolean visus$mipmapLevelChanged() {
+		return visus$mipmapLevel != -1 && visus$mipmapLevel != visus$currentMipmapLevel();
+	}
 
 	private static void define(List<StringPair> defines, String key) {
 		defines.add(new StringPair(key, ""));
@@ -45,6 +60,13 @@ public class StandardMacros {
 		define(standardDefines, getVendor());
 		define(standardDefines, getRenderer());
 		define(standardDefines, "IS_IRIS");
+		// Visus 0.17.0. IS_OCULUS as in Oculus (#806); the others from Iris. IRIS_VERSION is left out on purpose: it came with
+		// Iris 1.8, and packs switch on what only 1.8 has. Undefined reads as 0, "older than 1.8", which is right.
+		define(standardDefines, "IS_OCULUS");
+		define(standardDefines, "IRIS_TAG_SUPPORT", "2");
+		define(standardDefines, "MAX_COLOR_BUFFERS", Integer.toString(IrisLimits.MAX_COLOR_BUFFERS));
+		visus$mipmapLevel = visus$currentMipmapLevel();
+		define(standardDefines, "MC_MIPMAP_LEVEL", Integer.toString(visus$mipmapLevel));
 
 
 		// Visus (V-13): Distant Horizons' defines (dev.visus.api.impl.DhLodAdapter, the same names, values and order as

@@ -71,6 +71,37 @@ public final class ShaderPreprocessor {
 		return JcppProcessor.jcpp(source, defines);
 	}
 
+	/**
+	 * Visus 0.17.0, for error messages: which of {@code lines} each line of {@code result} came from (-1: unknown). Exact for
+	 * the own preprocessor; a file that needed jcpp is compared line by line, which misses lines that macros changed.
+	 */
+	public int[] origins(List<String> lines, String result) {
+		if (streaming != null) {
+			try {
+				int[] exact = streaming.origins(lines);
+				if (exact.length >= result.lines().count()) return exact;
+			} catch (StreamingPreprocessor.Unsupported e) {
+				// below
+			}
+		}
+		List<String> out = result.lines().toList();
+		int[] origins = new int[out.size()];
+		int next = 0;
+		for (int i = 0; i < origins.length; i++) {
+			String text = out.get(i).strip();
+			origins[i] = -1;
+			if (text.isEmpty()) continue;
+			for (int k = next; k < lines.size(); k++) {
+				if (lines.get(k).strip().equals(text)) {
+					origins[i] = k;
+					next = k + 1;
+					break;
+				}
+			}
+		}
+		return origins;
+	}
+
 	/** Preprocesses a .properties file, already prepared by Iris's code. @param jcpp the same with jcpp */
 	public static String properties(String source, Iterable<StringPair> defines, Supplier<String> jcpp) {
 		if (!VisusConfig.get().streamingPreprocessor) return jcpp.get();

@@ -22,6 +22,12 @@ public class MixinGlStateManager_FramebufferBinding {
 		BindTracker.onBindFramebuffer(target, framebuffer);
 	}
 
+	/** Visus 0.17.0 (PM-21): GlStateManager keeps no copy of the scissor box. */
+	@Inject(method = "_scissorBox", at = @At("HEAD"), remap = false)
+	private static void visus$trackScissorBox(int x, int y, int width, int height, CallbackInfo ci) {
+		BindTracker.onScissorBox(x, y, width, height);
+	}
+
 	@Inject(method = "_glUseProgram", at = @At("HEAD"), remap = false)
 	private static void iris$trackProgramBind(int program, CallbackInfo ci) {
 		BindTracker.onUseProgram(program);

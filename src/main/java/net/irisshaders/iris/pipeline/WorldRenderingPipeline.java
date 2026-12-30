@@ -75,6 +75,16 @@ public interface WorldRenderingPipeline {
 
 	boolean shouldWriteRainAndSnowToDepthBuffer();
 
+	/** Visus 0.17.0: false when the pack draws rain and snow itself ({@code weather=false} in shaders.properties). */
+	default boolean visus$shouldRenderWeather() {
+		return true;
+	}
+
+	/** Visus 0.17.0: false when the pack wants no rain splashes (the second word of {@code weather}). */
+	default boolean visus$shouldRenderWeatherParticles() {
+		return true;
+	}
+
 	ParticleRenderingSettings getParticleRenderingSettings();
 
 	boolean allowConcurrentCompute();

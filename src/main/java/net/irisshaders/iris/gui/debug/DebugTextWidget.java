@@ -55,6 +55,11 @@ public class DebugTextWidget
 		lv.addHeader(font, Component.literal("Shader compile error in " + sce.getFilename() + ": "));
 		lv.addSpacer(this.font.lineHeight);
 
+		// Visus 0.17.0: the pack's own files and lines first, then the driver's words about the rewritten program.
+		for (dev.visus.debug.PackErrors.Place place : dev.visus.debug.PackErrors.places(sce)) {
+			lv.addLine(font, Component.literal(place.toString()).withStyle(net.minecraft.ChatFormatting.YELLOW));
+			lv.addSpacer(this.font.lineHeight);
+		}
 		lv.addLine(font, Component.literal(sce.getError()));
 		return lv.build();
 	}

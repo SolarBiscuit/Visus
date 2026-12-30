@@ -56,7 +56,9 @@ public final class FrameProbe {
 		/** PM-25 to PM-27: Distant Horizons state is set once per pass, not per LOD section, box group and frame. */
 		DH_PASS,
 		/** V-15: shaders of mods are drawn under a shader pack; off is Oculus' way, without a look at the draw. */
-		MOD_SHADERS;
+		MOD_SHADERS,
+		/** 0.17.0: {@code /visus timings}, so what it costs while it runs. */
+		PASS_TIMING;
 
 		/** Always true outside a block that turns the feature off. */
 		public boolean on = true;
@@ -70,6 +72,12 @@ public final class FrameProbe {
 		String id() {
 			return name().toLowerCase(Locale.ROOT);
 		}
+	}
+
+	/** The probe turns this feature on and off in turns. */
+	public static boolean switches(Feature feature) {
+		if (SWITCH) for (Feature f : SWITCHED) if (f == feature) return true;
+		return false;
 	}
 
 	/** What {@link FrameProbeHooks#begin} times on the GPU. In the order of the columns. */

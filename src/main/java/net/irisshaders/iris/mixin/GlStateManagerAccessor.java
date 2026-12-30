@@ -21,6 +21,16 @@ public interface GlStateManagerAccessor {
 		throw new UnsupportedOperationException("Not accessed");
 	}
 
+	@Accessor("CULL")
+	static GlStateManager.CullState getCULL() {
+		throw new UnsupportedOperationException("Not accessed");
+	}
+
+	@Accessor("SCISSOR")
+	static GlStateManager.ScissorState getSCISSOR() {
+		throw new UnsupportedOperationException("Not accessed");
+	}
+
 	@Accessor("activeTexture")
 	static int getActiveTexture() {
 		throw new UnsupportedOperationException("Not accessed");

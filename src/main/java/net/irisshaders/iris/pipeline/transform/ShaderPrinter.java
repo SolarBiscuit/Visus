@@ -23,6 +23,18 @@ public class ShaderPrinter {
 	private static boolean outputLocationCleared = false;
 	private static int programCounter = 0;
 
+	/** Visus 0.17.0 ({@code /visus dump}): a second folder for every program, also without debug options. */
+	private static Path visus$folder;
+	private static int visus$files;
+
+	/** Null ends it. @return the files written since the last call */
+	public static int visus$alsoTo(Path folder) {
+		visus$folder = folder;
+		int files = visus$files;
+		visus$files = 0;
+		return files;
+	}
+
 	public static void resetPrintState() {
 		outputLocationCleared = false;
 		programCounter = 0;
@@ -58,7 +70,9 @@ public class ShaderPrinter {
 	public static class ProgramPrintBuilder {
 		// copy the debug flag if for some reason the debug flag changes during the
 		// lifetime of this builder object
-		private final boolean isActive = Iris.getIrisConfig().areDebugOptionsEnabled();
+		private final boolean debug = Iris.getIrisConfig().areDebugOptionsEnabled();
+		private final Path folder = visus$folder;
+		private final boolean isActive = debug || folder != null;
 
 		// the prefix is created at instantiation time so that all sources attached to
 		// this builder use the same counter prefix
@@ -118,7 +132,15 @@ public class ShaderPrinter {
 				return;
 			}
 			done = true;
-			if (isActive) {
+			for (int i = 0; folder != null && i < sources.size(); i += 2) {
+				try {
+					Files.writeString(folder.resolve(sources.get(i)), sources.get(i + 1));
+					visus$files++;
+				} catch (IOException e) {
+					Iris.logger.warn("Failed to write shader source {}", sources.get(i), e);
+				}
+			}
+			if (debug) {
 				if (!outputLocationCleared) {
 					try {
 						if (Files.exists(debugOutDir)) {

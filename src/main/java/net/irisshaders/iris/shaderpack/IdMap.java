@@ -1,5 +1,6 @@
 package net.irisshaders.iris.shaderpack;
 
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -65,6 +66,12 @@ public class IdMap {
 	private Int2ObjectMap<List<BlockEntry>> blockPropertiesMap;
 
 	/**
+	 * Visus 0.17.0, from Iris: the {@code %tag} entries of block.properties, in the order of the file. The entry's id is the
+	 * tag's, without the percent sign.
+	 */
+	private Int2ObjectMap<List<BlockEntry>> visus$blockTagMap = Int2ObjectMaps.emptyMap();
+
+	/**
 	 * A set of render type overrides for specific blocks. Allows shader packs to move blocks to different render types.
 	 */
 	private Map<NamespacedId, BlockRenderType> blockRenderTypeMap;
@@ -77,7 +84,9 @@ public class IdMap {
 			.map(IdMap::parseEntityIdMap).orElse(Object2IntMaps.emptyMap());
 
 		loadProperties(shaderPath, "block.properties", shaderPackOptions, environmentDefines).ifPresent(blockProperties -> {
-			blockPropertiesMap = parseBlockMap(blockProperties, "block.", "block.properties");
+			Int2ObjectMap<List<BlockEntry>> tags = new Int2ObjectLinkedOpenHashMap<>();
+			blockPropertiesMap = parseBlockMap(blockProperties, "block.", "block.properties", tags);
+			visus$blockTagMap = Int2ObjectMaps.unmodifiable(tags);
 			blockRenderTypeMap = parseRenderTypeMap(blockProperties, "layer.", "block.properties");
 		});
 
@@ -199,7 +208,8 @@ public class IdMap {
 		return Object2IntMaps.unmodifiable(idMap);
 	}
 
-	private static Int2ObjectMap<List<BlockEntry>> parseBlockMap(Properties properties, String keyPrefix, String fileName) {
+	private static Int2ObjectMap<List<BlockEntry>> parseBlockMap(Properties properties, String keyPrefix, String fileName,
+																 Int2ObjectMap<List<BlockEntry>> tagsById) {
 		Int2ObjectMap<List<BlockEntry>> entriesById = new Int2ObjectOpenHashMap<>();
 
 		properties.forEach((keyObject, valueObject) -> {
@@ -222,6 +232,7 @@ public class IdMap {
 			}
 
 			List<BlockEntry> entries = new ArrayList<>();
+			List<BlockEntry> tags = new ArrayList<>();
 
 			// Split on whitespace groups, not just single spaces
 			for (String part : value.split("\\s+")) {
@@ -230,13 +241,20 @@ public class IdMap {
 				}
 
 				try {
-					entries.add(BlockEntry.parse(part));
+					if (part.charAt(0) == '%') {
+						tags.add(BlockEntry.parse(part.substring(1)));
+					} else {
+						entries.add(BlockEntry.parse(part));
+					}
 				} catch (Exception e) {
 					Iris.logger.warn("Unexpected error while parsing an entry from " + fileName + " for the key " + key + ":", e);
 				}
 			}
 
 			entriesById.put(intId, Collections.unmodifiableList(entries));
+			if (!tags.isEmpty()) {
+				tagsById.put(intId, Collections.unmodifiableList(tags));
+			}
 		});
 
 		return Int2ObjectMaps.unmodifiable(entriesById);
@@ -306,6 +324,11 @@ public class IdMap {
 		return blockPropertiesMap;
 	}
 
+	/** Visus 0.17.0: the block tags of the pack; empty for most packs. */
+	public Int2ObjectMap<List<BlockEntry>> visus$getBlockTags() {
+		return visus$blockTagMap;
+	}
+
 	public Object2IntFunction<NamespacedId> getItemIdMap() {
 		return itemIdMap;
 	}
@@ -333,11 +356,12 @@ public class IdMap {
 		return Objects.equals(itemIdMap, idMap.itemIdMap)
 			&& Objects.equals(entityIdMap, idMap.entityIdMap)
 			&& Objects.equals(blockPropertiesMap, idMap.blockPropertiesMap)
+			&& Objects.equals(visus$blockTagMap, idMap.visus$blockTagMap)
 			&& Objects.equals(blockRenderTypeMap, idMap.blockRenderTypeMap);
 	}
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(itemIdMap, entityIdMap, blockPropertiesMap, blockRenderTypeMap);
+		return Objects.hash(itemIdMap, entityIdMap, blockPropertiesMap, visus$blockTagMap, blockRenderTypeMap);
 	}
 }

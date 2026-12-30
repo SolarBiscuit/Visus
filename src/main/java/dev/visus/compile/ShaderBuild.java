@@ -581,7 +581,8 @@ public final class ShaderBuild {
             return true;
         }
         threadsCapped = true;
-        int count = Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors() / 4));
+        // -Dvisus.compile.driverThreads=N: for measurements only.
+        int count = Integer.getInteger("visus.compile.driverThreads", Math.min(4, Math.max(1, Runtime.getRuntime().availableProcessors() / 4)));
         GLCapabilities caps = GL.getCapabilities();
         // LWJGL calls these without checking the function pointer, so only call one the driver exposes.
         boolean khr = caps.GL_KHR_parallel_shader_compile && caps.glMaxShaderCompilerThreadsKHR != 0L;

@@ -143,6 +143,11 @@ public class RenderTargets {
 		return noTranslucents;
 	}
 
+	/** Visus 0.17.0: whether the pack reads depthtex2. */
+	public boolean visus$hasDepthTextureNoHand() {
+		return noHand != null;
+	}
+
 	/** Creates the texture on the first call; from then on {@link #copyPreHandDepth} fills it every frame. */
 	public DepthTexture getDepthTextureNoHand() {
 		if (destroyed) {

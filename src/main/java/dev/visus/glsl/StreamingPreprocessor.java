@@ -92,6 +92,40 @@ public final class StreamingPreprocessor {
 		return run.top.length() == 0 ? run.out.toString() : run.out.insert(0, run.top).toString();
 	}
 
+	/**
+	 * Visus 0.17.0, for error messages: for each line of what {@link #shader(List)} gives, the index of the line it came from,
+	 * or -1. A line made of several (a macro call over some lines) counts as the first.
+	 */
+	public int[] origins(List<String> lines) {
+		Run run = new Run(lines, true, new MacroTable(defines), definitions, new StringBuilder());
+		run.shader = true;
+		run.marks = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		run.all();
+		run.out.append('\n');
+
+		it.unimi.dsi.fastutil.ints.IntArrayList origins = new it.unimi.dsi.fastutil.ints.IntArrayList();
+		// The moved lines are the only #version and #extension lines there are, in their order.
+		int from = 0;
+		for (int i = 0; i < run.top.length(); i++) {
+			if (run.top.charAt(i) != '\n') continue;
+			while (from < lines.size() && !isMoved(lines.get(from))) from++;
+			origins.add(from < lines.size() ? from++ : -1);
+		}
+		int mark = 0;
+		for (int start = 0; start < run.out.length(); start = run.out.indexOf("\n", start) + 1) {
+			while (mark + 2 < run.marks.size() && run.marks.getInt(mark + 2) <= start) mark += 2;
+			origins.add(run.marks.isEmpty() ? -1 : run.marks.getInt(mark + 1));
+		}
+		return origins.toIntArray();
+	}
+
+	private static boolean isMoved(String line) {
+		String text = line.strip();
+		if (!text.startsWith("#")) return false;
+		text = text.substring(1).strip();
+		return text.startsWith("version") || text.startsWith("extension");
+	}
+
 	/** Any other text, for example a .properties file: no directive is moved. */
 	public String text(String source) {
 		List<String> lines = new ArrayList<>();
@@ -182,6 +216,8 @@ public final class StreamingPreprocessor {
 		/** The #version and #extension lines. */
 		final StringBuilder top = new StringBuilder();
 		boolean shader;
+		/** Pairs: a place in {@link #out}, and the line of the file that was reached there. Null unless they are asked for. */
+		it.unimi.dsi.fastutil.ints.IntArrayList marks;
 
 		private final List<String> lines;
 		private final boolean lastLineEnds;
@@ -244,6 +280,7 @@ public final class StreamingPreprocessor {
 				end = true;
 				return;
 			}
+			mark(nextLine);
 			while (true) {
 				String text = clean(lines.get(nextLine++));
 				boolean ends = nextLine < lines.size() || lastLineEnds;
@@ -260,6 +297,13 @@ public final class StreamingPreprocessor {
 					if (ends) breaks++;
 				}
 				return;
+			}
+		}
+
+		private void mark(int number) {
+			if (marks != null && !(marks.size() > 0 && marks.getInt(marks.size() - 2) == out.length())) {
+				marks.add(out.length());
+				marks.add(number);
 			}
 		}
 
@@ -291,6 +335,7 @@ public final class StreamingPreprocessor {
 
 		/** The line break and the empty lines after it count as one, and are lost. */
 		private void loseLineBreaks() {
+			if (marks != null && marks.size() > 0 && marks.getInt(marks.size() - 2) == out.length()) marks.size(marks.size() - 2);
 			if (breaks == 0) throw new Unsupported("a directive without a line break");
 			do {
 				load();
@@ -401,6 +446,7 @@ public final class StreamingPreprocessor {
 					if (c == '#' || c <= ' ' || c >= 127 || text.charAt(n - 1) == '\\' || !plain(text)) break;
 				}
 				if (nextLine == lines.size() && !lastLineEnds) break;
+				mark(nextLine - 1);
 				out.append(text, 0, blanks).append('\n');
 				if (nextLine == lines.size()) {
 					load();

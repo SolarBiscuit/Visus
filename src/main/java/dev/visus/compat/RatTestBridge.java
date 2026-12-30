@@ -1,10 +1,12 @@
 package dev.visus.compat;
 
 import com.google.gson.JsonObject;
+import dev.visus.api.impl.VisusApiImpl;
 import dev.visus.compile.TransformCaches;
 import dev.visus.render.FrameProbe;
 import dev.visus.render.ShadowOverlayParts;
 import dev.visus.render.ShadowRegionWalk;
+import dev.visus.shader.BlockTagIds;
 import dev.visus.shader.ModShaders;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
@@ -34,6 +36,9 @@ public final class RatTestBridge {
 		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "mod_shaders",
 			"help", "mode: off, pack or own; list: mod:shader=way,...; reset: draw counters to 0; returns the shaders of mods drawn so far",
 			"handler", (Function<JsonObject, JsonObject>) RatTestBridge::modShaders));
+		InterModComms.sendTo("rattest", "register_op", () -> Map.of("name", "debug",
+			"help", "timings: GPU time per pass on or off; view: a buffer's name or off, with channels; dump: write the pack's shaders",
+			"handler", (Function<JsonObject, JsonObject>) dev.visus.debug.DebugCommands::op));
 	}
 
 	private static JsonObject feature(JsonObject args) {
@@ -43,6 +48,7 @@ public final class RatTestBridge {
 			f.asked = true;
 		}
 		if (args.has("verify")) ShadowRegionWalk.verify = args.get("verify").getAsBoolean();
+		if (args.has("verify_scopes")) VisusApiImpl.verifyScopes(args.get("verify_scopes").getAsBoolean());
 		JsonObject out = new JsonObject();
 		for (FrameProbe.Feature f : FrameProbe.Feature.values()) out.addProperty(f.name().toLowerCase(Locale.ROOT), f.on);
 		out.addProperty("verified_passes", ShadowRegionWalk.verifiedPasses);
@@ -74,6 +80,8 @@ public final class RatTestBridge {
 		last.addProperty("in_memory", load.inMemory());
 		out.add("last_load", last);
 		out.addProperty("disk_cache", TransformCaches.disk() != null);
+		out.addProperty("tag_refreshes", BlockTagIds.refreshed);
+		VisusApiImpl.scopeStats(out);
 		return out;
 	}
 }

@@ -1,0 +1,135 @@
+# Descriptions for .github/packdev/uniforms.md. Type and update frequency come from the code (PackDocs.java).
+# "== Title" starts a table; then one line per uniform: name | description
+
+== Camera and screen
+near | Near plane distance, always 0.05.
+far | Render distance in blocks.
+cameraPosition | Position of the camera. Moved closer to 0 far from the world's origin, so do not use it for absolute positions; use `cameraPositionInt` and `cameraPositionFract`.
+previousCameraPosition | `cameraPosition` of the last frame.
+cameraPositionInt | Whole part of the real camera position.
+cameraPositionFract | Fraction of the real camera position, 0 to 1.
+previousCameraPositionInt | `cameraPositionInt` of the last frame.
+previousCameraPositionFract | `cameraPositionFract` of the last frame.
+eyeAltitude | Height of the camera.
+eyePosition | Position of the player's eyes, also in third person.
+relativeEyePosition | Camera position minus eye position.
+playerLookVector | Direction the player looks, in world space.
+playerBodyVector | Direction the player's body faces.
+firstPersonCamera | The camera is in first person.
+viewWidth | Width of the picture in pixels.
+viewHeight | Height of the picture in pixels.
+aspectRatio | `viewWidth / viewHeight`.
+screenBrightness | The brightness setting, 0 to 1.
+hideGUI | The interface is hidden (F1).
+isRightHanded | The main hand is the right one.
+currentColorSpace | Output colour space from the video settings: 0 sRGB, 1 DCI-P3, 2 Display P3, 3 Rec. 2020, 4 Adobe RGB.
+
+== Matrices
+gbufferModelView | World (relative to the camera) to view space.
+gbufferModelViewInverse | Its inverse.
+gbufferPreviousModelView | `gbufferModelView` of the last frame.
+gbufferProjection | View to clip space.
+gbufferProjectionInverse | Its inverse.
+gbufferPreviousProjection | `gbufferProjection` of the last frame.
+shadowModelView | World (relative to the camera) to shadow view space.
+shadowModelViewInverse | Its inverse.
+shadowProjection | Shadow view to shadow clip space.
+shadowProjectionInverse | Its inverse.
+
+== Time
+worldTime | Time of day in ticks, 0 to 23999.
+worldDay | Days since the world began.
+moonPhase | 0 (full) to 7.
+frameCounter | Frame number, 0 to 720719, then again.
+frameTime | Length of the last frame in seconds.
+frameTimeCounter | Seconds of run time, starts again at 3600.
+cloudTime | Position of the clouds, as vanilla moves them.
+currentDate | Year, month, day of the computer's clock.
+currentTime | Hour, minute, second of the computer's clock.
+currentYearTime | Seconds since the year began, and seconds until it ends.
+
+== Sun, moon and weather
+sunAngle | 0 to 1; 0 is sunrise, 0.25 noon, 0.5 sunset, 0.75 midnight.
+shadowAngle | `sunAngle` by day, `sunAngle - 0.5` at night.
+sunPosition | Direction of the sun in view space, length 100.
+moonPosition | Direction of the moon in view space, length 100.
+shadowLightPosition | `sunPosition` by day, `moonPosition` at night.
+upPosition | Up in view space, length 100.
+rainStrength | 0 to 1.
+wetness | `rainStrength`, smoothed with `wetnessHalflife` and `drynessHalflife`.
+thunderStrength | 0 to 1.
+lightningBoltPosition | Position of a lightning bolt relative to the camera; `w` is 1 while there is one, otherwise all 0.
+skyColor | Colour of the sky at the camera.
+
+== Fog
+fogColor | Colour of the fog.
+fogMode | `GL_LINEAR` (9729) or `GL_EXP2` (2049); 0 where there is no fog.
+fogShape | 0 sphere, 1 cylinder, -1 where there is no fog.
+fogDensity | Density of `GL_EXP2` fog, otherwise 0.
+fogStart | Where linear fog starts, in blocks.
+fogEnd | Where linear fog ends, in blocks.
+
+== Player
+isEyeInWater | 0 air, 1 water, 2 lava, 3 powder snow.
+blindness | Strength of the Blindness effect, 0 to 1.
+darknessFactor | Strength of the Darkness effect, 0 to 1.
+darknessLightFactor | How much the Darkness effect dims the light now, 0 to 1.
+nightVision | Strength of Night Vision or Conduit Power, 0 to 1.
+eyeBrightness | Block light and sky light at the camera, each 0 to 240.
+eyeBrightnessSmooth | `eyeBrightness`, smoothed with `eyeBrightnessHalflife`.
+playerMood | Cave mood of vanilla's ambient sounds, 0 to 1.
+is_sneaking | The player sneaks.
+is_sprinting | The player sprints.
+is_hurt | The player was just hurt.
+is_invisible | The player is invisible.
+is_burning | The player is on fire.
+is_on_ground | The player stands on something.
+isSpectator | The player is a spectator.
+currentPlayerHealth | Health, 0 to 1; -1 outside survival and adventure.
+maxPlayerHealth | Highest health in half hearts; -1 outside survival and adventure.
+currentPlayerHunger | Hunger, 0 to 1; -1 outside survival and adventure.
+maxPlayerHunger | Always 20.
+currentPlayerAir | Air, 0 to 1; -1 outside survival and adventure.
+maxPlayerAir | Most air in ticks; -1 outside survival and adventure.
+currentPlayerArmor | Armor points divided by 50; -1 outside survival and adventure.
+maxPlayerArmor | Always 50.
+heldItemId | Id of the item in the main hand from `item.properties`, otherwise -1.
+heldItemId2 | The same for the other hand.
+heldBlockLightValue | Light of the item in the main hand. With `oldHandLight`, of the brighter hand.
+heldBlockLightValue2 | Light of the item in the other hand.
+heldBlockLightColor | Colour of that light. White, unless a mod sets it.
+heldBlockLightColor2 | The same for the other hand.
+
+== World
+biome | Biome of the player; compare with the `BIOME_<name>` macros in custom uniforms.
+biome_category | Kind of biome; compare with the `CAT_<name>` macros in custom uniforms.
+biome_precipitation | 0 none, 1 rain, 2 snow, at the player.
+rainfall | Rainfall of the biome, 0 to 1.
+temperature | Temperature of the biome.
+bedrockLevel | Lowest height of the dimension.
+heightLimit | Height of the dimension in blocks.
+logicalHeightLimit | Height up to which portals and chorus fruit work.
+cloudHeight | Height of the clouds; not a number in a dimension without clouds.
+hasCeiling | The dimension has a ceiling, like the Nether.
+hasSkylight | The dimension has sky light.
+ambientLight | Lowest light of the dimension, 0 to 1.
+
+== What is being drawn
+renderStage | Compare with the `MC_RENDER_STAGE_<name>` macros.
+entityId | Id of the entity from `entity.properties`, otherwise -1.
+blockEntityId | Id of the block entity from `block.properties`, otherwise -1.
+currentRenderedItemId | Id of the item or armor from `item.properties`, otherwise -1. While an armor trim is drawn, that of `trim_<material>`.
+entityColor | Colour laid over a hurt mob or a primed creeper; `a` is its strength.
+blendFunc | Source and target factor for colour, then for alpha; all 0 when blending is off.
+atlasSize | Size of the block texture atlas while it is bound, otherwise 0.
+gtextureSize | Size of the bound texture.
+alphaTestRef | Discard below this alpha.
+pi | 3.14159...
+
+== Distant Horizons
+dhProjection | Projection of the distant terrain.
+dhProjectionInverse | Its inverse.
+dhPreviousProjection | `dhProjection` of the last frame.
+dhNearPlane | Near plane of the distant terrain.
+dhFarPlane | Far plane of the distant terrain.
+dhRenderDistance | Render distance of Distant Horizons in blocks.

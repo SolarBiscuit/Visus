@@ -96,6 +96,8 @@ public class ShaderProperties {
 	private OptionalBoolean backFaceCutoutMipped = OptionalBoolean.DEFAULT;
 	private OptionalBoolean backFaceTranslucent = OptionalBoolean.DEFAULT;
 	private OptionalBoolean rainDepth = OptionalBoolean.DEFAULT;
+	private boolean visus$weather = true;
+	private boolean visus$weatherParticles = true;
 	private OptionalBoolean concurrentCompute = OptionalBoolean.DEFAULT;
 	private OptionalBoolean beaconBeamDepth = OptionalBoolean.DEFAULT;
 	private OptionalBoolean separateAo = OptionalBoolean.DEFAULT;
@@ -206,6 +208,15 @@ public class ShaderProperties {
 			handleBooleanDirective(key, value, "backFace.cutoutMipped", bool -> backFaceCutoutMipped = bool);
 			handleBooleanDirective(key, value, "backFace.translucent", bool -> backFaceTranslucent = bool);
 			handleBooleanDirective(key, value, "rain.depth", bool -> rainDepth = bool);
+			if ("weather".equals(key)) {
+				// Visus 0.17.0, from Iris (CAN_DISABLE_WEATHER): weather=<rain and snow> [<splashes>]
+				visus$guarded(key, value, () -> {
+					String[] words = value.trim().split("\\s+");
+					boolean weather = visus$bool(words[0]);
+					visus$weatherParticles = words.length < 2 || visus$bool(words[1]);
+					visus$weather = weather;
+				});
+			}
 			handleBooleanDirective(key, value, "allowConcurrentCompute", bool -> concurrentCompute = bool);
 			handleBooleanDirective(key, value, "beacon.beam.depth", bool -> beaconBeamDepth = bool);
 			handleBooleanDirective(key, value, "separateAo", bool -> separateAo = bool);
@@ -733,6 +744,14 @@ public class ShaderProperties {
 		}
 	}
 
+	private static boolean visus$bool(String word) {
+		return switch (word) {
+			case "true", "1" -> true;
+			case "false", "0" -> false;
+			default -> throw new IllegalArgumentException("expected true or false, got " + word);
+		};
+	}
+
 	public static ShaderProperties empty() {
 		return new ShaderProperties();
 	}
@@ -811,6 +830,14 @@ public class ShaderProperties {
 
 	public OptionalBoolean getBackFaceTranslucent() {
 		return backFaceTranslucent;
+	}
+
+	public boolean visus$getWeather() {
+		return visus$weather;
+	}
+
+	public boolean visus$getWeatherParticles() {
+		return visus$weatherParticles;
 	}
 
 	public OptionalBoolean getRainDepth() {

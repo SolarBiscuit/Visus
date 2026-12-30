@@ -8,7 +8,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 
-/** Client commands: {@code /visus cache clear}. */
+/** Client commands: {@code /visus cache clear}, and those of {@link dev.visus.debug.DebugCommands}. */
 public final class VisusCommands {
 	private VisusCommands() {
 	}
@@ -18,7 +18,7 @@ public final class VisusCommands {
 	}
 
 	static void registerTo(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(Commands.literal("visus")
+		var visus = Commands.literal("visus")
 			.then(Commands.literal("cache")
 				.then(Commands.literal("clear").executes(ctx -> {
 					TransformDiskCache disk = TransformCaches.disk();
@@ -30,6 +30,8 @@ public final class VisusCommands {
 					ctx.getSource().sendSuccess(() -> Component.literal("Visus: the transform disk cache is being cleared ("
 						+ TransformCaches.directory() + ")."), false);
 					return 1;
-				}))));
+				})));
+		dev.visus.debug.DebugCommands.addTo(visus);
+		dispatcher.register(visus);
 	}
 }

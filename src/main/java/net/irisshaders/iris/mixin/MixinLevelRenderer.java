@@ -23,6 +23,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -236,6 +237,27 @@ public class MixinLevelRenderer {
 	@Inject(method = RENDER_WEATHER, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/DimensionSpecialEffects;renderSnowAndRain(Lnet/minecraft/client/multiplayer/ClientLevel;IFLnet/minecraft/client/renderer/LightTexture;DDD)Z", shift = At.Shift.AFTER))
 	private void iris$beginWeather(LightTexture arg, float tickDelta, double x, double y, double z, CallbackInfo callback) {
 		visus$pipeline().setPhase(WorldRenderingPhase.RAIN_SNOW);
+	}
+
+	/** Visus 0.17.0: {@code weather=false}, the pack draws its own rain and snow. */
+	@Inject(method = RENDER_WEATHER, at = @At("HEAD"), cancellable = true)
+	private void visus$noWeather(LightTexture arg, float tickDelta, double x, double y, double z, CallbackInfo callback) {
+		if (!visus$pipeline().visus$shouldRenderWeather()) {
+			callback.cancel();
+		}
+	}
+
+	/**
+	 * Visus 0.17.0: the second word of {@code weather}. Only the particle is left out; the place it would have been at still
+	 * decides where the rain is heard. {@code tickRain} runs outside the frame, so it asks the pipeline manager. Another mod
+	 * that replaces the same call wins ({@code require = 0}).
+	 */
+	@Redirect(method = "tickRain", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"), require = 0)
+	private void visus$weatherParticle(ClientLevel level, ParticleOptions particle, double x, double y, double z, double dx, double dy, double dz) {
+		WorldRenderingPipeline current = Iris.getPipelineManager().getPipelineNullable();
+		if (current == null || current.visus$shouldRenderWeatherParticles()) {
+			level.addParticle(particle, x, y, z, dx, dy, dz);
+		}
 	}
 
 	@ModifyArg(method = RENDER_WEATHER, at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;depthMask(Z)V", ordinal = 0, remap = false))

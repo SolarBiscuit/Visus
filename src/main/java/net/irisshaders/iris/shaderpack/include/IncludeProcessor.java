@@ -30,6 +30,30 @@ public class IncludeProcessor {
 		return lines;
 	}
 
+	/** Visus 0.17.0: a line of a pack file, counted from 1. */
+	public record Origin(AbsolutePackPath file, int line) {
+		@Override
+		public String toString() {
+			return file.getPathString() + ":" + line;
+		}
+	}
+
+	/** Visus 0.17.0: where each line of {@link #getIncludedFile} was written. Worked out on request, for error messages. */
+	public java.util.List<Origin> visus$origins(AbsolutePackPath path) {
+		java.util.List<Origin> origins = new java.util.ArrayList<>();
+		visus$origins(path, origins);
+		return origins;
+	}
+
+	private void visus$origins(AbsolutePackPath path, java.util.List<Origin> to) {
+		FileNode file = Objects.requireNonNull(graph.getNodes().get(path));
+		for (int i = 0; i < file.getLines().size(); i++) {
+			AbsolutePackPath include = file.getIncludes().get(i);
+			if (include != null) visus$origins(include, to);
+			else to.add(new Origin(path, i + 1));
+		}
+	}
+
 	/** Visus 0.15.2 (V-84): forgets the joined files. They are joined again if another dimension's programs are read. */
 	public void visus$clear() {
 		cache.clear();

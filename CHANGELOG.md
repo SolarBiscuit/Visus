@@ -5,6 +5,29 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.17.3 (2026-12-29) "Pack SDK"
+Documentation and tools for authors of shader packs, and features of newer Iris that fit Minecraft 1.20.1.
+- **Pack author docs** in `.github/packdev/`: every uniform, property, constant, flag, macro and render stage, how to find errors, and the differences from Oculus. Each build compares the lists with the
+  code and fails when something is missing.
+- **Errors name the pack's own file and line**, also through `#include`: in chat, in the log (`[pack error]`) and on the error screen. For an error in the grammar it is exact; for one from the graphics driver it is
+  the most likely line, marked "probably".
+- **`/visus timings`**: GPU time of each pass and each part of the world, on the screen. **`/visus view <buffer>`**: any color, depth or shadow buffer in place of the picture. **`/visus dump`**: the final shaders, options,
+  macros and buffers in one folder, without names or paths of the computer. RenderDoc shows the names of passes when debug mode is on. All are off until used.
+- **Block tags** in `block.properties` (`%minecraft:leaves`, `%forge:ores/iron`), `IRIS_TAG_SUPPORT` is 2. **Photon looks different on tagged blocks of other mods**: its tag lines work now, so their leaves, crops and
+  saplings are treated like vanilla's.
+- **`weather=false`** turns off vanilla's rain, snow and splashes for packs that draw their own (`CAN_DISABLE_WEATHER`).
+- **Macros** `IS_OCULUS`, `MAX_COLOR_BUFFERS` and `MC_MIPMAP_LEVEL`; the flag is also understood as `TESSELATION_SHADERS`.
+- **Fixed:** a pack that writes images in its shadow pass and says nothing about `shadow.culling` lost the terrain behind the player in its shadow map (V-51a). None of our 5 test packs is one.
+- **Less asked of the driver:** a GL scope of a mod such as NeoVoxy used to ask the driver for its state each time; now it comes from what Visus tracks (PM-21). A stage of a pack ran through up to 100 empty places for
+  passes every frame; they are gone.
+- The first load of each pack after this update is a slow one, because the new macros change the key of the cache.
+- Not taken over, with reasons in the pack docs: `FADE_VARIABLE`, `TEXTURE_FILTERING`, `IRIS_VERSION`, `IRIS_HAS_CONNECTED_TEXTURES`, `IRIS_HAS_TRANSLUCENCY_SORTING`, `IRIS_REQUIRES_SEPARATE_ENTITY_DRAWS`,
+  `ALLOWS_UNKNOWN_SHADERS`.
+- Tested: 563 tests on Java 17, 21 and 25; the shaders of the 5 packs are identical to 0.16.4; in the game 135 of 135 checks of the new features without an OpenGL error, 16,899 GL scopes compared with the driver without a
+  difference, and the usual suite as before (run with 0.17.2).
+- 0.17.0 to 0.17.2 were not released. The first game run showed that the timer ran out of marks in those empty places and called most of the frame "compute", and that the view of a depth buffer was white.
+- Measured: no speed test of this version yet. The comparison with Oculus on five packs follows.
+
 ## 0.16.4 (2026-12-29) "Mod shaders"
 What other mods draw with shaders of their own is now visible under a shader pack: Botania's pools and pylons, the Ratlantis portal, Voidscape's black sky, charged creepers of Creeper Overhaul and
 others (V-15). Oculus lets them draw nothing.

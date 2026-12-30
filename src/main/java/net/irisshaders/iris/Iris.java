@@ -700,13 +700,20 @@ public class Iris {
 
 		// We use DeferredWorldRenderingPipeline on 1.16, and NewWorldRendering pipeline on 1.17 when rendering shaders.
 		try {
-			return new IrisRenderingPipeline(programs);
+			WorldRenderingPipeline pipeline = new IrisRenderingPipeline(programs);
+			dev.visus.debug.PackDump.remember(java.util.List.of(), null);
+			return pipeline;
 		} catch (Exception e) {
+			// Visus 0.17.0: the file and line of the pack, if they can be told.
+			java.util.List<dev.visus.debug.PackErrors.Place> places = dev.visus.debug.PackErrors.places(e);
+			places.forEach(place -> logger.error("[pack error] {}", place));
+			String place = dev.visus.debug.PackErrors.summary(places);
+			dev.visus.debug.PackDump.remember(places, e);
 			if (irisConfig.areDebugOptionsEnabled()) {
 				Minecraft.getInstance().setScreen(new DebugLoadFailedGridScreen(Minecraft.getInstance().screen, Component.literal(e instanceof ShaderCompileException ? "Failed to compile shaders" : "Exception"), e));
 			} else {
 				if (Minecraft.getInstance().player != null) {
-					Minecraft.getInstance().player.displayClientMessage(dev.visus.shader.PackNeeds.message(e).append(Component.literal("Copy Info").withStyle(arg -> arg.withUnderlined(true).withColor(ChatFormatting.BLUE).withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, e.getMessage())))), false);
+					Minecraft.getInstance().player.displayClientMessage(dev.visus.shader.PackNeeds.message(e).append(place == null ? "" : place + " ").append(Component.literal("Copy Info").withStyle(arg -> arg.withUnderlined(true).withColor(ChatFormatting.BLUE).withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, (place == null ? "" : place + "\n") + e.getMessage())))), false);
 				} else {
 					storedError = Optional.of(e);
 				}
@@ -715,7 +722,7 @@ public class Iris {
 			// Visus L8: a toast as well as the chat line, so the fallback to vanilla rendering is noticed even on a
 			// screen with no chat (for example while joining a world).
 			Minecraft.getInstance().getToasts().addToast(SystemToast.multiline(Minecraft.getInstance(), SystemToast.SystemToastIds.PACK_LOAD_FAILURE,
-				Component.literal(MODNAME), dev.visus.shader.PackNeeds.message(e)));
+				Component.literal(MODNAME), dev.visus.shader.PackNeeds.message(e).append(place == null ? "" : place)));
 			// TODO: This should be reverted if a dimension change causes shaders to compile again
 			fallback = true;
 

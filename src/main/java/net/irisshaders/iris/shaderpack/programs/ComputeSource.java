@@ -22,6 +22,15 @@ public class ComputeSource {
 		this.indirectPointer = properties.getIndirectPointers().get(name);
 	}
 
+	/**
+	 * Visus 0.17.2: a pass that has only compute shaders is called by the first one. Null when there is none: a stage has 100 places
+	 * for passes, and the empty ones were run through every frame.
+	 */
+	public static String visus$name(ComputeSource[] sources) {
+		if (sources != null) for (ComputeSource source : sources) if (source != null) return source.getName();
+		return null;
+	}
+
 	public String getName() {
 		return name;
 	}

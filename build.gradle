@@ -350,7 +350,39 @@ tasks.register('mixinTargetCheck', Exec) {
 	executable = visusJavaLauncher.get().executablePath.asFile
 }
 
-tasks.named('check') { dependsOn 'checkForbiddenResources', 'abiCheck', 'checkApiBoundary', 'mixinTargetCheck' }
+// .github/packdev, the pages for authors of shader packs (0.17.0): uniforms.md is written from the uniforms the code registers;
+// the tables of the other pages must name every directive, flag and macro. packdevDocs writes, packdevCheck (part of build) fails.
+sourceSets {
+	packdev {
+		java {
+			srcDir 'buildtools/packdev/java'
+		}
+		compileClasspath += main.compileClasspath + main.output + vendored.output + sodiumCompatibility.output
+		runtimeClasspath += main.runtimeClasspath + main.output + vendored.output + sodiumCompatibility.output
+	}
+}
+
+[packdevDocs: 'write', packdevCheck: 'check'].each { name, mode ->
+	tasks.register(name, JavaExec) {
+		group = mode == 'write' ? 'documentation' : 'verification'
+		description = mode == 'write' ? 'Writes .github/packdev/uniforms.md' : 'Checks .github/packdev against the code'
+		classpath = sourceSets.packdev.runtimeClasspath
+		mainClass = 'PackDocs'
+		javaLauncher = visusJavaLauncher
+		args mode, projectDir.absolutePath
+		inputs.dir('.github/packdev')
+		inputs.file('buildtools/packdev/uniforms.txt')
+		if (mode == 'check') {
+			def done = layout.buildDirectory.file('reports/packdev-check.txt')
+			outputs.file(done)
+			doLast { done.get().asFile.text = 'ok\n' }
+		} else {
+			outputs.upToDateWhen { false }
+		}
+	}
+}
+
+tasks.named('check') { dependsOn 'checkForbiddenResources', 'abiCheck', 'checkApiBoundary', 'mixinTargetCheck', 'packdevCheck' }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // T1 without the game (2026-12-18, docs/Testing/Runbooks/T1-golden.md "Offline dump"). buildtools/offline-dump loads

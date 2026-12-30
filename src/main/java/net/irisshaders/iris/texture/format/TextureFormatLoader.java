@@ -27,7 +27,8 @@ public class TextureFormatLoader {
 		TextureFormat newFormat = loadFormat(resourceManager);
 		boolean didFormatChange = !Objects.equals(format, newFormat);
 		format = newFormat;
-		if (didFormatChange) {
+		// Visus 0.17.0: a new mipmap level reloads the textures, and packs read it as MC_MIPMAP_LEVEL.
+		if (didFormatChange || net.irisshaders.iris.gl.shader.StandardMacros.visus$mipmapLevelChanged()) {
 			onFormatChange();
 		}
 	}

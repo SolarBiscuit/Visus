@@ -104,7 +104,9 @@ public class TransformPatcher {
 				}
 				transformer.getLexer().version = Version.fromNumber(version);
 
+				visus$parsing = input;
 				TranslationUnit tree = super.parseTranslationUnit(rootInstance, input);
+				visus$parsing = null;
 				if (dev.visus.glsl.rewrite.RewriterShadow.ON) dev.visus.glsl.rewrite.RewriterShadow.compare(input, tree);
 				return tree;
 			}
@@ -296,7 +298,9 @@ public class TransformPatcher {
 		} catch (TransformationException | ParsingException | IllegalStateException | IllegalArgumentException e) {
 			// print the offending programs and rethrow to stop the loading process
 			ShaderPrinter.printProgram("errored_" + name).addSources(inputs).print();
-			throw new ShaderCompileException(name, e);
+			String text = visus$parsing;
+			visus$parsing = null;
+			throw new ShaderCompileException(name, e).visus$about(text, false);
 		}
 	}
 
@@ -409,6 +413,20 @@ public class TransformPatcher {
 			.getOrDefault(PatchShaderType.COMPUTE, null);
 	}
 
+	/** The text being parsed; still set when that failed. */
+	private static String visus$parsing;
+
+	/** Visus 0.17.0: what a rewritten program was made from, or null if it is no longer known. */
+	public static String visus$inputOf(String output) {
+		return cache.search((key, result) -> {
+			if (result == null) return null;
+			for (Map.Entry<PatchShaderType, String> stage : result.entrySet()) {
+				if (output.equals(stage.getValue())) return key.input(stage.getKey());
+			}
+			return null;
+		});
+	}
+
 	/** Visus (M5): drops every cached transform, for example when shaders are turned off. */
 	public static void clearCache() {
 		cache.clear();
@@ -451,6 +469,17 @@ public class TransformPatcher {
 			this.tessEval = null;
 			this.fragment = null;
 			this.compute = compute;
+		}
+
+		String input(PatchShaderType stage) {
+			return switch (stage) {
+				case VERTEX -> vertex;
+				case GEOMETRY -> geometry;
+				case TESS_CONTROL -> tessControl;
+				case TESS_EVAL -> tessEval;
+				case FRAGMENT -> fragment;
+				case COMPUTE -> compute;
+			};
 		}
 
 		long weight() {

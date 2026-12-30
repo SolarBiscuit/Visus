@@ -48,8 +48,12 @@ public final class Visus {
 		// Op visus:stats for RatTest Driver, if installed.
 		net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus().addListener(dev.visus.compat.RatTestBridge::send);
 
-		// /visus cache clear
+		// /visus ...
 		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(VisusCommands::register);
+
+		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(dev.visus.debug.DebugOverlay::onGui);
+
+		net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(dev.visus.shader.BlockTagIds::onTagsUpdated);
 
 		if (dev.visus.render.FrameProbe.ENABLED) dev.visus.render.FrameProbeHooks.register();
 

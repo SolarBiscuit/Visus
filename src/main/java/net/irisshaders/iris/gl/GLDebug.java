@@ -387,7 +387,9 @@ public final class GLDebug {
 
 	public static void reloadDebugState() {
 		LIMITER.reset();
-		if (Iris.getIrisConfig().areDebugOptionsEnabled() && (GL.getCapabilities().GL_KHR_debug || GL.getCapabilities().OpenGL43)) {
+		boolean named = Iris.getIrisConfig().areDebugOptionsEnabled() && (GL.getCapabilities().GL_KHR_debug || GL.getCapabilities().OpenGL43);
+		dev.visus.debug.Passes.labels(named);
+		if (named) {
 			debugState = new KHRDebugState();
 		} else {
 			debugState = new UnsupportedDebugState();

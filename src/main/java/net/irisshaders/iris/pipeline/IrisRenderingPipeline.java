@@ -9,6 +9,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMaps;
+import dev.visus.debug.Passes;
+import dev.visus.debug.TargetView;
 import dev.visus.render.FrameProbe;
 import dev.visus.render.FrameProbeHooks;
 import net.irisshaders.iris.compat.dh.DHCompat;
@@ -156,6 +158,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	private final boolean occlusionCulling;
 	private final CloudSetting cloudSetting;
 	private final boolean shouldRenderSun;
+	private final boolean visus$weather;
+	private final boolean visus$weatherParticles;
 	private final boolean shouldRenderMoon;
 	private final boolean allowConcurrentCompute;
 	@Nullable
@@ -214,6 +218,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		this.cloudSetting = programSet.getPackDirectives().getCloudSetting();
 		this.dhCloudSetting = programSet.getPackDirectives().getDHCloudSetting();
 		this.shouldRenderSun = programSet.getPackDirectives().shouldRenderSun();
+		this.visus$weather = programSet.getPackDirectives().visus$weather();
+		this.visus$weatherParticles = programSet.getPackDirectives().visus$weatherParticles();
 		this.shouldRenderMoon = programSet.getPackDirectives().shouldRenderMoon();
 		this.allowConcurrentCompute = programSet.getPackDirectives().getConcurrentCompute();
 		this.frustumCulling = programSet.getPackDirectives().shouldUseFrustumCulling();
@@ -461,7 +467,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 		dev.visus.compile.LoadPhases.mark("gbuffer");
 		WorldRenderingSettings.INSTANCE.setBlockStateIds(
-			BlockMaterialMapping.createBlockStateIdMap(programSet.getPack().getIdMap().getBlockProperties()));
+			BlockMaterialMapping.createBlockStateIdMap(programSet.getPack().getIdMap()));
 		WorldRenderingSettings.INSTANCE.setBlockTypeIds(BlockMaterialMapping.createBlockTypeMap(programSet.getPack().getIdMap().getBlockRenderTypeMap()));
 
 		WorldRenderingSettings.INSTANCE.setEntityIds(programSet.getPack().getIdMap().getEntityIdMap());
@@ -494,6 +500,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 			if (programSet.getPackDirectives().getShadowDirectives().isShadowEnabled().orElse(true)) {
 				this.shadowRenderer = new ShadowRenderer(programSet.getShadow().orElse(null),
 					programSet.getPackDirectives(), shadowRenderTargets, shadowCompositeRenderer, customUniforms, programSet.getPack().hasFeature(FeatureFlags.SEPARATE_HARDWARE_SAMPLERS));
+				this.shadowRenderer.setUsesImages(shadowUsesImages);
 				this.shadowRenderer.setProgramsRead(shaderMap.shadowReads("mc_midTexCoord"), shaderMap.shadowReads("at_tangent"));
 			} else {
 				shadowRenderer = null;
@@ -547,9 +554,11 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 						this.customUniforms.update();
 					}
 				}
+				if (Passes.active) Passes.begin("setup");
 				program.use();
 				this.customUniforms.push(program);
 				program.dispatch(1, 1);
+				if (Passes.active) Passes.end();
 			}
 		}
 
@@ -903,9 +912,8 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 
 	@Override
 	public void setPhase(WorldRenderingPhase phase) {
-		GLDebug.popGroup();
-		if (phase != WorldRenderingPhase.NONE)
-			GLDebug.pushGroup(phase.ordinal(), VISUS_PHASE_LABELS[phase.ordinal()]);
+		// Visus 0.17.0: only a phase's own group is closed. One set inside the shadow pass used to close whatever was open.
+		if (Passes.active) Passes.phase(phase == WorldRenderingPhase.NONE ? null : VISUS_PHASE_LABELS[phase.ordinal()]);
 		this.phase = phase;
 	}
 
@@ -994,6 +1002,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		// Visus 0.15.2 (V-83): also for programs patched after the load, on first use. One check of a flag otherwise.
 		TransformPatcher.visus$releaseParsedPrograms();
 		isRenderingWorld = true;
+		Passes.frameStart();
 		visus$modShaderLayer.begin();
 
 		// Make sure we're using texture unit 0 for this.
@@ -1023,6 +1032,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 				ImmutableList<ClearPass> passes;
 
 				boolean ranShadowCompute = false;
+				if (Passes.active) Passes.begin("shadow computes");
 				for (ComputeProgram computeProgram : shadowComputes) {
 					if (computeProgram != null) {
 						computeProgram.use();
@@ -1035,6 +1045,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 				if (ranShadowCompute) {
 					ComputeProgram.unbind();
 				}
+				if (Passes.active) Passes.end();
 
 				if (shadowRenderTargets.isFullClearRequired()) {
 					visus$rebuildShadowClearPasses();
@@ -1179,7 +1190,9 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	public void renderShadows(LevelRendererAccessor worldRenderer, Camera playerCamera) {
 		if (shadowRenderer != null) {
 			boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.SHADOW);
+			if (Passes.active) Passes.begin("shadow");
 			this.shadowRenderer.renderShadows(worldRenderer, playerCamera);
+			if (Passes.active) Passes.end();
 			if (probed) FrameProbeHooks.finish();
 		}
 
@@ -1251,8 +1264,12 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		isRenderingWorld = false;
 		boolean probed = FrameProbe.ENABLED && FrameProbeHooks.begin(FrameProbe.Part.POST);
 		compositeRenderer.renderAll();
+		if (Passes.active) Passes.begin("final");
 		finalPassRenderer.renderFinalPass();
+		if (Passes.active) Passes.end();
 		visus$modShaderLayer.finish();
+		Passes.frameEnd();
+		TargetView.draw(this);
 		if (probed) FrameProbeHooks.finish();
 	}
 
@@ -1285,6 +1302,16 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 	@Override
 	public boolean shouldRenderMoon() {
 		return shouldRenderMoon;
+	}
+
+	@Override
+	public boolean visus$shouldRenderWeather() {
+		return visus$weather;
+	}
+
+	@Override
+	public boolean visus$shouldRenderWeatherParticles() {
+		return visus$weatherParticles;
 	}
 
 	@Override
@@ -1383,6 +1410,7 @@ public class IrisRenderingPipeline implements WorldRenderingPipeline, ShaderRend
 		deferredRenderer.destroy();
 		finalPassRenderer.destroy();
 		visus$modShaderLayer.destroy();
+		TargetView.destroy();
 		// Visus (V-19): the begin pass, the setup and shadow computes and the colour-space converter (a program, a
 		// framebuffer and a screen-size texture) were never freed, so each pipeline rebuild leaked them.
 		beginRenderer.destroy();

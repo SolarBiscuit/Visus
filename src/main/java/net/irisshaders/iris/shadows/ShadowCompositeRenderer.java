@@ -1,6 +1,7 @@
 package net.irisshaders.iris.shadows;
 
 import com.google.common.collect.ImmutableList;
+import dev.visus.debug.Passes;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -92,8 +93,10 @@ public class ShadowCompositeRenderer {
 			ImmutableSet<Integer> flippedAtLeastOnceSnapshot = flippedAtLeastOnce.build();
 
 			if (source == null || !source.isValid()) {
-				if (computes[i] != null) {
+				String computeName = ComputeSource.visus$name(computes[i]);
+				if (computeName != null) {
 					ComputeOnlyPass pass = new ComputeOnlyPass();
+					pass.name = computeName;
 					pass.computes = createComputes(computes[i], flipped, flippedAtLeastOnceSnapshot, renderTargets, holder);
 					passes.add(pass);
 				}
@@ -101,6 +104,7 @@ public class ShadowCompositeRenderer {
 			}
 
 			Pass pass = new Pass();
+			pass.name = source.getName();
 			ProgramDirectives directives = source.getDirectives();
 
 			pass.program = createProgram(source, flipped, flippedAtLeastOnceSnapshot, renderTargets);
@@ -192,6 +196,7 @@ public class ShadowCompositeRenderer {
 		FullScreenQuadRenderer.INSTANCE.begin();
 
 		for (Pass renderPass : passes) {
+			if (Passes.active) Passes.begin(renderPass.name);
 			boolean ranCompute = false;
 			for (ComputeProgram computeProgram : renderPass.computes) {
 				if (computeProgram != null) {
@@ -211,6 +216,7 @@ public class ShadowCompositeRenderer {
 			Program.unbind();
 
 			if (renderPass instanceof ComputeOnlyPass) {
+				if (Passes.active) Passes.end();
 				continue;
 			}
 
@@ -234,6 +240,7 @@ public class ShadowCompositeRenderer {
 			this.customUniforms.push(renderPass.program);
 
 			FullScreenQuadRenderer.INSTANCE.renderQuad();
+			if (Passes.active) Passes.end();
 		}
 
 		FullScreenQuadRenderer.INSTANCE.end();
@@ -350,6 +357,8 @@ public class ShadowCompositeRenderer {
 	}
 
 	private static class Pass {
+		/** Visus 0.17.0: for tools and timings. */
+		String name;
 		Program program;
 		GlFramebuffer framebuffer;
 		ImmutableSet<Integer> flippedAtLeastOnce;

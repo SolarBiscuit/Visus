@@ -228,6 +228,7 @@ public class ShadowRenderer {
 		return shadowAngle;
 	}
 
+	/** Visus 0.17.0 (V-51a): called at last. Oculus worked this out for every pack and then dropped it. */
 	public void setUsesImages(boolean usesImages) {
 		this.packHasVoxelization = packHasVoxelization || usesImages;
 	}
@@ -308,7 +309,7 @@ public class ShadowRenderer {
 		// direction comes from one CelestialUniforms and a scratch vector. The frustum objects themselves are still
 		// built per frame (see VISUS-ARCHITECTURE.md A§5 L9 for why).
 		int renderDistanceBlocks = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16;
-		if ((packCullingState == ShadowCullState.DEFAULT && packHasVoxelization) || packCullingState == ShadowCullState.DISTANCE) {
+		if (packCullingState.visus$keepsWholeDistance(packHasVoxelization)) {
 			double distance = halfPlaneLength * renderMultiplier;
 			boolean setByPack = packCullingState == ShadowCullState.DISTANCE; // otherwise voxelization was detected
 
@@ -687,7 +688,7 @@ public class ShadowRenderer {
 			// Visus 0.10.0: one culler serves every frame. 0.12.0 (V-51): the same distance as the entity frustum; it can
 			// follow the user's shadow distance, so the culler is rebuilt when it changes.
 			double distance = ShadowCullDistance.blockEntities(halfPlaneLength, renderDistanceMultiplier * entityShadowDistanceMultiplier,
-				(packCullingState == ShadowCullState.DEFAULT && packHasVoxelization) || packCullingState == ShadowCullState.DISTANCE,
+				packCullingState.visus$keepsWholeDistance(packHasVoxelization),
 				packCullingState == ShadowCullState.REVERSED, IrisVideoSettings.shadowDistance * 16);
 			if (distance != Double.POSITIVE_INFINITY) {
 				if (blockEntityCuller == null || blockEntityCullerDistance != distance) {

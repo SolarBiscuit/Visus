@@ -198,4 +198,15 @@ public final class VisusApiImpl implements VisusApi, LodApi, GlApi {
 	public GlScope openScope(String owner) {
 		return scope.open(owner);
 	}
+
+	/** For {@code visus:feature}: compare the tracked GL state with the driver from here on. */
+	public static void verifyScopes(boolean on) {
+		GlScopeImpl.verify = on;
+	}
+
+	/** For {@code visus:stats}: with {@code -Dvisus.scope.verify=true}, how the tracked GL state compared with the driver. */
+	public static void scopeStats(com.google.gson.JsonObject out) {
+		out.addProperty("scopes_verified", GlScopeImpl.verified);
+		out.addProperty("scope_differences", String.join(", ", GlScopeImpl.DIFFERENCES));
+	}
 }
