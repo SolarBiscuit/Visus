@@ -16,6 +16,13 @@ block.10003=%minecraft:candles:lit=true
 block.10004=cherry_leaves
 ```
 
+A shader sees only the number, whether it came from a name or a tag:
+
+```glsl
+in vec2 mc_Entity;                          // gbuffers_terrain.vsh
+bool leaves = int(mc_Entity.x + 0.5) == 10001;
+```
+
 - Without a namespace, `minecraft` is meant.
 - A block that is named itself keeps that id, wherever the line is. Here cherry leaves are 10004.
 - A block in several tags gets the id of the first line.
@@ -32,7 +39,15 @@ iris.features.optional=CAN_DISABLE_WEATHER
 weather=false false
 ```
 
-The sound stays. `rainStrength` and `wetness` do not change.
+The sound stays. `rainStrength` and `wetness` do not change, so your own rain can use them:
+
+```glsl
+#ifdef IRIS_FEATURE_CAN_DISABLE_WEATHER
+    color.rgb = mix(color.rgb, rainColor, rainStrength * rainShape(uv, frameTimeCounter));
+#endif
+```
+
+`rainColor` and `rainShape` are yours to write.
 
 ## Shaders of other mods
 

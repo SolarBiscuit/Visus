@@ -1,0 +1,6 @@
+option.WARMTH=Warmth
+option.WARMTH.comment=How warm the whole picture looks.
+option.WAVING_LEAVES=Waving Leaves
+option.WAVING_LEAVES.comment=Leaves move in the wind.
+option.FOG_START=Fog Start
+option.FOG_START.comment=Where the fog begins, as a part of the render distance.

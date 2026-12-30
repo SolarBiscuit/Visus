@@ -11,6 +11,22 @@ iris.features.optional=CAN_DISABLE_WEATHER
 
 If a required one is missing, the player is told which. An optional one that is there defines `IRIS_FEATURE_<flag>`.
 
+| Use | When | What a player without it sees |
+|---|---|---|
+| `required` | The pack cannot work without it | A message that names what is missing. The pack is not loaded |
+| `optional` | The pack has another way | The pack, with the other way |
+
+The other way goes into an `#else`:
+
+```glsl
+#ifdef IRIS_FEATURE_CAN_DISABLE_WEATHER
+    // vanilla's rain is off, draw our own
+    color.rgb = drawRain(color.rgb, uv);
+#else
+    // vanilla draws its rain, leave it
+#endif
+```
+
 <!-- checked: flags -->
 
 | Flag | Needs OpenGL | What it gives |
@@ -35,6 +51,18 @@ macOS stops at OpenGL 4.1, so compute shaders, images and storage buffers are ne
 [are not offered](differences-from-oculus.md#newer-iris-features-that-are-left-out).
 
 ## Macros
+
+A macro is a name the preprocessor knows before the shader runs. `#ifdef NAME` asks whether it is there, `#if NAME >= 2` compares its value:
+
+```glsl
+#ifdef MC_GL_VENDOR_NVIDIA
+    // only on graphics cards of NVIDIA
+#endif
+
+#if MC_VERSION >= 11900
+    // Minecraft 1.19 and newer
+#endif
+```
 
 <!-- checked: macros -->
 
@@ -75,7 +103,14 @@ counts as 0 in `#if`, so `#if IRIS_VERSION >= 10800` is false here, which is rig
 
 ## Render stages
 
-For `renderStage`: `if (renderStage == MC_RENDER_STAGE_SUN)`.
+One program can draw several things. `renderStage` says which one it is now:
+
+```glsl
+uniform int renderStage;                    // gbuffers_skytextured.fsh
+
+if (renderStage == MC_RENDER_STAGE_SUN) color.rgb *= 2.0;
+if (renderStage == MC_RENDER_STAGE_MOON) color.rgb *= vec3(0.7, 0.8, 1.2);
+```
 
 <!-- checked: stages -->
 

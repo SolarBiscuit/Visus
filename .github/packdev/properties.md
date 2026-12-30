@@ -3,7 +3,42 @@
 All of these go into files in the pack's `shaders` folder. `#if`, `#ifdef` and the pack's options work in them. A line that cannot
 be read is ignored, and the game's log names it.
 
+New to this? [Your first shader pack](first-pack.md) builds these files step by step.
+
+| File | For |
+|---|---|
+| `shaders.properties` | What is drawn, how passes work, the settings page |
+| `block.properties`, `item.properties`, `entity.properties` | [Numbers](#ids) for blocks, items and entities |
+| `dimension.properties` | Which folder is for which dimension |
+| `lang/en_us.lang` | Names and explanations of the settings |
+| The shader files | [Constants](#constants-in-shader-files), such as the size of the shadow map |
+
 ## shaders.properties
+
+A small one, as many packs start:
+
+```properties
+# Vanilla parts the pack replaces
+clouds=off
+vignette=false
+oldLighting=false
+
+# Shadows
+shadow.culling=true
+shadowEntities=true
+
+# Turn a pass off with a setting: #define BLOOM in a shader file
+program.composite2.enabled=BLOOM
+
+# The settings page. <empty> leaves a gap, [LIGHT] links to another page
+screen=<profile> <empty> [LIGHT] BLOOM
+screen.LIGHT=SUN_COLOR TORCH_COLOR
+sliders=SUN_COLOR TORCH_COLOR
+
+# Profiles: a set of settings under one name. ! turns one off
+profile.LOW=!BLOOM
+profile.HIGH=BLOOM
+```
 
 <!-- checked: properties -->
 
@@ -88,6 +123,16 @@ A raw texture is `<path> <type> <internal format> <width> [<height> [<depth>]] <
 
 Only those that something reads are computed.
 
+```properties
+variable.float.sunHeight=sin(sunAngle * 6.2831853)
+uniform.float.daylight=clamp(sunHeight * 4.0 + 0.5, 0.0, 1.0)
+uniform.float.smoothRain=smooth(rainStrength, 5.0, 10.0)
+uniform.float.inDesert=smooth(if(biome == BIOME_DESERT, 1.0, 0.0), 2.0, 2.0)
+```
+
+A shader reads them like any other uniform: `uniform float daylight;`. A `variable` is only for the lines below it.
+[A full example](recipes.md#day-and-night-with-a-custom-uniform)
+
 ### Options and features
 
 | Name | Value | What it does |
@@ -124,10 +169,38 @@ item.20001=torch lantern
 entity.30001=creeper
 ```
 
+In a shader:
+
+```glsl
+in vec2 mc_Entity;                          // gbuffers_terrain.vsh
+bool leaves = int(mc_Entity.x + 0.5) == 10001;
+```
+
+```glsl
+uniform int entityId;                       // gbuffers_entities.fsh
+bool creeper = entityId == 30001;
+```
+
+Things without a number have -1. Use numbers from 10000 up, so that they do not meet the old block numbers some packs still check.
+
 A word with `%` is a [block tag](visus-extensions.md#block-tags). `dimension.properties` maps folders to dimensions:
 `dimension.world1=minecraft:the_end some_mod:void`, with `*` for all others.
 
 ## Constants in shader files
+
+```glsl
+const int shadowMapResolution = 2048;       // [1024 2048 4096]  with a list it is also a setting
+const float shadowDistance = 128.0;
+const float sunPathRotation = -30.0;
+
+/*
+const int colortex1Format = RGBA16F;
+const int colortex2Format = RGB10_A2;
+*/
+const bool colortex1Clear = false;          // keep it for the next frame
+```
+
+Formats sit in a comment, because their names mean nothing to GLSL. Visus reads them there.
 
 Written as `const <type> <name> = <value>;`, or as `/* NAME:value */` for names in capitals. `<buffer>` is `colortex0` to
 `colortex15` (or an old name such as `gaux1`), and `shadowcolor0` to `shadowcolor7` for the format and clear settings.

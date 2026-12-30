@@ -1,7 +1,22 @@
 <!-- Written by gradlew packdevDocs. Edit buildtools/packdev/uniforms.txt, not this file. -->
 # Uniforms
 
-Declare a uniform with its name and type, and Visus fills it in. Names that start with `iris_` are internal; a pack that
+A uniform is a value that the game hands to your shader, such as the time of day. Declare it with its name and type, and
+Visus fills it in:
+
+```glsl
+uniform float rainStrength;   // 0.0 when dry, 1.0 in full rain
+uniform vec3 skyColor;
+
+void main() {
+    vec3 fog = mix(skyColor, vec3(0.4), rainStrength);
+}
+```
+
+New to this? [Your first shader pack](first-pack.md) uses uniforms step by step. A value that is not in the list can often be
+computed once for all shaders as a [custom uniform](properties.md#custom-uniforms).
+
+Names that start with `iris_` are internal; a pack that
 uses one does not load.
 
 "Updated" says how often the value can change.
