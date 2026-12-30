@@ -26,7 +26,9 @@ Documentation and tools for authors of shader packs, and features of newer Iris 
 - Tested: 563 tests on Java 17, 21 and 25; the shaders of the 5 packs are identical to 0.16.4; in the game 135 of 135 checks of the new features without an OpenGL error, 16,899 GL scopes compared with the driver without a
   difference, and the usual suite as before (run with 0.17.2).
 - 0.17.0 to 0.17.2 were not released. The first game run showed that the timer ran out of marks in those empty places and called most of the frame "compute", and that the view of a depth buffer was white.
-- Measured: no speed test of this version yet. The comparison with Oculus on five packs follows.
+- Measured: 0.17.3 against Oculus 1.8.0 on 2026-12-30 (RX 7900 XTX, 2560x1440, about 500 mods, 4 runs each per pack), average FPS: MakeUp +11 % on the ground and +22 % with a torch moving nearby, Photon +7 % and +15 %. Complementary
+  Unbound, Solas and Glimmer, and every pack from above: no difference that matters, the graphics card is the limit. Nothing measurably slower. Packs load in 25 to 55 % less time after a start of the game.
+- Measured: `/visus timings` costs 0.2 to 0.3 ms per frame while it is on.
 
 ## 0.16.4 (2026-12-29) "Mod shaders"
 What other mods draw with shaders of their own is now visible under a shader pack: Botania's pools and pylons, the Ratlantis portal, Voidscape's black sky, charged creepers of Creeper Overhaul and
