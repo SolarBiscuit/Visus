@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme/visus-banner.png" alt="Visus: Oculus 1.8.0, rebuilt for Minecraft Forge 1.20.1" width="100%">
+  <img src=".github/readme/visus-banner.png" alt="Visus: a cleaner Oculus fork with no frills" width="100%">
 </p>
 
 <p align="center">
