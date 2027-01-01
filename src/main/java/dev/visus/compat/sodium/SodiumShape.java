@@ -1,16 +1,21 @@
 package dev.visus.compat.sodium;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Function;
 
 /**
  * Which shape of Embeddium-family internals is loaded: Embeddium 0.3.x, Xenon, or Emberbium 0.3.32+. All three keep mod
  * id {@code embeddium} and the same packages, so this probes for the features Visus depends on instead of names.
  *
- * <p>Read from class bytes before any of these classes load (the Sodium-compat mixin plugin), with transformers off.
+ * <p>Read from the class files in the mod's jar before any of these classes load (the Sodium-compat mixin plugin). Mixin's
+ * own bytecode provider cannot do it: on ModLauncher it refuses classes without their transformers (0.17.4).
  * A class that cannot be read counts as the Embeddium 0.3.31 shape, which is what the mixins were written against.
  */
 public final class SodiumShape {
@@ -50,6 +55,13 @@ public final class SodiumShape {
 		return new SodiumShape(
 			resources != null && hasMethod(resources, "<init>", DEVICE_RESOURCES_TYPED_INIT),
 			worldRenderer != null && hasField(worldRenderer, DISTANCE_BANDS_FIELD));
+	}
+
+	/** A class from its file, without method bodies. {@code files} gives the path of a file in the mod's jar. */
+	public static ClassNode read(String name, Function<String, Path> files) throws IOException {
+		ClassNode node = new ClassNode();
+		new ClassReader(Files.readAllBytes(files.apply(name.replace('.', '/') + ".class"))).accept(node, ClassReader.SKIP_CODE);
+		return node;
 	}
 
 	static boolean hasMethod(ClassNode node, String name, String desc) {

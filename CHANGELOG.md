@@ -5,6 +5,11 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.17.4 (2026-12-31)
+- **Fixed: a crash with Emberbium** when a world or a shader pack loads. Visus has supported Emberbium since 0.6.1, but its check for it never worked in the game: Forge's loader does not hand out the
+  classes it asked for, so Visus took Emberbium for Embeddium. It now reads them from Emberbium's jar.
+- **Fixed: a crash with Brute Force Culling Revived** when a world loads. Both hook the same call of Embeddium, and Visus (V-87, `shadow.regionSearch`) took it away first, also with the option off. Visus now comes last.
+
 ## 0.17.3 (2026-12-29) "Pack SDK"
 Documentation and tools for authors of shader packs, and features of newer Iris that fit Minecraft 1.20.1.
 - **Pack author docs** in `.github/packdev/`: every uniform, property, constant, flag, macro and render stage, how to find errors, and the differences from Oculus. Each build compares the lists with the

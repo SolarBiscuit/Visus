@@ -6,7 +6,12 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -76,6 +81,33 @@ class SodiumShapeTest {
 			"Embeddium is not on the test classpath");
 		assertFalse(s.regionVertexType, "Embeddium 0.3.31 reads ChunkMeshFormats.COMPACT in the arena constructor");
 		assertFalse(s.distanceBands);
+	}
+
+	/** 0.17.4: read from the jar's files as the mixin plugin does. The jars are local only, so without them this is skipped. */
+	@Test
+	void realForkJarsProbeFromTheirFiles() throws Exception {
+		assertTrue(probeJar("emberbium-").regionVertexType, "Emberbium passes the vertex type to the arena constructor");
+		assertTrue(probeJar("emberbium-").distanceBands);
+		assertFalse(probeJar("xenon-").regionVertexType, "Xenon reads ChunkMeshFormats.COMPACT");
+		assertFalse(probeJar("xenon-").distanceBands);
+	}
+
+	private static SodiumShape probeJar(String prefix) throws Exception {
+		Path dir = Path.of("referencemods/sodium-forks");
+		org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(dir), "no fork jars here");
+		try (Stream<Path> jars = Files.list(dir)) {
+			Path jar = jars.filter(f -> f.getFileName().toString().startsWith(prefix)).findFirst().orElse(null);
+			org.junit.jupiter.api.Assumptions.assumeTrue(jar != null, "no " + prefix + " jar here");
+			try (FileSystem files = FileSystems.newFileSystem(jar)) {
+				return SodiumShape.probe(name -> {
+					try {
+						return SodiumShape.read(name, files::getPath);
+					} catch (java.io.IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				});
+			}
+		}
 	}
 
 	@Test

@@ -42,6 +42,7 @@
     "shadow_map.MixinRenderRegion",
     "shadow_map.MixinRenderSection",
     "shadow_map.MixinRenderSectionManager",
+    "shadow_map.MixinRenderSectionManagerRegionSearch",
     "shadow_map.MixinSodiumWorldRenderer",
     "shadow_map.MixinVisibleChunkCollector",
     "shadow_map.OcclusionCullerAccessor",

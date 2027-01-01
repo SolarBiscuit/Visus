@@ -8,7 +8,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
-import org.spongepowered.asm.service.MixinService;
 
 import java.util.List;
 import java.util.Set;
@@ -38,12 +37,12 @@ public class IrisSodiumCompatMixinPlugin implements IMixinConfigPlugin {
 		}
 	}
 
-	/** The probed shape of the loaded Sodium fork, read once from class bytes (transformers off). */
+	/** The probed shape of the loaded Sodium fork, read once from the class files in its jar. */
 	public static SodiumShape shape() {
 		if (shape == null) {
 			shape = SodiumShape.probe(name -> {
 				try {
-					return MixinService.getService().getBytecodeProvider().getClassNode(name, false);
+					return SodiumShape.read(name, file -> LoadingModList.get().getModFileById("embeddium").getFile().findResource(file));
 				} catch (Throwable t) {
 					LOGGER.warn("[compat] Could not read {} to probe the Sodium fork ({}); assuming Embeddium 0.3.31", name, t.toString());
 					return null;
