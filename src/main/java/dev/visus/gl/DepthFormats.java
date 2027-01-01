@@ -10,6 +10,9 @@ import org.lwjgl.opengl.GL30C;
  * type, which can make the driver pick a different sized format. {@code glCopyImageSubData} then fails with
  * "depth formats do not match", and the copied depth is wrong. Visus reads back the depth and stencil bit counts
  * and allocates the copies in exactly the source's sized format.
+ *
+ * <p>Mesa compares the requested formats instead, so there the sized copy is the one that fails (0.2.0 to 0.17.4);
+ * {@code DepthCopyStrategy.forTextures} picks another copy on such a driver.
  */
 public final class DepthFormats {
 	/** {@code GL_UNSIGNED_NORMALIZED}, the value of {@code GL_TEXTURE_DEPTH_TYPE} for fixed-point depth. */

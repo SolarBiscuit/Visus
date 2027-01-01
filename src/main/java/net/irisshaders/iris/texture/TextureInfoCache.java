@@ -70,7 +70,8 @@ public class TextureInfoCache {
 		/**
 		 * Visus V-06: the sized depth format the driver actually allocated. For an unsized request such as vanilla's
 		 * {@code GL_DEPTH_COMPONENT}, it is read back from the depth and stencil bit counts. Copies of the depth
-		 * buffer allocated in this format always match it, so {@code glCopyImageSubData} and depth blits are valid.
+		 * buffer allocated in this format hold the same bits, so depth blits are valid. {@code glCopyImageSubData} is
+		 * only valid where the driver compares what it allocated (not Mesa): see {@code DepthCopyStrategy.forTextures}.
 		 * Falls back to {@link #getInternalFormat()} if the bits do not name a standard format.
 		 */
 		public int getSizedDepthFormat() {

@@ -3,6 +3,7 @@ package net.irisshaders.iris.targets;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.ints.IntSet;
+import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.gl.IrisRenderSystem;
 import net.irisshaders.iris.gl.framebuffer.GlFramebuffer;
 import net.irisshaders.iris.gl.texture.DepthBufferFormat;
@@ -50,7 +51,6 @@ public class RenderTargets {
 
 		this.currentDepthTexture = depthTexture;
 		this.currentDepthFormat = depthFormat;
-		this.copyStrategy = DepthCopyStrategy.fastest(currentDepthFormat.isCombinedStencil());
 
 		this.cachedWidth = width;
 		this.cachedHeight = height;
@@ -65,6 +65,7 @@ public class RenderTargets {
 		this.depthSourceFb = createFramebufferWritingToMain(new int[]{0});
 
 		this.noTranslucents = new DepthTexture("depthtex1", width, height, currentDepthFormat);
+		visus$chooseCopyStrategy();
 
 		this.noTranslucentsDestFb = createFramebufferWritingToMain(new int[]{0});
 		this.noTranslucentsDestFb.addDepthAttachment(this.noTranslucents.getTextureId());
@@ -175,8 +176,6 @@ public class RenderTargets {
 
 		if (depthFormatChanged) {
 			currentDepthFormat = newDepthFormat;
-			// Might need a new copy strategy
-			copyStrategy = DepthCopyStrategy.fastest(currentDepthFormat.isCombinedStencil());
 		}
 
 		if (recreateDepth) {
@@ -210,6 +209,11 @@ public class RenderTargets {
 			this.handDepthDirty = true;
 		}
 
+		if (recreateDepth || depthFormatChanged) {
+			// Might need a new copy strategy
+			visus$chooseCopyStrategy();
+		}
+
 		if (sizeChanged) {
 			cachedWidth = newWidth;
 			cachedHeight = newHeight;
@@ -224,6 +228,12 @@ public class RenderTargets {
 		}
 
 		return sizeChanged;
+	}
+
+	/** Visus 0.17.5: depthtex2 is allocated like depthtex1, so the answer holds for both. */
+	private void visus$chooseCopyStrategy() {
+		copyStrategy = DepthCopyStrategy.forTextures(currentDepthFormat.isCombinedStencil(), currentDepthTexture, noTranslucents.getTextureId());
+		Iris.logger.debug("Depth copies use " + copyStrategy.getClass().getSimpleName());
 	}
 
 	public void copyPreTranslucentDepth() {

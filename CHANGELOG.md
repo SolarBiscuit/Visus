@@ -5,6 +5,11 @@ Versioning:
 - +0.1.0 when a change adds or removes 500+ lines (patch resets to 0).
 - 1.0.0 only when requested.
 
+## 0.17.5 (2027-01-01)
+- **Fixed: on Linux with the Mesa driver (most AMD and Intel cards), shader packs got an old depth picture.** Photon could draw the land as sky, and the driver reported an error in every frame. Visus copies the
+  depth buffer for the pack; since 0.2.0 the copy had another format than Minecraft asked for, and Mesa refuses that. Visus now asks the driver once and uses another copy where it refuses. Nothing changes on a
+  driver that accepted it.
+
 ## 0.17.4 (2026-12-31)
 - **Fixed: a crash with Emberbium** when a world or a shader pack loads. Visus has supported Emberbium since 0.6.1, but its check for it never worked in the game: Forge's loader does not hand out the
   classes it asked for, so Visus took Emberbium for Embeddium. It now reads them from Emberbium's jar.
